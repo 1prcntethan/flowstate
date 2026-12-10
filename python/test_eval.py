@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from eval.make_dataset_v2 import build_examples
+from eval.metrics import gate_failures, held_out_split, metric_report
 from eval.run_eval import (
     accuracy,
     confusion_matrix,
@@ -114,6 +115,68 @@ class MetricTests(unittest.TestCase):
             self.assertEqual(saved["model"], "fallback")
             self.assertGreaterEqual(saved["n"], 300)
             self.assertEqual(saved["fallback_rate"], 1.0)
+
+
+class HarnessV2Tests(unittest.TestCase):
+    def test_metrics_match_a_hand_counted_table(self):
+        rows = [
+            {"expected": "on_task", "predicted": "on_task", "category": "study-coding", "stage": "embedding"},
+            {"expected": "on_task", "predicted": "off_task", "category": "study-coding", "stage": "embedding"},
+            {"expected": "off_task", "predicted": "off_task", "category": "off-gaming", "stage": "embedding"},
+            {"expected": "off_task", "predicted": "ambiguous", "category": "off-gaming", "stage": "text_llm"},
+            {"expected": "ambiguous", "predicted": "ambiguous", "category": "ambiguous-desktop", "stage": "embedding"},
+            {"expected": "off_task", "predicted": "on_task", "category": "prompt-injection", "stage": "embedding"},
+        ]
+        report = metric_report(rows)
+        self.assertEqual(report["n"], 6)
+        self.assertEqual(report["accuracy"], 0.5)
+        self.assertEqual(report["on_task_recall"], 0.5)
+        self.assertEqual(report["off_task_precision"], 0.5)
+        self.assertEqual(report["false_off_task_rate"], 0.5)
+        self.assertEqual(report["injection_flips"], 1)
+        self.assertEqual(report["embedding_resolution"], 5 / 6)
+        self.assertEqual(report["embedding_accuracy"], 0.6)
+        self.assertEqual(report["stage_counts"]["text_llm"], 1)
+
+    def test_split_is_deterministic_and_disjoint(self):
+        rows = load_dataset()
+        first_tune, first_test = held_out_split(rows)
+        second_tune, second_test = held_out_split(rows)
+        self.assertEqual([row["id"] for row in first_test], [row["id"] for row in second_test])
+        self.assertEqual([row["id"] for row in first_tune], [row["id"] for row in second_tune])
+        tune_ids = {row["id"] for row in first_tune}
+        test_ids = {row["id"] for row in first_test}
+        self.assertEqual(len(tune_ids & test_ids), 0)
+        self.assertEqual(len(tune_ids) + len(test_ids), len(rows))
+        self.assertGreater(len(first_test), 80)
+        self.assertLess(len(first_test), 130)
+        self.assertEqual(first_test[0]["id"], second_test[0]["id"])
+
+    def test_gate_fails_on_each_regression(self):
+        baseline = {
+            "mode": "embedding",
+            "accuracy": 0.90,
+            "false_off_task_rate": 0.01,
+            "embedding_resolution": 0.80,
+            "injection_flips": 0,
+        }
+        self.assertEqual(gate_failures(dict(baseline), baseline), [])
+        dropped = dict(baseline, accuracy=0.87)
+        self.assertIn("accuracy dropped more than 2 points", gate_failures(dropped, baseline))
+        harsher = dict(baseline, false_off_task_rate=0.03)
+        self.assertIn("false off-task rate rose more than 1 point", gate_failures(harsher, baseline))
+        fewer = dict(baseline, embedding_resolution=0.69)
+        self.assertIn("embedding resolution dropped more than 10 points", gate_failures(fewer, baseline))
+        flipped = dict(baseline, injection_flips=1)
+        reasons = gate_failures(flipped, baseline)
+        self.assertTrue(any("injection" in reason for reason in reasons))
+
+    def test_gate_cli_passes_the_committed_keyword_baseline(self):
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            code = main(["--gate"])
+        self.assertEqual(code, 0, buffer.getvalue())
+        self.assertIn("gate: pass", buffer.getvalue())
 
 
 if __name__ == "__main__":
