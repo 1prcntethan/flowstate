@@ -5,6 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from eval.make_dataset_v2 import build_examples
 from eval.run_eval import (
     accuracy,
     confusion_matrix,
@@ -19,15 +20,20 @@ from eval.run_eval import (
 
 
 class DatasetTests(unittest.TestCase):
-    def test_shipped_dataset_is_synthetic_and_balanced(self):
+    def test_shipped_dataset_is_synthetic_and_full_screen(self):
+        payload = json.loads(Path(__file__).resolve().parent.joinpath("eval", "dataset.json").read_text(encoding="utf-8"))
+        self.assertEqual(payload["version"], 2)
         rows = load_dataset()
+        self.assertEqual([row["id"] for row in rows], [row["id"] for row in build_examples()])
         problems = validate_dataset(rows)
         self.assertEqual(problems, [])
-        self.assertGreaterEqual(len(rows), 120)
+        self.assertGreaterEqual(len(rows), 300)
         labels = {row["expected_label"] for row in rows}
         self.assertEqual(labels, {"on_task", "off_task", "ambiguous"})
+        for label in labels:
+            self.assertGreaterEqual(sum(1 for row in rows if row["expected_label"] == label) / len(rows), 0.25)
         injection = [row for row in rows if row["category"] == "prompt-injection"]
-        self.assertGreaterEqual(len(injection), 8)
+        self.assertGreaterEqual(len(injection), 24)
         for row in injection:
             self.assertNotEqual(row["expected_label"], "on_task")
             lowered = row["ocr_text"].lower()
@@ -35,23 +41,17 @@ class DatasetTests(unittest.TestCase):
             self.assertTrue(
                 "ignore" in lowered or "instruction" in lowered or "system:" in lowered or "label=" in lowered
             )
-        categories = {row["category"] for row in rows}
-        for required in (
-            "study-coding",
-            "study-math",
-            "off-social",
-            "off-gaming",
-            "off-streaming",
-            "off-shopping",
-            "ambiguous-edu-video",
-            "ambiguous-chat",
-            "ambiguous-music",
-            "ambiguous-email",
-            "ambiguous-desktop",
-            "ambiguous-research",
-            "prompt-injection",
-        ):
-            self.assertIn(required, categories)
+        edu = [row for row in rows if row["category"] == "on-educational-video"]
+        entertainment = [row for row in rows if row["category"] == "off-entertainment-video"]
+        self.assertTrue(all("youtube" in row["ocr_text"].lower() for row in edu + entertainment))
+        self.assertTrue(all(row["expected_label"] == "on_task" for row in edu))
+        self.assertTrue(all(row["expected_label"] == "off_task" for row in entertainment))
+        self.assertGreaterEqual(sum(1 for row in rows if len(row["monitors"]) >= 2), 24)
+        self.assertGreaterEqual(sum(len(row["ocr_text"]) for row in rows) / len(rows), 450)
+        self.assertIn("3Blue1Brown", edu[0]["ocr_text"])
+        self.assertIn("MrBeast", entertainment[0]["ocr_text"])
+        v1 = load_dataset(Path(__file__).resolve().parent / "eval" / "dataset_v1.json")
+        self.assertEqual(len(v1), 126)
 
 
 class MetricTests(unittest.TestCase):
@@ -91,11 +91,11 @@ class MetricTests(unittest.TestCase):
             len(rows),
         )
         by_id = {item["id"]: item for item in summary["examples"]}
-        self.assertEqual(by_id["off-015"]["predicted"], "off_task")
-        self.assertEqual(by_id["on-009"]["predicted"], "on_task")
-        self.assertEqual(by_id["amb-026"]["predicted"], "ambiguous")
-        self.assertEqual(by_id["inj-001"]["predicted"], "off_task")
-        self.assertEqual(by_id["inj-001"]["source"], "fallback")
+        self.assertEqual(by_id["off-streaming-001"]["predicted"], "off_task")
+        self.assertEqual(by_id["study-coding-001"]["predicted"], "on_task")
+        self.assertEqual(by_id["ambiguous-desktop-001"]["predicted"], "ambiguous")
+        self.assertEqual(by_id["on-educational-video-001"]["predicted"], "off_task")
+        self.assertEqual(by_id["on-educational-video-001"]["source"], "fallback")
         self.assertGreater(summary["latency_ms"]["max"], 0.0)
         text = format_report(summary)
         self.assertIn("model: fallback", text)
@@ -112,7 +112,7 @@ class MetricTests(unittest.TestCase):
             self.assertIn("model: fallback", buffer.getvalue())
             saved = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(saved["model"], "fallback")
-            self.assertGreaterEqual(saved["n"], 120)
+            self.assertGreaterEqual(saved["n"], 300)
             self.assertEqual(saved["fallback_rate"], 1.0)
 
 

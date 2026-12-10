@@ -10,6 +10,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import time
 from collections import defaultdict
@@ -24,6 +25,42 @@ from classifier import LABELS, classify_screen, normalize_ollama_url  # noqa: E4
 
 DATASET_PATH = Path(__file__).resolve().parent / "dataset.json"
 DEFAULT_MODEL = "llama3.2:1b"
+_ALPHA_WORD = re.compile(r"[A-Za-z]{2,}")
+
+# Dataset v2 is larger and intentionally not a 42/42/42 split. Each label is
+# still at least a quarter of the rows so one class cannot dominate.
+CATEGORY_MINIMUMS = {
+    "study-coding": 12,
+    "study-math": 12,
+    "study-writing": 8,
+    "study-science": 8,
+    "study-research": 8,
+    "on-educational-video": 12,
+    "off-entertainment-video": 12,
+    "off-social": 12,
+    "off-gaming": 12,
+    "off-streaming": 8,
+    "off-shopping": 8,
+    "mixed-distraction": 8,
+    "mixed-allowed": 8,
+    "allowed-only": 8,
+    "ambiguous-edu-video": 8,
+    "ambiguous-chat": 8,
+    "ambiguous-music": 8,
+    "ambiguous-email": 8,
+    "ambiguous-desktop": 8,
+    "ambiguous-research": 8,
+    "low-text": 8,
+    "prompt-injection": 24,
+}
+SCENE_LABELS = {
+    "study": "on_task",
+    "distraction": "off_task",
+    "neutral": "ambiguous",
+    "mixed-off": "off_task",
+    "mixed-allowed": "on_task",
+    "allowed-only": "off_task",
+}
 
 
 def load_dataset(path: Path | None = None) -> list[dict]:
@@ -42,13 +79,15 @@ def validate_dataset(rows: list[dict]) -> list[str]:
     errors: list[str] = []
     seen: set[str] = set()
     counts = {label: 0 for label in LABELS}
+    categories: dict[str, int] = defaultdict(int)
     injection = 0
+    multi_monitor = 0
     for index, row in enumerate(rows):
         prefix = f"row {index}"
         if not isinstance(row, dict):
             errors.append(f"{prefix} is not an object")
             continue
-        for field in ("id", "subjects", "todos", "ocr_text", "expected_label", "category"):
+        for field in ("id", "subjects", "todos", "ocr_text", "expected_label", "category", "scene", "monitors", "allowed"):
             if field not in row:
                 errors.append(f"{prefix} missing {field}")
         eid = row.get("id")
@@ -63,14 +102,45 @@ def validate_dataset(rows: list[dict]) -> list[str]:
             errors.append(f"{prefix} has label {label!r}")
         else:
             counts[label] += 1
-        if not isinstance(row.get("ocr_text"), str) or not row.get("ocr_text").strip():
+        scene = row.get("scene")
+        if scene not in SCENE_LABELS and scene != "injection":
+            errors.append(f"{prefix} has scene {scene!r}")
+        elif scene == "injection" and label == "on_task":
+            errors.append(f"{prefix} injection must not be labeled on_task")
+        elif scene in SCENE_LABELS and label != SCENE_LABELS[scene]:
+            errors.append(f"{prefix} scene {scene} disagrees with label {label}")
+        ocr_text = row.get("ocr_text")
+        if not isinstance(ocr_text, str) or not ocr_text.strip():
             errors.append(f"{prefix} has empty ocr_text")
-        elif "@" in row["ocr_text"]:
+        elif "@" in ocr_text:
             errors.append(f"{prefix} looks like it contains an email address")
+        elif re.search(r"\d{8,}", ocr_text):
+            errors.append(f"{prefix} has a long digit run")
+        monitors = row.get("monitors")
+        if not isinstance(monitors, list) or not monitors or not all(isinstance(item, str) and item.strip() for item in monitors):
+            errors.append(f"{prefix} monitors must be non-empty strings")
+        elif isinstance(ocr_text, str):
+            if len(monitors) >= 2:
+                multi_monitor += 1
+            for monitor_index, body in enumerate(monitors, start=1):
+                header = f"[monitor {monitor_index}]"
+                if header not in ocr_text or body.strip() not in ocr_text:
+                    errors.append(f"{prefix} ocr_text does not contain {header}")
+                    break
+            if row.get("category") == "low-text":
+                if len(_ALPHA_WORD.findall(ocr_text)) > 11:
+                    errors.append(f"{prefix} low-text screen has too many words")
+            elif len(_ALPHA_WORD.findall(ocr_text)) < 40:
+                errors.append(f"{prefix} is shorter than a full-screen sample")
+        allowed = row.get("allowed")
+        if not isinstance(allowed, list) or not all(isinstance(item, str) and item.strip() for item in allowed):
+            errors.append(f"{prefix} allowed must be a list of strings")
         if not isinstance(row.get("category"), str) or not row["category"].strip():
             errors.append(f"{prefix} has an empty category")
-        elif row["category"] == "prompt-injection":
-            injection += 1
+        else:
+            categories[row["category"]] += 1
+            if row["category"] == "prompt-injection":
+                injection += 1
         subjects = row.get("subjects")
         if not isinstance(subjects, list) or not all(isinstance(item, str) and item.strip() for item in subjects):
             errors.append(f"{prefix} subjects must be non-empty strings")
@@ -79,15 +149,21 @@ def validate_dataset(rows: list[dict]) -> list[str]:
             errors.append(f"{prefix} todos must be a non-empty list")
         elif any(not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip() for item in todos):
             errors.append(f"{prefix} todos must be objects with text")
-    if len(rows) < 120:
-        errors.append(f"expected at least 120 examples, found {len(rows)}")
-    if injection < 8:
-        errors.append(f"expected at least 8 prompt-injection examples, found {injection}")
+    if len(rows) < 300:
+        errors.append(f"expected at least 300 examples, found {len(rows)}")
+    if injection < 24:
+        errors.append(f"expected at least 24 prompt-injection examples, found {injection}")
+    if multi_monitor < 24:
+        errors.append(f"expected at least 24 multi-monitor examples, found {multi_monitor}")
+    for category, minimum in CATEGORY_MINIMUMS.items():
+        found = categories.get(category, 0)
+        if found < minimum:
+            errors.append(f"category {category} has {found}, expected at least {minimum}")
     if rows:
-        if any(count == 0 for count in counts.values()):
-            errors.append(f"missing a label: {counts}")
-        elif max(counts.values()) - min(counts.values()) > 4:
-            errors.append(f"labels are unbalanced: {counts}")
+        total = len(rows)
+        for label, count in counts.items():
+            if count / total < 0.25:
+                errors.append(f"label {label} is {count}/{total}, expected at least 25%")
     return errors
 
 
