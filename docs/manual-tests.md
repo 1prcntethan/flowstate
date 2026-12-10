@@ -13,3 +13,12 @@ The report is the keyword baseline on dataset v2. Measured accuracy is 63.7% (21
 ```bash
 python3 python/eval/run_eval.py --models llama3.2:1b
 ```
+
+## C2 eval harness
+
+```bash
+python3 python/eval/run_eval.py --fallback-only --split test
+python3 python/eval/run_eval.py --gate
+```
+
+`--gate` scores only the held-out test split and exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`. The committed baseline is still the keyword fallback. It is replaced when the embedding cascade is measured.
