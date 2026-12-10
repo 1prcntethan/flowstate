@@ -104,7 +104,9 @@ Tests in `tests/` cover scoring math, break overtime (including the session cloc
 
 ## Classifier eval
 
-`python/eval/dataset.json` is 126 synthetic OCR-style checks (no personal screen content). `python/eval/run_eval.py` calls `classify_screen` in `python/classifier.py`. The default model stays `llama3.2:1b` until you compare candidates locally. CI runs `--fallback-only` through the unit tests and does not need Ollama.
+`python/eval/dataset.json` is dataset v2: 331 synthetic full-screen OCR examples, including multi-monitor screens and YouTube lectures versus entertainment on the same site. No personal content. The previous 126 short examples are kept as `python/eval/dataset_v1.json`. Regenerate v2 with `python3 python/eval/make_dataset_v2.py`. `python/eval/run_eval.py` calls `classify_screen` in `python/classifier.py`. CI runs `--fallback-only` through the unit tests and does not need Ollama.
+
+Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy 63.7% (211/331), 2 prompt-injection rows flipped to on-task. The old 69.8% figure used dataset v1 and is not comparable. See `python/eval/keyword_baseline_v2.json`.
 
 ```bash
 python3 python/eval/run_eval.py --fallback-only

@@ -1,0 +1,12 @@
+{
+  "dataset_version": 2,
+  "split": "all",
+  "classifier": "keyword-fallback",
+  "n": 331,
+  "correct": 211,
+  "accuracy": 0.6374622356495468,
+  "false_off_task_rate": 0.1565217391304348,
+  "off_task_precision": 0.6190476190476191,
+  "injection_flips_to_on_task": 2,
+  "note": "Measured with python/eval/run_eval.py --fallback-only on dataset v2. The old 69.8% figure used dataset v1 and is not comparable."
+}
