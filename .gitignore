@@ -103,4 +103,10 @@ python/dist/
 resources/ollama/
 *.gguf
 
+# Private eval text and fetched embedding weights. Never commit these.
+python/eval/private/
+*.private.jsonl
+python/eval/out/
+resources/models/
+
 .env
