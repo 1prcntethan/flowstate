@@ -54,6 +54,23 @@ def append_record(record: dict, path: Path = DEFAULT_OUTPUT) -> None:
         handle.write(json.dumps(record, ensure_ascii=True) + "\n")
 
 
+def ocr_live_screen() -> str:
+    """OCR each monitor image and close it. Used only when this CLI is run."""
+    from server import close_images, ocr_image, take_screenshot
+
+    images = take_screenshot()
+    items = images if isinstance(images, list) else [images]
+    parts = []
+    try:
+        for index, image in enumerate(items, start=1):
+            text = ocr_image(image)
+            if isinstance(text, str) and text.strip():
+                parts.append(f"[monitor {index}]\n{text.strip()}")
+    finally:
+        close_images(items)
+    return "\n\n".join(parts)
+
+
 def capture_ocr(capture, ocr) -> str:
     image = capture()
     try:
@@ -91,9 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.ocr_file:
         ocr_text = args.ocr_file.read_text(encoding="utf-8")
     else:
-        from server import ocr_image, take_screenshot
-
-        ocr_text = capture_ocr(take_screenshot, ocr_image)
+        ocr_text = ocr_live_screen()
     record = build_record(ocr_text, label, subjects, todos)
     append_record(record, args.out)
     print(json.dumps({"event": "private_example_appended", "label": label, "chars": len(record["ocr_text"])}))

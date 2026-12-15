@@ -31,4 +31,10 @@ This command is off unless you run it. It is not part of the app.
 python3 python/eval/capture_private.py --label on_task --subject "Linear Algebra" --todo "eigenvectors worksheet" --ocr-file some-local-notes.txt
 ```
 
-Confirm the new line is only under `python/eval/private/` and `git status` does not show it. To capture the live screen, omit `--ocr-file` on your machine. The printed line has a character count, not the OCR text.
+Confirm the new line is only under `python/eval/private/` and `git status` does not show it. To capture the live screen, omit `--ocr-file` on your machine. The printed line has a character count, not the OCR text. Each monitor is captured on its own and labeled `[monitor N]` in the redacted line.
+
+## C4 per-monitor OCR blocks
+
+Capture still skips the virtual desktop. Each real monitor is its own image. OCR words are grouped into blocks, and the sidecar log for an `ocr` event has `blocks` and `words` counts only.
+
+On a machine with two displays, start a session and confirm the Python log line looks like `{"event":"ocr","blocks":N,"words":M}` and does not contain screen text. Classification is unchanged in this step, so a YouTube page still falls through to the keyword fallback.

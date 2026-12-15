@@ -26,6 +26,7 @@ const SAFE_EVENTS = new Set([
   "ollama_unavailable",
   "capture_failed",
   "error",
+  "ocr",
 ]);
 
 export function acceptPythonVersion(version: string | null): boolean {
@@ -203,7 +204,7 @@ export function safeSidecarLine(line: string, token: string): string | null {
   const record = parsed as Record<string, unknown>;
   if (typeof record.event !== "string" || !SAFE_EVENTS.has(record.event)) return null;
   const safe: Record<string, string | number | null> = { event: record.event };
-  for (const key of ["label", "source", "fallbackStage", "error", "host", "port", "python"]) {
+  for (const key of ["label", "source", "fallbackStage", "error", "host", "port", "python", "blocks", "words"]) {
     const value = record[key];
     if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
     else if (value === null) safe[key] = null;

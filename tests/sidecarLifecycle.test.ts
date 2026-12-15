@@ -56,6 +56,13 @@ describe("sidecar ready line and auth", () => {
       safeSidecarLine(`{"event":"ready","host":"127.0.0.1","port":1,"note":"${token}"}`, token),
     ).toBeNull();
     expect(safeSidecarLine("raw screenshot text", token)).toBeNull();
+    const ocr = safeSidecarLine(
+      '{"event":"ocr","blocks":4,"words":120,"text":"screen words that must not pass"}',
+      token,
+    );
+    expect(ocr).toContain('"blocks":4');
+    expect(ocr).toContain('"words":120');
+    expect(ocr).not.toContain("screen words");
   });
 
   it("keeps source and fallback stage on a classify result", () => {

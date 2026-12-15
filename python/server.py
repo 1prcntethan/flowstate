@@ -10,6 +10,7 @@ import sys
 from flask import Flask, jsonify, request
 
 from classifier import classify_screen
+from ocr_blocks import OCR_TIMEOUT_SEC, ocr_images
 from safe_log import log_event
 
 SUPPORTED_PYTHON = {(3, 11), (3, 12)}
@@ -98,29 +99,17 @@ def real_monitors(monitors: list) -> list:
 
 
 def capture_from_sct(sct):
+    """One RGB image per real monitor. The caller closes them. Nothing is written."""
     from PIL import Image
 
     monitors = real_monitors(list(sct.monitors))
     if not monitors:
         raise RuntimeError("no_monitors")
     images = []
-    try:
-        for mon in monitors:
-            raw = sct.grab(mon)
-            images.append(Image.frombytes("RGB", raw.size, raw.rgb))
-        if len(images) == 1:
-            return images.pop()
-        width = sum(im.width for im in images)
-        height = max(im.height for im in images)
-        canvas = Image.new("RGB", (width, height))
-        x = 0
-        for im in images:
-            canvas.paste(im, (x, 0))
-            x += im.width
-        return canvas
-    finally:
-        for im in images:
-            im.close()
+    for mon in monitors:
+        raw = sct.grab(mon)
+        images.append(Image.frombytes("RGB", raw.size, raw.rgb))
+    return images
 
 
 def take_screenshot():
@@ -131,12 +120,44 @@ def take_screenshot():
 
 
 def ocr_image(img) -> str:
+    """OCR one image to a string. Prefer ocr_images for a monitor list."""
     import pytesseract
 
     text = pytesseract.image_to_string(img)
     if not isinstance(text, str):
         return ""
     return text
+
+
+def close_images(images) -> None:
+    items = images if isinstance(images, list) else [images]
+    for image in items:
+        closer = getattr(image, "close", None)
+        if callable(closer):
+            closer()
+
+
+def _with_timeout(fn, timeout: float):
+    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import TimeoutError as FutureTimeout
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(fn)
+    try:
+        return future.result(timeout=timeout)
+    except FutureTimeout as exc:
+        raise TimeoutError("ocr_timeout") from exc
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def ocr_result_text(result) -> str:
+    if isinstance(result, dict):
+        text = result.get("text")
+        return text if isinstance(text, str) else ""
+    if isinstance(result, str):
+        return result
+    return ""
 
 
 def tokens_match(expected: str, presented: str) -> bool:
@@ -192,15 +213,18 @@ def _ambiguous() -> dict:
     }
 
 
-def create_app(token: str, capture=None, ocr=None, classify=None) -> Flask:
+def create_app(token: str, capture=None, ocr=None, classify=None, ocr_timeout: float | None = None) -> Flask:
     app = Flask(__name__)
     app.config["SIDECAR_TOKEN"] = token or ""
+    timeout = OCR_TIMEOUT_SEC if ocr_timeout is None else ocr_timeout
 
     def do_capture():
         return (capture or take_screenshot)()
 
-    def do_ocr(img) -> str:
-        return (ocr or ocr_image)(img)
+    def do_ocr(images):
+        if ocr is not None:
+            return ocr(images)
+        return ocr_images(images if isinstance(images, list) else [images])
 
     def do_classify(text: str, subjects, todos) -> dict:
         return (classify or classify_screen)(text, subjects, todos)
@@ -222,18 +246,28 @@ def create_app(token: str, capture=None, ocr=None, classify=None) -> Flask:
             payload = {}
         subjects = payload.get("subjects") if isinstance(payload.get("subjects"), list) else []
         todos = payload.get("todos") if isinstance(payload.get("todos"), list) else []
+        images = None
         try:
-            img = do_capture()
+            images = do_capture()
             try:
-                text = do_ocr(img)
-            finally:
-                closer = getattr(img, "close", None)
-                if callable(closer):
-                    closer()
-            result = do_classify(text, subjects, todos)
+                ocr_result = _with_timeout(lambda: do_ocr(images), timeout)
+            except TimeoutError:
+                log_event("capture_failed", error="ocr_timeout")
+                result = _ambiguous()
+            else:
+                if isinstance(ocr_result, dict):
+                    log_event(
+                        "ocr",
+                        blocks=int(ocr_result.get("block_count") or 0),
+                        words=int(ocr_result.get("word_count") or 0),
+                    )
+                result = do_classify(ocr_result_text(ocr_result), subjects, todos)
         except Exception as exc:
             log_event("capture_failed", error=type(exc).__name__)
             result = _ambiguous()
+        finally:
+            if images is not None:
+                close_images(images)
         log_event(
             "classified",
             label=result.get("label"),

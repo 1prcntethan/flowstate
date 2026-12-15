@@ -46,26 +46,28 @@ class CaptureTests(unittest.TestCase):
             {id(left): Shot(2, 2, (255, 0, 0)), id(right): Shot(1, 2, (0, 0, 255))},
         )
         before = set(os.listdir("."))
-        image = server.capture_from_sct(sct)
+        images = server.capture_from_sct(sct)
         try:
             self.assertEqual(sct.grabbed, [left, right])
             self.assertNotIn(virtual, sct.grabbed)
-            self.assertEqual(image.size, (3, 2))
-            self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
-            self.assertEqual(image.getpixel((2, 0)), (0, 0, 255))
+            self.assertEqual([image.size for image in images], [(2, 2), (1, 2)])
+            self.assertEqual(images[0].getpixel((0, 0)), (255, 0, 0))
+            self.assertEqual(images[1].getpixel((0, 0)), (0, 0, 255))
             self.assertEqual(set(os.listdir(".")), before)
         finally:
-            image.close()
+            for image in images:
+                image.close()
 
     def test_single_monitor_and_empty_list(self):
         only = {"width": 2, "height": 1}
         sct = FakeSct([only], {id(only): Shot(2, 1, (0, 255, 0))})
-        image = server.capture_from_sct(sct)
+        images = server.capture_from_sct(sct)
         try:
-            self.assertEqual(image.size, (2, 1))
+            self.assertEqual(len(images), 1)
+            self.assertEqual(images[0].size, (2, 1))
             self.assertEqual(sct.grabbed, [only])
         finally:
-            image.close()
+            images[0].close()
         with self.assertRaises(RuntimeError):
             server.capture_from_sct(FakeSct([], {}))
 
