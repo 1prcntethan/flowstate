@@ -6,8 +6,9 @@ import BreakScreen from "./BreakScreen";
 import EndConfirmModal from "../components/EndConfirmModal";
 import MiniSession from "../components/MiniSession";
 import {
-  CAPTURE_INTERVAL_MS,
+  MODEL_READY_POLL_MS,
   SESSION_CLOCK_PAUSES_ON_BREAK,
+  nextCheckDelayMs,
   captureGate,
   elapsedMinutes as elapsedMinutesFromTimer,
   mostlyOnTask,
@@ -109,9 +110,13 @@ export default function ActiveSession({ config, onEnd }: Props) {
   useEffect(() => {
     // Screen capture stays off for the whole break. Allotted time records
     // nothing; overtime inserts ambiguous checks in the effect below.
+    // Each check waits a fresh 60–150s draw. The draw is not logged.
     if (!config.trackingEnabled || onBreak) return;
 
-    const loop = setInterval(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+
+    const run = async () => {
       if (trackingPaused) {
         const pausedFor = pauseStartedAtRef.current
           ? Date.now() - pauseStartedAtRef.current
@@ -131,6 +136,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       }
 
       const idleSecs = await window.electronAPI.getIdleTime();
+      if (stopped) return;
       if (idleSecs > 120) {
         console.log("idle > 120 sec");
         setCaptures((prev) => [
@@ -145,6 +151,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       }
 
       const ready = await window.electronAPI.isAiReady();
+      if (stopped) return;
       setModelReady(ready);
       // Latest timer value on this tick. Coins use the same helper during render.
       const elapsedNow = elapsedMinutesFromTimer(
@@ -159,15 +166,28 @@ export default function ActiveSession({ config, onEnd }: Props) {
           .map((t) => ({ text: todoTextForClassifier(t.text) }))
           .filter((t) => t.text.length > 0),
       });
+      if (stopped) return;
       console.log("classify function run");
       setLastFellBack(result.source !== "ollama");
       setCaptures((prev) => [
         ...prev,
         { id: Date.now().toString(), label: result.label, text: result.reason },
       ]);
-    }, CAPTURE_INTERVAL_MS);
+    };
 
-    return () => clearInterval(loop);
+    const schedule = () => {
+      if (stopped) return;
+      timer = setTimeout(() => {
+        schedule();
+        void run();
+      }, nextCheckDelayMs());
+    };
+    schedule();
+
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, [trackingPaused, onBreak]);
 
   useEffect(() => {
@@ -178,7 +198,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       });
     };
     check();
-    const id = setInterval(check, CAPTURE_INTERVAL_MS);
+    const id = setInterval(check, MODEL_READY_POLL_MS);
     return () => {
       cancelled = true;
       clearInterval(id);
@@ -228,20 +248,30 @@ export default function ActiveSession({ config, onEnd }: Props) {
   }, [timeLeft]);
 
   useEffect(() => {
-    // allotted break records nothing; overtime counts as ambiguous at the capture cadence
+    // allotted break records nothing; overtime uses a fresh 60–150s draw each check
     if (!breakOvertime) return;
-    const tick = setInterval(() => {
-      const check = overtimeCheck();
-      setCaptures((prev) => [
-        ...prev,
-        {
-          id: Date.now().toString(),
-          label: check.label,
-          text: check.text,
-        },
-      ]);
-    }, CAPTURE_INTERVAL_MS);
-    return () => clearInterval(tick);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      timer = setTimeout(() => {
+        const check = overtimeCheck();
+        setCaptures((prev) => [
+          ...prev,
+          {
+            id: Date.now().toString(),
+            label: check.label,
+            text: check.text,
+          },
+        ]);
+        schedule();
+      }, nextCheckDelayMs());
+    };
+    schedule();
+    return () => {
+      stopped = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, [breakOvertime]);
 
   const handleScroll = () => {

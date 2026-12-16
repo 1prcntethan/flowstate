@@ -6,8 +6,24 @@ export const CHECK_WEIGHT: Record<CheckLabel, number> = {
   off_task: 0,
 };
 
-/** Same interval as regular captures. Overtime checks use this, not a second cadence. */
-export const CAPTURE_INTERVAL_MS = 10_000;
+/**
+ * Inclusive whole seconds. Each check draws again, so the gap is not a fixed
+ * 10 seconds. Overtime uses the same draw. The delay is not logged.
+ */
+export const CHECK_INTERVAL_MIN_MS = 60_000;
+export const CHECK_INTERVAL_MAX_MS = 150_000;
+
+/** Model-ready badge only. This is not a screen check. */
+export const MODEL_READY_POLL_MS = 10_000;
+
+const CHECK_INTERVAL_STEP_MS = 1_000;
+
+/** Uniform over 60, 61, …, 150 seconds. `random` returns a value in [0, 1). */
+export function nextCheckDelayMs(random: () => number = Math.random): number {
+  const steps = (CHECK_INTERVAL_MAX_MS - CHECK_INTERVAL_MIN_MS) / CHECK_INTERVAL_STEP_MS + 1;
+  const index = Math.min(steps - 1, Math.max(0, Math.floor(random() * steps)));
+  return CHECK_INTERVAL_MIN_MS + index * CHECK_INTERVAL_STEP_MS;
+}
 
 export const POINT_SCALE = 10;
 export const BASE_RATE = 1;
@@ -164,10 +180,14 @@ export type SessionClockResult = {
  * Advance the session by whole seconds.
  * The clock moves while `SESSION_CLOCK_PAUSES_ON_BREAK` is false.
  * Allotted break appends no checks. Continuous overtime appends one
- * ambiguous check per full capture interval, starting a full interval
- * after overtime begins. Ending the session drops a partial interval.
+ * ambiguous check per drawn delay, starting a full draw after overtime
+ * begins. Each check draws again. Ending the session drops a partial draw.
  */
-export function advanceSessionClock(start: SessionClock, seconds: number): SessionClockResult {
+export function advanceSessionClock(
+  start: SessionClock,
+  seconds: number,
+  random: () => number = Math.random,
+): SessionClockResult {
   let timeLeft = start.timeLeftSeconds;
   let breakElapsed = start.breakElapsedSeconds;
   const checks: { label: CheckLabel; text?: string }[] = [...(start.checks ?? [])];
@@ -183,7 +203,7 @@ export function advanceSessionClock(start: SessionClock, seconds: number): Sessi
 
   let inOvertime =
     captureGate(start.onBreak, breakElapsed, start.breakLimitSeconds) === "overtime";
-  let msUntilOvertimeCheck = CAPTURE_INTERVAL_MS;
+  let msUntilOvertimeCheck = inOvertime ? nextCheckDelayMs(random) : 0;
   let ended = false;
 
   for (let step = 0; step < seconds && !ended; step += 1) {
@@ -197,12 +217,12 @@ export function advanceSessionClock(start: SessionClock, seconds: number): Sessi
     if (nowOvertime) {
       if (!inOvertime) {
         inOvertime = true;
-        msUntilOvertimeCheck = CAPTURE_INTERVAL_MS;
+        msUntilOvertimeCheck = nextCheckDelayMs(random);
       } else {
         msUntilOvertimeCheck -= 1000;
         if (msUntilOvertimeCheck <= 0) {
           checks.push(overtimeCheck());
-          msUntilOvertimeCheck += CAPTURE_INTERVAL_MS;
+          msUntilOvertimeCheck += nextCheckDelayMs(random);
         }
       }
     } else {

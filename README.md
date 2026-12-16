@@ -70,7 +70,7 @@ The package job does not need `resources/ollama` or a `.env` file. `npm run lint
 
 A recorded check weighs on-task 1, ambiguous 0.5, or off-task 0. Focus percent is that weighted share, then the existing square-root curve. Coins come from the curved score and the session clock. There is no break coin penalty. `INCOMPLETE_TODO_COIN_PENALTY` stays 0 until that penalty is decided.
 
-Allotted break time records no checks, so it is not in the focus denominator. Break overtime inserts an ambiguous check each capture interval. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
+Allotted break time records no checks, so it is not in the focus denominator. Each screen check, including a break-overtime check, waits for a fresh uniform draw from 60 to 150 seconds. The model-ready poll stays at 10 seconds and is not a screen check. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
 
 ## Architecture
 
@@ -136,5 +136,4 @@ Left for later, on purpose:
 - Direct DynamoDB access with static IAM keys from `.env`. The client sends user id, coins, and streak. A later phase should move that behind API Gateway + Lambda and a Cognito authorizer.
 - Bundled Python (`python/dist` via PyInstaller), signed/notarized installers, and making sure `.env` cannot be packed into the app
 - Privacy-policy link, delete-account, and crash reporting that cannot include screen content
-- Randomized screen checks. Replace the fixed 10 second `CAPTURE_INTERVAL_MS` with a uniform draw from 60 to 150 seconds, including break-overtime checks, so the cadence cannot be gamed. Its own draft pull request after calibration.
 - After the text-LLM stage: an unchanged-screen shortcut. Compare a tiny downscaled grayscale fingerprint of each monitor, held only in memory, with the previous check. If the screen is unchanged and the user is not away, reuse the last label and skip OCR, the embedding, and the text LLM. The fingerprint is never stored, logged, or sent. An away check takes priority. Force a full check after at most 3 consecutive reuses. Then compare `qwen2.5:0.5b` and `llama3.2:1b` on accuracy, per-call latency, and RAM.
