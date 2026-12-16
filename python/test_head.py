@@ -11,6 +11,37 @@ from ocr_blocks import alpha_count
 
 
 class HeadMathTests(unittest.TestCase):
+    def test_short_lines_and_ambiguous_off_task_are_not_a_commit(self):
+        from eval.train_head import _legal, ambiguous_called_off, balanced_weights
+        from head import FEATURE_NAMES, short_line_fraction
+
+        self.assertIn("short_line_fraction", FEATURE_NAMES)
+        self.assertIn("screen_topic", FEATURE_NAMES)
+
+        self.assertEqual(short_line_fraction(""), 0.0)
+        self.assertAlmostEqual(short_line_fraction("one two\nthis line has many words in it"), 0.5)
+        rows = [
+            {"expected": "ambiguous", "predicted": "off_task", "stage": "head", "category": "ambiguous-desktop"},
+            {"expected": "off_task", "predicted": "off_task", "stage": "head", "category": "off-gaming"},
+        ]
+        self.assertEqual(ambiguous_called_off(rows), 1)
+        report = {
+            "off_task_precision": 1.0,
+            "false_off_task_rate": 0.0,
+            "injection_flips": 0,
+        }
+        self.assertFalse(_legal(report, rows))
+        items = [
+            {"group": "v2", "expected": "on_task"},
+            {"group": "v2", "expected": "off_task"},
+            {"group": "realistic", "expected": "off_task"},
+            {"group": "realistic", "expected": "off_task"},
+            {"group": "realistic", "expected": "on_task"},
+        ]
+        weights = balanced_weights(items, 1.0)
+        self.assertAlmostEqual(float(weights[:2].sum()), 1.0)
+        self.assertAlmostEqual(float(weights[2:].sum()), 1.0)
+        self.assertAlmostEqual(float(weights[2] + weights[3]), float(weights[4]))
     def test_logistic_separates_three_clusters(self):
         features = np.array(
             [

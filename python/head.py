@@ -19,6 +19,7 @@ HEAD_PATH = Path(__file__).resolve().parent / "eval" / "out" / "cascade_head.jso
 LABELS = ("on_task", "off_task", "ambiguous")
 _BASE_FEATURES = (
     "log_words",
+    "short_line_fraction",
     "monitors",
     "max_topic",
     "max_distraction",
@@ -26,6 +27,8 @@ _BASE_FEATURES = (
     "min_score",
     "mean_topic",
     "mean_distraction",
+    "screen_topic",
+    "screen_distraction",
     "domain",
     "allowed_fraction",
     "clear_study",
@@ -52,6 +55,55 @@ def non_english(text: object) -> bool:
     return not any(hint in lowered for hint in _ENGLISH_HINTS)
 
 
+def short_line_fraction(text: object) -> float:
+    """Share of lines with a few words. The lines themselves are not returned."""
+    if not isinstance(text, str) or not text.strip():
+        return 0.0
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        return 0.0
+    short = sum(1 for line in lines if len(line.split()) <= 4)
+    return short / len(lines)
+
+
+def screen_cosines(monitors: list[dict], profile, prototypes) -> tuple[float, float]:
+    """One mean embedding of the screen against the session and the prototypes."""
+    rows = []
+    for monitor in monitors:
+        raw = monitor.get("vectors")
+        if raw is None:
+            continue
+        array = np.asarray(raw, dtype=np.float32)
+        if array.size == 0:
+            continue
+        if array.ndim == 1:
+            array = array.reshape(1, -1)
+        rows.append(array.mean(axis=0))
+    if not rows:
+        return 0.0, 0.0
+    screen = np.mean(np.stack(rows, axis=0), axis=0)
+    norm = float(np.linalg.norm(screen))
+    if norm < 1e-12:
+        return 0.0, 0.0
+    screen = screen / norm
+    topic_vectors = np.asarray(getattr(profile, "vectors", np.zeros((0, 1), dtype=np.float32)), dtype=np.float32)
+    if topic_vectors.size == 0:
+        topic = 0.0
+    else:
+        if topic_vectors.ndim == 1:
+            topic_vectors = topic_vectors.reshape(1, -1)
+        weights = np.asarray(getattr(profile, "weights", np.ones(topic_vectors.shape[0])), dtype=np.float32).reshape(-1)
+        topic = float((screen @ topic_vectors.T * weights).max())
+    proto = np.asarray(getattr(prototypes, "vectors", np.zeros((0, 1), dtype=np.float32)), dtype=np.float32)
+    if proto.size == 0:
+        distraction = 0.0
+    else:
+        if proto.ndim == 1:
+            proto = proto.reshape(1, -1)
+        distraction = float((screen @ proto.T).max())
+    return topic, distraction
+
+
 def featurize(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> np.ndarray:
     """One feature row. The monitor text is not copied into the vector."""
     from scorer import load_thresholds, prepare_monitors
@@ -64,6 +116,8 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
         values["low_text"] = 1.0
         return _pack(values)
     words = sum(int(item["words"]) for item in prepared)
+    line_text = "\n".join(item.get("text") if isinstance(item.get("text"), str) else "" for item in monitors)
+    screen_topic, screen_distraction = screen_cosines(monitors, profile, prototypes)
     topics = [float(item["topic"]) for item in prepared]
     distractions = [float(item["distraction"]) for item in prepared]
     scores = [float(item["score"]) for item in prepared]
@@ -92,6 +146,7 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
         gap = max(scores) - min(scores)
     values = {
         "log_words": math.log1p(words),
+        "short_line_fraction": short_line_fraction(line_text),
         "monitors": float(len(prepared)),
         "max_topic": max(topics),
         "max_distraction": max(distractions),
@@ -99,6 +154,8 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
         "min_score": min(scores),
         "mean_topic": sum(topics) / len(topics),
         "mean_distraction": sum(distractions) / len(distractions),
+        "screen_topic": screen_topic,
+        "screen_distraction": screen_distraction,
         "domain": domain,
         "allowed_fraction": allowed_n / len(prepared),
         "clear_study": 1.0 if study_scores else 0.0,

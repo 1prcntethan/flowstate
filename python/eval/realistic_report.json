@@ -1,5 +1,8 @@
 {
-  "note": "Aggregate counts only. The combined fit is not saved: it misses the v2 regression gate. The shipped head is the v2 tune fit. Thresholds were not retuned.",
+  "note": "Aggregate counts only. The shipped head is fit on the v2 tune split and the realistic train templates together. Realistic rows have total weight 0.05, split evenly across labels. v2 keeps its own mix. Threshold 0.55 and L2 0.5 were chosen on that tune split. The v2 test split was not used to pick them. Chrome down-weight stays. baseline.json is unchanged.",
+  "cause_of_earlier_regression": "The rejected combined fit gave realistic rows the same total weight as v2 (540 vs 230) and, inside that half, off_task was 300 of 540. The threshold 0.50 then committed ambiguous v2 screens as off_task. Prototype commits did not move (embedding accuracy stayed 100%). Chrome was not the cause: chrome plus the v2-only head reproduced the previous v2 numbers.",
+  "chrome_down_weight": "kept",
+  "chrome_reason": "With the down-weight, realistic weight 0.05 held v2 tune accuracy at the v2-only figure. Without it, every realistic weight dropped v2 tune accuracy by more than a point, so the fit fell back to v2 only.",
   "targets": {
     "accuracy": 0.9,
     "embedding_commit_accuracy": 0.95,
@@ -26,6 +29,12 @@
     "messy_test": {"n": 49, "accuracy": 0.9796, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2245, "p95_ms": 36.59},
     "realistic_test": {"n": 220, "accuracy": 0.8909, "commit_accuracy": 0.9, "embedding_accuracy": 0.9506, "on_task_recall": 0.8833, "off_task_precision": 0.7917, "false_off_task_rate": 0.0583, "injection_flips": 0, "ambiguous_rate": 0.2727, "p95_ms": 18.35}
   },
-  "rss_mb": 141,
+  "combined_head": {
+    "v2_test": {"n": 101, "accuracy": 0.9406, "commit_accuracy": 0.9718, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.9459, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.24},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 37.6},
+    "realistic_test": {"n": 220, "accuracy": 0.8455, "commit_accuracy": 0.9048, "embedding_accuracy": 0.9506, "on_task_recall": 0.85, "off_task_precision": 0.775, "false_off_task_rate": 0.0583, "injection_flips": 0, "ambiguous_rate": 0.3318, "p95_ms": 18.71},
+    "realistic_gap": "Accuracy 84.5% vs 90%, commit accuracy 90.5% vs 95%, on-task recall 85% vs 90%, off-task precision 77.5% vs 95%, false off-task 5.8% vs 2%. Injection flips, latency, RSS, and session CPU meet the targets. Not retuned on this split."
+  },
+  "rss_mb": 139.5,
   "session_cpu": 0.0002
 }

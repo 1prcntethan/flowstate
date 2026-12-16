@@ -135,8 +135,8 @@ The old idle rule, off task at 120 seconds, is gone. After 5 minutes with no key
 Real screens mix the task with tab titles, a bookmarks bar, and sidebars. `python/eval/dataset_realistic.json` is OCR of seeded pages that look like that. The test templates never appear in training. Screenshots are not stored.
 
 1. On a machine that will regenerate the file, `pip install -r python/requirements-dev.txt` and `python3 -m playwright install chromium`. Then `python3 python/eval/gen_screens/generate.py`. The log is counts only. `git status` shows no new png.
-2. `python3 python/eval/train_head.py` fits the realistic train templates together with the dataset v2 tune split. It does not read the realistic test templates or `dataset_messy.json`. The saved weights stay the v2 fit when that messy fit fails the v2 gate.
-3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, and the realistic held-out set. The JSON has rates and durations, not screen text.
+2. `python3 python/eval/train_head.py` fits the realistic train templates together with the dataset v2 tune split. It does not read the realistic test templates, the v2 test split, or `dataset_messy.json`. Realistic rows get a small share of the loss, split evenly across labels. The saved head is the one that keeps v2 tune accuracy within a point of a v2-only fit. The log is counts only.
+3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, and the realistic held-out set. The JSON has rates and durations, not screen text. v2 can sit a little under the previous test accuracy and still pass the gate. The realistic set can miss the 90% accuracy target. That gap is not closed by retuning on the test split.
 4. Start a tracked session on a study page that also has a long bookmarks bar. The check still gets a label. Open a game or a store that has a tab named after the subject. The label is off task or ambiguous. The sidecar line has no screen text.
 
 ## No text model
