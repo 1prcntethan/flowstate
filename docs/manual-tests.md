@@ -48,3 +48,13 @@ python3 python/models/fetch_models.py
 ```
 
 The first run prints `"status":"fetched"` for `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes). The second run prints `"status":"skipped"` for both. `git status` must not list `resources/models/`. A corrupted file should be deleted and the script run again; a hash mismatch prints `{"event":"model_fetch_failed","error":"checksum_mismatch"}` and leaves no partial file.
+
+## C6 MiniLM embedder
+
+Fetch the weights first (C5), then:
+
+```bash
+python3 python/embedder.py
+```
+
+The line is `embed_bench` with `median_ms`, `p95_ms`, and `rss_mb` only. It must not contain the phrase being embedded. The V1 budget is embed plus score at or under 150 ms p95. Scoring is not in this step. On the 4-core machine used for C6, 32 strings of 46 tokens measured median 55 ms, p95 62 ms, and process RSS 165 MB. `rss_mb` is this process after the model is loaded, not the full sidecar.

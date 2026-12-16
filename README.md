@@ -112,6 +112,8 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/models/fetch_models.py` downloads the pinned MiniLM int8 ONNX file and tokenizer into gitignored `resources/models/`. The manifest records the URL, SHA-256, size, and Apache-2.0 license. The script skips a file that already matches. Do not commit those weights.
 
+`python/embedder.py` loads that model with onnxruntime and tokenizers. Vectors are mean-pooled and L2-normalized. Text and vectors are not logged, stored, or sent. `python3 python/embedder.py` prints a latency and RSS summary for a 32-string batch.
+
 ```bash
 python3 python/eval/run_eval.py --fallback-only
 python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434
