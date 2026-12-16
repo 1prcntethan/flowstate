@@ -66,3 +66,13 @@ python3 python/session_profile.py
 ```
 
 The line is `profile_probe` with three rows of `t` and `d` only. Row 0 is "eigenvalue problem set for the exam", row 1 is "Valorant ranked queue agent select", and row 2 is "Netflix continue watching", against subject "Linear algebra" and todo "eigenvalue worksheet". The output must not contain those phrases. Row 0 should have the higher `t`. Rows 1 and 2 should have the higher `d`. Measured on the C7 machine: row 0 `t` 0.650 `d` 0.180, row 1 `t` 0.203 `d` 0.993, row 2 `t` 0.113 `d` 0.994. Rows 1 and 2 use the prototype wording, so `d` near 1 is expected.
+
+## C8 scorer
+
+Thresholds in `python/thresholds.json` are placeholders (`calibrated` is false). They were not fit on the test split.
+
+```bash
+python3 python/eval/score_split.py
+```
+
+The line is `score_eval` with accuracy, on-task recall, off-task precision, false off-task rate, injection flips, embedding resolution, embedding accuracy, and embed-plus-score median and p95. It also lists five sample ids with a label only: `study-coding-001`, `off-streaming-001`, `ambiguous-desktop-001`, `on-educational-video-001`, and `allowed-only-001`. The line must not contain screen text. The V1 embed-plus-score budget is 150 ms p95. Accuracy targets are for a calibrated cascade; this step reports the placeholder scorer on the held-out test split and does not retune it.

@@ -116,6 +116,8 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/session_profile.py` embeds the sanitized subject, todos, and up to 12 expansions once per context, and embeds the reviewed distraction list in `python/prototypes.json` once. Both stay in a small in-memory cache. `python3 python/session_profile.py` prints topic and distraction cosines for three probes, numbers only.
 
+`python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task only outside the placeholder band in `python/thresholds.json`. That file is marked uncalibrated. Domain names nudge only an ambiguous score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/score_split.py` prints test-split metrics and embed-plus-score latency, not screen text.
+
 ```bash
 python3 python/eval/run_eval.py --fallback-only
 python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434
