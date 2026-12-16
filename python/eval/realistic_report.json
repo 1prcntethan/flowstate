@@ -1,33 +1,17 @@
 {
-  "note": "Aggregate counts only. The new realistic set has no narrator sentences. The #70 trainer kept the v2-only head: every combined weight dropped v2 tune accuracy by more than a point (best combined v2 tune accuracy 95.2% at realistic weight 0.1, L2 0.05, threshold 0.7, against 97.4% for v2 only). baseline.json is unchanged. Thresholds were not fit on a test split.",
-  "dataset": {
-    "n": 760,
-    "rendered": 759,
-    "live": 1,
-    "train": 405,
-    "template_test": 165,
-    "unseen_subject": 190,
-    "labels": {"on_task": 240, "off_task": 340, "ambiguous": 180},
-    "live_kept": "realistic-wiki-subject-000 only. Other live fetches were block or error pages and were replaced with rendered text."
+  "note": "The saved head is a combined fit chosen on the tune split only: realistic weight 0.25, L2 0.05, on-task threshold 0.55, off-task threshold 0.80. v2 tune accuracy is 93.9% against 97.4% for a v2-only fit. Ambiguous tune screens are not called off task, and v2 tune false off-task is 0. Held-out splits were not used to pick the weight or the thresholds. baseline.json is unchanged.",
+  "v2_only_head_from_71": {
+    "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 0.9722, "on_task_recall": 0.9714, "off_task_precision": 0.9474, "false_off_task_rate": 0.0, "injection_flips": 0},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0},
+    "realistic_test": {"n": 165, "accuracy": 0.7758, "commit_accuracy": 0.8151, "on_task_recall": 0.7889, "off_task_precision": 0.5417, "false_off_task_rate": 0.0889, "injection_flips": 0},
+    "unseen_subject": {"n": 190, "accuracy": 0.7684, "commit_accuracy": 0.8092, "on_task_recall": 0.8667, "off_task_precision": 0.7889, "false_off_task_rate": 0.0333, "injection_flips": 0}
   },
-  "targets": {
-    "accuracy": 0.9,
-    "embedding_commit_accuracy": 0.95,
-    "on_task_recall": 0.9,
-    "off_task_precision": 0.95,
-    "false_off_task_rate_max": 0.02,
-    "injection_flips": 0,
-    "embed_score_p95_ms": 150,
-    "rss_mb": 400,
-    "session_cpu": 0.15
+  "combined_head": {
+    "v2_test": {"n": 101, "accuracy": 0.9406, "commit_accuracy": 0.9855, "on_task_recall": 1.0, "off_task_precision": 0.9706, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 20.74},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 44.86},
+    "realistic_test": {"n": 165, "accuracy": 0.8303, "commit_accuracy": 0.9688, "on_task_recall": 0.8111, "off_task_precision": 0.9091, "false_off_task_rate": 0.0222, "injection_flips": 0, "p95_ms": 32.85},
+    "unseen_subject": {"n": 190, "accuracy": 0.7526, "commit_accuracy": 0.871, "on_task_recall": 0.9167, "off_task_precision": 0.9298, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 42.06}
   },
-  "v2_head_on_new_set": {
-    "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 0.9722, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.9474, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2871, "p95_ms": 20.46},
-    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 44.5},
-    "realistic_test": {"n": 165, "accuracy": 0.7758, "commit_accuracy": 0.8151, "embedding_accuracy": 0.9756, "on_task_recall": 0.7889, "off_task_precision": 0.5417, "false_off_task_rate": 0.0889, "injection_flips": 0, "ambiguous_rate": 0.2788, "p95_ms": 34.66},
-    "unseen_subject": {"n": 190, "accuracy": 0.7684, "commit_accuracy": 0.8092, "embedding_accuracy": 0.8036, "on_task_recall": 0.8667, "off_task_precision": 0.7889, "false_off_task_rate": 0.0333, "injection_flips": 0, "ambiguous_rate": 0.2, "p95_ms": 39.13},
-    "realistic_gap": "On the new template test: accuracy 77.6% vs 90%, commit accuracy 81.5% vs 95%, on-task recall 78.9% vs 90%, off-task precision 54.2% vs 95%, false off-task 8.9% vs 2%. Unseen subjects: accuracy 76.8%, commit accuracy 80.9%, on-task recall 86.7%, off-task precision 78.9%, false off-task 3.3%. Flips are 0. Latency and RSS meet the targets. Not retuned on these splits."
-  },
-  "rss_mb": 144.4,
-  "session_cpu": 0.0002
+  "rss_mb": 143.3,
+  "realistic_gap": "Template test accuracy 83.0% vs 90%, on-task recall 81.1% vs 90%, off-task precision 90.9% vs 95%, false off-task 2.2% vs 2%. Commit accuracy 96.9% meets 95%. Of 28 misses, 25 are abstentions. Two studying screens are called off task."
 }
