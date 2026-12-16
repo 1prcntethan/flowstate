@@ -271,7 +271,7 @@ class SourceTests(unittest.TestCase):
     def test_sidecar_sources_do_not_hardcode_paths_or_log_screen_text(self):
         root = os.path.dirname(os.path.abspath(__file__))
         combined = ""
-        for name in ("classifier.py", "server.py", "safe_log.py", "ocr_blocks.py", "embedder.py", "session_profile.py"):
+        for name in ("classifier.py", "server.py", "safe_log.py", "ocr_blocks.py", "embedder.py", "session_profile.py", "scorer.py", "domains.py"):
             with open(os.path.join(root, name), encoding="utf-8") as handle:
                 combined += handle.read()
         self.assertNotIn("C:\\Users", combined)
