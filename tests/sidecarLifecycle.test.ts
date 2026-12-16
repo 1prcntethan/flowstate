@@ -89,6 +89,15 @@ describe("sidecar ready line and auth", () => {
         fallbackStage: null,
       }).reason,
     ).toBe("undecided");
+    expect(
+      normalizeClassifyResult({
+        label: "off_task",
+        confidence: 0.8,
+        reason: "head",
+        source: "head",
+        fallbackStage: null,
+      }),
+    ).toMatchObject({ source: "head", reason: "head", label: "off_task" });
     expect(unreachableClassify().source).toBe("fallback");
     expect(unreachableClassify().reason).toBe("undecided");
     expect(

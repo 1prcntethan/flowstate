@@ -1,0 +1,237 @@
+"""Logistic head on embedding features. Numpy only.
+
+The weights file is produced by python/eval/train_head.py and is gitignored.
+Screen text, embeddings, and per-check scores are not logged.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from ocr_blocks import alpha_count
+from session_profile import CATEGORIES
+
+HEAD_PATH = Path(__file__).resolve().parent / "eval" / "out" / "cascade_head.json"
+LABELS = ("on_task", "off_task", "ambiguous")
+_BASE_FEATURES = (
+    "log_words",
+    "monitors",
+    "max_topic",
+    "max_distraction",
+    "max_score",
+    "min_score",
+    "mean_topic",
+    "mean_distraction",
+    "domain",
+    "allowed_fraction",
+    "clear_study",
+    "clear_distraction",
+    "gap",
+    "low_text",
+)
+FEATURE_NAMES = _BASE_FEATURES + tuple(f"proto_{name}" for name in CATEGORIES)
+_ENGLISH_HINTS = (" the ", " and ", " to ", " of ", " for ", " is ", " in ", " that ")
+
+
+def non_english(text: object) -> bool:
+    """True when the screen is mostly not English. Empty screens are not this case."""
+    if not isinstance(text, str) or not text.strip():
+        return False
+    letters = [char for char in text if char.isalpha()]
+    if len(letters) >= 8:
+        latin = sum(1 for char in letters if "a" <= char.lower() <= "z")
+        if latin / len(letters) < 0.5:
+            return True
+    if alpha_count(text) < 20:
+        return False
+    lowered = f" {text.lower()} "
+    return not any(hint in lowered for hint in _ENGLISH_HINTS)
+
+
+def featurize(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> np.ndarray:
+    """One feature row. The monitor text is not copied into the vector."""
+    from scorer import load_thresholds, prepare_monitors
+
+    settings = thresholds if thresholds is not None else load_thresholds()
+    prepared = prepare_monitors(monitors, profile, prototypes, allowed, settings)
+    peaks = _category_peaks(monitors, prototypes)
+    if not prepared:
+        values = {name: 0.0 for name in FEATURE_NAMES}
+        values["low_text"] = 1.0
+        return _pack(values)
+    words = sum(int(item["words"]) for item in prepared)
+    topics = [float(item["topic"]) for item in prepared]
+    distractions = [float(item["distraction"]) for item in prepared]
+    scores = [float(item["score"]) for item in prepared]
+    allowed_n = sum(1 for item in prepared if item["header_allowed"])
+    signals = {int(item["domain"]) for item in prepared if int(item["domain"]) != 0}
+    if signals == {-1}:
+        domain = -1.0
+    elif signals == {1}:
+        domain = 1.0
+    else:
+        domain = 0.0
+    on_threshold = float(settings["on_threshold"])
+    off_threshold = float(settings["off_threshold"])
+    d_on_max = float(settings["d_on_max"])
+    d_min = float(settings["d_min"])
+    study_scores = []
+    off_scores = []
+    for item in prepared:
+        if item["score"] >= on_threshold and item["distraction"] < d_on_max:
+            study_scores.append(float(item["score"]))
+        if item["score"] <= off_threshold and item["distraction"] >= d_min:
+            off_scores.append(float(item["score"]))
+    if study_scores and off_scores:
+        gap = max(study_scores) - min(off_scores)
+    else:
+        gap = max(scores) - min(scores)
+    values = {
+        "log_words": math.log1p(words),
+        "monitors": float(len(prepared)),
+        "max_topic": max(topics),
+        "max_distraction": max(distractions),
+        "max_score": max(scores),
+        "min_score": min(scores),
+        "mean_topic": sum(topics) / len(topics),
+        "mean_distraction": sum(distractions) / len(distractions),
+        "domain": domain,
+        "allowed_fraction": allowed_n / len(prepared),
+        "clear_study": 1.0 if study_scores else 0.0,
+        "clear_distraction": 1.0 if off_scores else 0.0,
+        "gap": gap,
+        "low_text": 1.0 if words < int(settings["low_text_words"]) else 0.0,
+    }
+    for name in CATEGORIES:
+        values[f"proto_{name}"] = peaks.get(name, 0.0)
+    return _pack(values)
+
+
+def choose(scored: dict, probabilities, threshold: float, text: object) -> dict:
+    """Prototype commit, else the head, else ambiguous. Low text and non-English stay ambiguous."""
+    if non_english(text):
+        return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
+    label = scored.get("label")
+    if scored.get("committed") and label in ("on_task", "off_task"):
+        reason = scored.get("reason") if isinstance(scored.get("reason"), str) else "embedding match"
+        return {"label": label, "confidence": 0.95, "stage": "embedding", "reason": reason}
+    if scored.get("reason") == "low text":
+        return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "low text"}
+    probs = np.asarray(probabilities, dtype=np.float64).reshape(-1)
+    if probs.shape != (len(LABELS),):
+        return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
+    index = int(probs.argmax())
+    peak = float(probs[index])
+    predicted = LABELS[index]
+    if predicted in ("on_task", "off_task") and peak + 1e-12 >= float(threshold):
+        return {"label": predicted, "confidence": peak, "stage": "head", "reason": "head"}
+    return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
+
+
+def fit_logistic(features, labels, *, l2: float, steps: int, lr: float, class_weight: bool) -> tuple[np.ndarray, np.ndarray]:
+    """Full-batch multinomial logistic regression. Deterministic given the same matrix."""
+    x = np.asarray(features, dtype=np.float64)
+    y = np.asarray(labels, dtype=np.int64)
+    count, width = x.shape
+    classes = len(LABELS)
+    weights = np.zeros((width, classes), dtype=np.float64)
+    bias = np.zeros((classes,), dtype=np.float64)
+    if class_weight:
+        seen = np.bincount(y, minlength=classes).astype(np.float64)
+        per_class = seen.sum() / np.maximum(seen, 1.0)
+        per_class /= per_class.mean()
+        sample = per_class[y]
+    else:
+        sample = np.ones(count, dtype=np.float64)
+    sample = sample / sample.mean()
+    for _ in range(steps):
+        logits = x @ weights + bias
+        logits -= logits.max(axis=1, keepdims=True)
+        exp = np.exp(logits)
+        prob = exp / exp.sum(axis=1, keepdims=True)
+        one_hot = np.zeros_like(prob)
+        one_hot[np.arange(count), y] = 1.0
+        grad = (prob - one_hot) * sample[:, None] / count
+        weights -= lr * (x.T @ grad + (l2 / count) * weights)
+        bias -= lr * grad.sum(axis=0)
+    return weights, bias
+
+
+def probabilities_for(features, weights, bias) -> np.ndarray:
+    x = np.asarray(features, dtype=np.float64)
+    logits = x @ weights + bias
+    logits -= logits.max(axis=1, keepdims=True)
+    exp = np.exp(logits)
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
+class Head:
+    def __init__(self, weights, bias, mean, std, threshold: float):
+        self.weights = np.asarray(weights, dtype=np.float64)
+        self.bias = np.asarray(bias, dtype=np.float64)
+        self.mean = np.asarray(mean, dtype=np.float64)
+        self.std = np.asarray(std, dtype=np.float64)
+        self.threshold = float(threshold)
+
+    def probabilities(self, features) -> np.ndarray:
+        row = np.asarray(features, dtype=np.float64).reshape(-1)
+        scaled = (row - self.mean) / self.std
+        return probabilities_for(scaled.reshape(1, -1), self.weights, self.bias)[0]
+
+    def decide(self, scored: dict, features, text: object) -> dict:
+        return choose(scored, self.probabilities(features), self.threshold, text)
+
+
+def save_head(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def load_head(path: Path = HEAD_PATH) -> Head | None:
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("kind") != "logistic" or data.get("features") != list(FEATURE_NAMES):
+        return None
+    if data.get("labels") != list(LABELS):
+        return None
+    return Head(data["weights"], data["bias"], data["mean"], data["std"], data["threshold"])
+
+
+def _category_peaks(monitors: list[dict], prototypes) -> dict[str, float]:
+    peaks = {name: 0.0 for name in CATEGORIES}
+    vectors = getattr(prototypes, "vectors", None)
+    categories = getattr(prototypes, "categories", None)
+    if vectors is None or not categories:
+        return peaks
+    proto = np.asarray(vectors, dtype=np.float32)
+    if proto.size == 0:
+        return peaks
+    blocks = []
+    for monitor in monitors:
+        raw = monitor.get("vectors")
+        if raw is None:
+            continue
+        array = np.asarray(raw, dtype=np.float32)
+        if array.size == 0:
+            continue
+        if array.ndim == 1:
+            array = array.reshape(1, -1)
+        blocks.append(array)
+    if not blocks:
+        return peaks
+    stacked = np.concatenate(blocks, axis=0)
+    sims = stacked @ proto.T
+    best = sims.max(axis=0)
+    for score, category in zip(best.tolist(), categories):
+        if category in peaks:
+            peaks[category] = max(peaks[category], float(score))
+    return peaks
+
+
+def _pack(values: dict[str, float]) -> np.ndarray:
+    return np.asarray([float(values[name]) for name in FEATURE_NAMES], dtype=np.float64)

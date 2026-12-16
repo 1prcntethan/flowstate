@@ -21,7 +21,7 @@ python3 python/eval/run_eval.py --fallback-only --split test
 python3 python/eval/run_eval.py --gate
 ```
 
-`--gate` scores only the held-out test split with the embedding cascade and no text LLM. An abstain is ambiguous. It exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`.
+`--gate` scores only the held-out test split with the prototype scorer and the trained head, and no text LLM. A row both stages leave open is ambiguous. It exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`.
 
 ## C3 private dataset CLI
 
@@ -105,3 +105,12 @@ Keyword matching is gone. A confident embedding is the check. An uncertain embed
 2. Open a clearly off-task page. After a check, the capture can stay on the previous label until two of the last three raw checks agree.
 3. Start Ollama with `llama3.2:1b` and repeat an uncertain screen, such as a desktop. A check the embedding does not commit can show `source` `ollama`. If the model cannot choose, the label is ambiguous.
 4. `python3 python/eval/run_eval.py --gate` prints `gate: pass` and does not print screen text.
+
+## Embedding head
+
+The text model is off unless `FLOWSTATE_LLM=1`. After `python3 python/models/fetch_models.py`, `python3 python/eval/train_head.py` writes gitignored weights. `python3 python/eval/score_cascade.py` prints the held-out v2 split and the messy set. The JSON has counts and labels, not screen text. `git status` must not show `cascade_head.json` or anything under `resources/models/`.
+
+1. Start a tracked session on an obvious study screen with Ollama stopped. A confident check logs `source` `embedding`. An uncertain study screen can log `source` `head`. The line must not contain screen text.
+2. Open a game or a store. The check can be `head` or `embedding`, with reason `head` or `embedding match`, never a sentence from the page.
+3. A nearly empty desktop stays ambiguous. A page that is not English stays ambiguous.
+4. `python3 python/eval/run_eval.py --gate` prints `gate: pass`.

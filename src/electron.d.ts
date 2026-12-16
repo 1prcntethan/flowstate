@@ -7,7 +7,7 @@ declare interface Window {
       label: "on_task" | "off_task" | "ambiguous";
       confidence: number;
       reason: string;
-      source: "ollama" | "embedding" | "fallback";
+      source: "ollama" | "embedding" | "fallback" | "head";
       fallbackStage: "domain" | "subject" | "todo" | "none" | null;
     }>;
     getModelStatus: () => Promise<{

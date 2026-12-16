@@ -37,6 +37,8 @@ jobs:
           key: embedding-models-${{ hashFiles('python/models/manifest.json') }}
       - name: Fetch pinned embedding model
         run: python python/models/fetch_models.py
+      - name: Train the cascade head
+        run: python python/eval/train_head.py
       - name: Python unit tests
         env:
           FLOWSTATE_REQUIRE_MODELS: "1"

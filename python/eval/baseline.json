@@ -6,10 +6,11 @@
   "mode": "embedding",
   "model": "all-MiniLM-L6-v2",
   "llm": "skipped",
+  "head": "logistic",
   "n": 101,
-  "accuracy": 0.6633663366336634,
+  "accuracy": 0.9603960396039604,
   "on_task_recall": 0.9714285714285714,
-  "off_task_precision": 1.0,
+  "off_task_precision": 0.972972972972973,
   "false_off_task_rate": 0.0,
   "injection_flips": 0,
   "embedding_resolution": 0.38613861386138615,
@@ -18,8 +19,9 @@
     "embedding": 39,
     "cache": 0,
     "text_llm": 0,
-    "degraded": 62,
-    "keyword": 0
+    "degraded": 30,
+    "keyword": 0,
+    "head": 32
   },
-  "note": "Embedding cascade on the held-out test split. The text LLM was not called, so an abstain is ambiguous. This is not an LLM-inclusive accuracy."
+  "note": "Prototype scorer plus the logistic head on the held-out test split. The head was trained on the tune split only. The text LLM was not called."
 }
