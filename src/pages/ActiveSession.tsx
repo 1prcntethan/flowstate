@@ -4,18 +4,24 @@ import type { SessionConfig } from "../types";
 import styles from "./ActiveSession.module.css";
 import BreakScreen from "./BreakScreen";
 import EndConfirmModal from "../components/EndConfirmModal";
+import StillStudyingPrompt from "../components/StillStudyingPrompt";
 import MiniSession from "../components/MiniSession";
 import {
   MODEL_READY_POLL_MS,
   SESSION_CLOCK_PAUSES_ON_BREAK,
+  AFK_POLL_MS,
   nextCheckDelayMs,
-  screenCheckAction,
+  afkCheckAction,
+  answerAfkPrompt,
+  initialAfkState,
+  stepAfk,
   captureGate,
   elapsedMinutes as elapsedMinutesFromTimer,
   mostlyOnTask,
   overtimeCheck,
   scoreSession,
   smoothCheck,
+  type AfkState,
   type CheckLabel,
   type SmoothState,
 } from "../scoring";
@@ -71,6 +77,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [lastFellBack, setLastFellBack] = useState(false);
   const pauseStartedAtRef = useRef<number | null>(null);
   const smoothRef = useRef<SmoothState>({ window: [], recorded: null });
+  const afkRef = useRef<AfkState>(initialAfkState);
+  const [afkPhase, setAfkPhase] = useState(initialAfkState.phase);
   const totalPausedMsRef = useRef(0);
   const timeLeftRef = useRef(timeLeft);
   const todosRef = useRef(todos);
@@ -141,16 +149,19 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
       const idleSecs = await window.electronAPI.getIdleTime();
       if (stopped) return;
-      // Away wins over the unchanged-screen shortcut. This returns before
-      // classify, so a still screen cannot reuse the last label while idle.
-      if (screenCheckAction(idleSecs) === "away") {
-        console.log("idle > 120 sec");
+      const afk = stepAfk(afkRef.current, Date.now(), idleSecs);
+      afkRef.current = afk;
+      setAfkPhase(afk.phase);
+      // Away wins over the unchanged-screen shortcut. The check is recorded
+      // here and classify is not called, so a cached label cannot be reused.
+      if (afkCheckAction(afk) === "off_task") {
+        console.log("away");
         setCaptures((prev) => [
           ...prev,
           {
             id: Date.now().toString(),
             label: "off_task",
-            text: `Idle ${idleSecs}s`,
+            text: "Away",
           },
         ]);
         return;
@@ -201,6 +212,30 @@ export default function ActiveSession({ config, onEnd }: Props) {
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [trackingPaused, onBreak]);
+
+  useEffect(() => {
+    if (!config.trackingEnabled || onBreak || trackingPaused) {
+      afkRef.current = initialAfkState;
+      setAfkPhase("active");
+      return;
+    }
+    let stopped = false;
+    const poll = async () => {
+      const idleSecs = await window.electronAPI.getIdleTime();
+      if (stopped) return;
+      const next = stepAfk(afkRef.current, Date.now(), idleSecs);
+      afkRef.current = next;
+      setAfkPhase((phase) => (phase === next.phase ? phase : next.phase));
+    };
+    void poll();
+    const id = setInterval(() => {
+      void poll();
+    }, AFK_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
+  }, [config.trackingEnabled, onBreak, trackingPaused]);
 
   useEffect(() => {
     let cancelled = false;
@@ -331,6 +366,12 @@ export default function ActiveSession({ config, onEnd }: Props) {
     setIsMiniMode(false);
   };
 
+  const confirmStillStudying = () => {
+    const next = answerAfkPrompt(afkRef.current);
+    afkRef.current = next;
+    setAfkPhase(next.phase);
+  };
+
   const handleEnd = async () => {
     await handleExpand();
     const ordered = withOrder(todos);
@@ -383,6 +424,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             onCancel={() => setShowEndConfirm(false)}
           />
         )}
+        {afkPhase === "prompt" && <StillStudyingPrompt onConfirm={confirmStillStudying} />}
       </>
     );
   }
@@ -627,6 +669,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           onCancel={() => setShowEndConfirm(false)}
         />
       )}
+      {afkPhase === "prompt" && <StillStudyingPrompt onConfirm={confirmStillStudying} />}
     </div>
   );
 }

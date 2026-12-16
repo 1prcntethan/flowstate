@@ -12,9 +12,14 @@ import {
   elapsedMinutes,
   focusPercent,
   mostlyOnTask,
+  AFK_IDLE_SEC,
+  AFK_PROMPT_MS,
+  afkCheckAction,
+  answerAfkPrompt,
+  initialAfkState,
   nextCheckDelayMs,
   overtimeCheck,
-  screenCheckAction,
+  stepAfk,
   smoothCheck,
   pointsFromScore,
   scoreSession,
@@ -267,10 +272,50 @@ describe("break clock", () => {
 describe("smoothing", () => {
   const empty = { window: [], recorded: null as null };
 
-  it("treats idle above 120 seconds as away before a screen check", () => {
-    expect(screenCheckAction(0)).toBe("classify");
-    expect(screenCheckAction(120)).toBe("classify");
-    expect(screenCheckAction(121)).toBe("away");
+  it("opens the prompt at 5 minutes and continues when it is answered", () => {
+    let state = stepAfk(initialAfkState, 0, AFK_IDLE_SEC - 1);
+    expect(state.phase).toBe("active");
+    expect(afkCheckAction(state)).toBe("classify");
+
+    state = stepAfk(state, 1_000, AFK_IDLE_SEC);
+    expect(state.phase).toBe("prompt");
+    expect(afkCheckAction(state)).toBe("classify");
+
+    state = stepAfk(state, 1_000 + AFK_PROMPT_MS - 1, AFK_IDLE_SEC + 50);
+    expect(state.phase).toBe("prompt");
+
+    state = answerAfkPrompt(state);
+    expect(state.phase).toBe("active");
+    expect(afkCheckAction(state)).toBe("classify");
+
+    state = stepAfk(state, 2_000, AFK_IDLE_SEC + 80);
+    expect(state.phase).toBe("active");
+  });
+
+  it("counts checks as off task after the prompt goes unanswered", () => {
+    let state = stepAfk(initialAfkState, 5_000, AFK_IDLE_SEC);
+    expect(state.phase).toBe("prompt");
+
+    state = stepAfk(state, 5_000 + AFK_PROMPT_MS, AFK_IDLE_SEC + 60);
+    expect(state.phase).toBe("away");
+    expect(afkCheckAction(state)).toBe("off_task");
+
+    state = stepAfk(state, 5_000 + AFK_PROMPT_MS + 1_000, AFK_IDLE_SEC + 61);
+    expect(state.phase).toBe("away");
+    expect(answerAfkPrompt(state).phase).toBe("away");
+  });
+
+  it("clears away when input resumes", () => {
+    let state = stepAfk(initialAfkState, 0, AFK_IDLE_SEC);
+    state = stepAfk(state, AFK_PROMPT_MS, AFK_IDLE_SEC + 60);
+    expect(state.phase).toBe("away");
+
+    state = stepAfk(state, AFK_PROMPT_MS + 1_000, 0);
+    expect(state.phase).toBe("active");
+    expect(afkCheckAction(state)).toBe("classify");
+
+    const prompted = stepAfk(initialAfkState, 0, AFK_IDLE_SEC);
+    expect(stepAfk(prompted, 10_000, 2).phase).toBe("active");
   });
 
   it("keeps a single stray check from flipping the recorded label", () => {

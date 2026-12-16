@@ -14,6 +14,7 @@ export function getSystemIdleTime() {
 export async function classifySession(payload: {
   subjects: string[];
   todos: { text: string }[];
+  away?: boolean;
 }): Promise<ClassifyResult> {
   const endpoint = getSidecarEndpoint();
   if (!endpoint) return unreachableClassify();

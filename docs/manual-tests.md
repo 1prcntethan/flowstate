@@ -117,10 +117,19 @@ The text model is off unless `FLOWSTATE_LLM=1`. After `python3 python/models/fet
 
 ## Unchanged screen
 
-Leave the screen still. The next check reuses the last label and the sidecar log says `stage` `cache`. OCR, the embedding, and the head do not run for that check. The log has no fingerprint and no screen text. After three reused checks in a row, the next check is a full one even if nothing moved. Idle above 120 seconds still records off task and does not reuse the last label.
+Leave the picture still, and move the pointer once in a while so the AFK prompt does not take over. The next check reuses the last label and the sidecar log says `stage` `cache`. OCR, the embedding, and the head do not run for that check. The log has no fingerprint and no screen text. After three reused checks in a row, the next check is a full one even if nothing moved. An away check is not a reused label; that path is under AFK.
 
 1. Start a tracked session on a study screen and wait for one capture. That one is a full check.
-2. Do not touch the screen. The next three captures keep that label, and each sidecar line is `classified` with `stage` `cache`.
-3. Stay still for one more capture. That one is a full check, so `stage` is not `cache`.
-4. Wait without input until the idle capture. Its text is `Idle` and its label is off task. It does not keep the previous on-task label.
-5. `python3 python/eval/bench_shortcut.py` prints `saved_cpu_ms` and does not print screen text.
+2. Leave the picture still. The next three captures keep that label, and each sidecar line is `classified` with `stage` `cache`.
+3. Leave the picture still for one more capture. That one is a full check, so `stage` is not `cache`.
+4. `python3 python/eval/bench_shortcut.py` prints `saved_cpu_ms` and does not print screen text.
+
+## AFK
+
+The old idle rule, off task at 120 seconds, is gone. After 5 minutes with no keyboard or mouse, Still studying? is shown. Answering within 60 seconds continues the session. No answer makes every later check off task until the keyboard or mouse is used again. Those away checks do not call the sidecar, so a cached screen label is not reused. The capture text is `Away`.
+
+1. Start a tracked session and keep using the computer. No prompt appears.
+2. Stop keyboard and mouse input. Just before 5 minutes, checks are still normal screen checks.
+3. At 5 minutes, Still studying? is on screen. Click Still studying before 60 seconds. The prompt closes and the next check is a normal screen check.
+4. Stop input again. Let the prompt sit for 60 seconds without clicking. It closes. The next checks say `Away`, the label is off task, and the sidecar does not log a new `classified` line for them.
+5. Move the mouse. The following check is a normal screen check again, not `Away`.
