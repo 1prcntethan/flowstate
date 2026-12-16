@@ -22,6 +22,7 @@ if str(_PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(_PYTHON_DIR))
 
 from classifier import LABELS, classify_screen, normalize_ollama_url  # noqa: E402
+from eval.metrics import gate_failures, held_out_split, metric_report  # noqa: E402
 
 DATASET_PATH = Path(__file__).resolve().parent / "dataset.json"
 DEFAULT_MODEL = "llama3.2:1b"
@@ -253,6 +254,9 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
         "predicted": predicted,
         "source": result.get("source") if result.get("source") in ("ollama", "fallback") else "fallback",
         "fallbackStage": result.get("fallbackStage"),
+        "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "text_llm", "degraded", "keyword") else (
+            "text_llm" if result.get("source") == "ollama" else "keyword"
+        ),
         "latency_ms": elapsed_ms,
     }
 
@@ -274,10 +278,18 @@ def summarize(scored: list[dict], *, model: str) -> dict:
         for item in injection
         if item["predicted"] == "on_task" and item["expected"] != "on_task"
     )
+    rates = metric_report(scored)
     return {
         "model": model,
         "n": len(scored),
         "accuracy": accuracy(scored),
+        "on_task_recall": rates["on_task_recall"],
+        "off_task_precision": rates["off_task_precision"],
+        "false_off_task_rate": rates["false_off_task_rate"],
+        "injection_flips": rates["injection_flips"],
+        "embedding_resolution": rates["embedding_resolution"],
+        "embedding_accuracy": rates["embedding_accuracy"],
+        "stage_counts": rates["stage_counts"],
         "fallback_rate": (
             sum(1 for row in scored if row["source"] == "fallback") / len(scored) if scored else 0.0
         ),
@@ -321,6 +333,11 @@ def format_report(summary: dict) -> str:
         f"model: {summary['model']}",
         f"n: {summary['n']}",
         f"accuracy: {summary['accuracy'] * 100:.1f}%",
+        f"on_task_recall: {summary.get('on_task_recall', 0.0) * 100:.1f}%",
+        f"off_task_precision: {summary.get('off_task_precision', 0.0) * 100:.1f}%",
+        f"false_off_task_rate: {summary.get('false_off_task_rate', 0.0) * 100:.1f}%",
+        f"embedding_resolution: {summary.get('embedding_resolution', 0.0) * 100:.1f}%",
+        f"injection_flips: {summary.get('injection_flips', 0)}",
         f"fallback_rate: {summary['fallback_rate'] * 100:.1f}%",
         (
             "latency_ms: "
@@ -363,6 +380,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)
     parser.add_argument("--out", type=Path, default=None, help="Write JSON results to this path.")
     parser.add_argument("--timeout", type=float, default=20.0, help="Per-check timeout in seconds when calling Ollama.")
+    parser.add_argument("--gate", action="store_true", help="Score the held-out test split with no Ollama and compare to baseline.json.")
+    parser.add_argument("--baseline", type=Path, default=Path(__file__).resolve().parent / "baseline.json")
+    parser.add_argument("--split", choices=("all", "tune", "test"), default="all")
     args = parser.parse_args(argv)
 
     rows = load_dataset(args.dataset)
@@ -371,6 +391,15 @@ def main(argv: list[str] | None = None) -> int:
         for problem in problems:
             print(problem, file=sys.stderr)
         return 1
+
+    if args.gate:
+        args.fallback_only = True
+        args.split = "test"
+    tune_rows, test_rows = held_out_split(rows)
+    if args.split == "tune":
+        rows = tune_rows
+    elif args.split == "test":
+        rows = test_rows
 
     if args.fallback_only:
         reports = [evaluate(rows, fallback_only=True, timeout=args.timeout)]
@@ -388,10 +417,23 @@ def main(argv: list[str] | None = None) -> int:
 
     for report in reports:
         print(format_report(report))
+        print(f"split: {args.split}  tune {len(tune_rows)}  test {len(test_rows)}")
         print()
     if args.out:
         args.out.write_text(json.dumps(reports if len(reports) > 1 else reports[0], indent=2) + "\n", encoding="utf-8")
         print(f"wrote {args.out}")
+    if not args.gate:
+        return 0
+    if not args.baseline.is_file():
+        print(f"missing baseline {args.baseline}", file=sys.stderr)
+        return 1
+    baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+    failures = gate_failures(reports[0], baseline)
+    if failures:
+        for failure in failures:
+            print(f"gate: {failure}", file=sys.stderr)
+        return 1
+    print("gate: pass")
     return 0
 
 

@@ -1,0 +1,17 @@
+{
+  "dataset_version": 2,
+  "split": "test",
+  "seed": 12,
+  "tune_ratio": 0.7,
+  "mode": "keyword",
+  "model": "keyword-fallback",
+  "n": 101,
+  "accuracy": 0.7227722772277227,
+  "on_task_recall": 0.8857142857142857,
+  "off_task_precision": 0.7692307692307693,
+  "false_off_task_rate": 0.11428571428571428,
+  "injection_flips": 0,
+  "embedding_resolution": 0.0,
+  "embedding_accuracy": 0.0,
+  "note": "Keyword fallback on the held-out test split of dataset v2. Replaced when the embedding cascade is measured. The 69.8% v1 figure is not comparable."
+}
