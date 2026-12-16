@@ -77,6 +77,32 @@ class HeadMathTests(unittest.TestCase):
         self.assertEqual(decision["label"], "ambiguous")
         self.assertEqual(decision["stage"], "degraded")
 
+    def test_off_task_needs_the_higher_bar(self):
+        prototype_off = {"label": "off_task", "committed": True, "reason": "embedding match"}
+        kept = choose(prototype_off, [0.02, 0.9, 0.08], 0.55, "The match lobby is open.", off_threshold=0.8)
+        self.assertEqual(kept["label"], "off_task")
+        self.assertEqual(kept["stage"], "embedding")
+        vetoed = choose(prototype_off, [0.0, 0.08, 0.92], 0.55, "The match lobby is open.", off_threshold=0.8)
+        self.assertEqual(vetoed["label"], "ambiguous")
+        self.assertEqual(vetoed["stage"], "degraded")
+        unsure = choose(
+            {"label": "ambiguous", "committed": False, "reason": "embedding match"},
+            [0.1, 0.6, 0.3],
+            0.55,
+            "The inbox lists a receipt and a class note.",
+            off_threshold=0.8,
+        )
+        self.assertEqual(unsure["label"], "ambiguous")
+        on_task = choose(
+            {"label": "ambiguous", "committed": False, "reason": "embedding match"},
+            [0.7, 0.1, 0.2],
+            0.55,
+            "The derivative is the slope of the tangent line.",
+            off_threshold=0.8,
+        )
+        self.assertEqual(on_task["label"], "on_task")
+        self.assertEqual(on_task["stage"], "head")
+
     def test_realistic_test_templates_are_not_training_rows(self):
         from eval.train_head import realistic_train_rows
 

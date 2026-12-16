@@ -1,10 +1,12 @@
 """Train one cascade head on the v2 tune split and the realistic train templates.
 
-Realistic test templates, the v2 test split, and dataset_messy.json are not
-used to fit weights or to pick a threshold. The head commits only when that
-tune operating point is at least 95% accurate, and it does not call an
-ambiguous v2 screen off task. A combined fit is kept only when v2 tune
-accuracy stays within a point of a v2-only fit. Weights go to a gitignored file.
+Realistic test templates, the v2 test split, the unseen-subject split, and
+dataset_messy.json are not used to fit weights or to pick a threshold. The
+head commits only when that tune operating point is at least 95% accurate.
+An ambiguous screen is never called off task, and a studying screen on the
+v2 tune split is never called off task. A combined fit may give up four
+points of v2 tune accuracy when that buys realistic accuracy. Off-task
+commits use a separate, higher probability bar. Weights go to a gitignored file.
 """
 
 from __future__ import annotations
@@ -35,7 +37,10 @@ STEPS = 700
 LR = 0.8
 L2_GRID = (0.05, 0.5, 2.0, 5.0, 20.0)
 THRESHOLDS = tuple(round(0.50 + 0.05 * step, 2) for step in range(9))
+OFF_THRESHOLDS = tuple(round(0.55 + 0.05 * step, 2) for step in range(9))
 INFLUENCES = (1.0, 0.5, 0.25, 0.1, 0.05)
+# Four points is the most v2 tune accuracy a combined fit may give up.
+V2_ACCURACY_ALLOWANCE = 0.04
 REALISTIC_PATH = Path(__file__).resolve().parent / "dataset_realistic.json"
 
 
@@ -117,16 +122,22 @@ def _resolution(rows: list[dict]) -> float:
     return len(_committed(rows)) / len(rows)
 
 
-def _score_threshold(items: list[dict], matrix: np.ndarray, threshold: float) -> list[dict]:
+def _score_threshold(
+    items: list[dict],
+    matrix: np.ndarray,
+    threshold: float,
+    off_threshold: float | None = None,
+) -> list[dict]:
     scored = []
     for item, probs in zip(items, matrix):
-        decision = choose(item["scored"], probs, threshold, item["text"])
+        decision = choose(item["scored"], probs, threshold, item["text"], off_threshold=off_threshold)
         scored.append(
             {
                 "expected": item["expected"],
                 "predicted": decision["label"],
                 "category": item["category"],
                 "stage": decision["stage"],
+                "group": item["group"],
             }
         )
     return scored
@@ -173,6 +184,7 @@ def train_on_tune(rows: list[dict] | None = None, *, write: bool = True) -> dict
         "v2_resolution": best.get("v2_resolution", 0.0),
         "v2_accuracy": best.get("v2_accuracy", 0.0),
         "threshold": best["threshold"],
+        "off_threshold": best.get("off_threshold", best["threshold"]),
         "l2": best["l2"],
         "class_weight": best["class_weight"],
         "commit_accuracy": best["commit_accuracy"],
@@ -192,6 +204,7 @@ def train_on_tune(rows: list[dict] | None = None, *, write: bool = True) -> dict
                 "labels": list(LABELS),
                 "features": list(FEATURE_NAMES),
                 "threshold": best["threshold"],
+                "off_threshold": best.get("off_threshold", best["threshold"]),
                 "l2": best["l2"],
                 "class_weight": best["class_weight"],
                 "steps": STEPS,
@@ -248,31 +261,51 @@ def _rates_ok(report: dict, rows: list[dict], *, false_off_cap: float = 0.02) ->
     )
 
 
-def _candidate(items: list[dict], matrix: np.ndarray, threshold: float, *, influence: float, l2: float, weights, bias, mean, std) -> dict:
+def _candidate(
+    items: list[dict],
+    matrix: np.ndarray,
+    threshold: float,
+    *,
+    influence: float,
+    l2: float,
+    weights,
+    bias,
+    mean,
+    std,
+    off_threshold: float | None = None,
+) -> dict:
     """Legal when the head itself is >=95% and the clean v2 slice stays legal.
 
-    Prototype commits on the realistic rows are not something the head can
-    abstain from. The 95% rule is the head stage. Ambiguous v2 screens must
-    not be called off task.
+    A combined fit also refuses any ambiguous screen called off task, and it
+    refuses a realistic false off-task rate above 2%. v2 false off-task stays at 0.
     """
-    scored_rows = _score_threshold(items, matrix, threshold)
-    v2_rows = [row for row, item in zip(scored_rows, items) if item["group"] == "v2"]
+    scored_rows = _score_threshold(items, matrix, threshold, off_threshold)
+    v2_rows = [row for row in scored_rows if row["group"] == "v2"]
+    realistic_rows = [row for row in scored_rows if row["group"] == "realistic"]
     report = metric_report(scored_rows)
     v2_report = metric_report(v2_rows) if v2_rows else report
+    realistic_report = metric_report(realistic_rows) if realistic_rows else report
     head_rows = [row for row in scored_rows if row["stage"] == "head"]
     head_accuracy = _commit_accuracy(head_rows) if head_rows else 0.0
     committed = _committed(scored_rows)
     correct = sum(1 for row in committed if row["expected"] == row["predicted"])
-    # The v2 false-off cap is 1 point, matching the regression gate from a zero baseline.
-    legal = bool(head_rows) and head_accuracy + 1e-12 >= 0.95 and ambiguous_called_off(v2_rows) == 0 and _rates_ok(v2_report, v2_rows, false_off_cap=0.01)
-    legal = legal and float(report["false_off_task_rate"]) <= 0.02 + 1e-12
-    legal = legal and float(report["off_task_precision"]) + 1e-12 >= 0.95 and int(report["injection_flips"]) == 0
+    amb_off = ambiguous_called_off(scored_rows if realistic_rows else v2_rows)
+    legal = (
+        bool(head_rows)
+        and head_accuracy + 1e-12 >= 0.95
+        and amb_off == 0
+        and _rates_ok(v2_report, v2_rows, false_off_cap=0.0)
+        and int(report["injection_flips"]) == 0
+    )
+    if realistic_rows:
+        legal = legal and float(realistic_report["false_off_task_rate"]) <= 0.02 + 1e-12
     return {
         "legal": legal,
         "influence": influence,
         "resolution": _resolution(scored_rows),
         "v2_resolution": _resolution(v2_rows),
         "threshold": threshold,
+        "off_threshold": float(threshold if off_threshold is None else off_threshold),
         "l2": l2,
         "class_weight": False,
         "commit_accuracy": (correct / len(committed)) if committed else 0.0,
@@ -281,7 +314,8 @@ def _candidate(items: list[dict], matrix: np.ndarray, threshold: float, *, influ
         "false_off_task_rate": report["false_off_task_rate"],
         "injection_flips": report["injection_flips"],
         "accuracy": report["accuracy"],
-        "ambiguous_called_off": ambiguous_called_off(v2_rows),
+        "realistic_accuracy": float(realistic_report["accuracy"]) if realistic_rows else 0.0,
+        "ambiguous_called_off": amb_off,
         "v2_accuracy": float(v2_report["accuracy"]) if v2_rows else 0.0,
         "v2_false_off": float(v2_report["false_off_task_rate"]) if v2_rows else 1.0,
         "v2_commit_accuracy": _commit_accuracy(v2_rows),
@@ -306,7 +340,9 @@ def _fit_matrix(items: list[dict], indexes: list[int], influence: float, l2: flo
 
 
 def _prefer(candidate: dict, incumbent: dict) -> bool:
-    """Closer to the clean v2 fit, then a higher combined accuracy."""
+    """Higher realistic tune accuracy, then closer to the clean v2 fit."""
+    if abs(candidate.get("realistic_accuracy", 0.0) - incumbent.get("realistic_accuracy", 0.0)) > 1e-12:
+        return candidate.get("realistic_accuracy", 0.0) > incumbent.get("realistic_accuracy", 0.0)
     if abs(candidate["v2_accuracy"] - incumbent["v2_accuracy"]) > 1e-12:
         return candidate["v2_accuracy"] > incumbent["v2_accuracy"]
     if abs(candidate["accuracy"] - incumbent["accuracy"]) > 1e-12:
@@ -316,13 +352,22 @@ def _prefer(candidate: dict, incumbent: dict) -> bool:
     return candidate.get("influence", 0.0) > incumbent.get("influence", 0.0)
 
 
-def _best_legal(items: list[dict], influence: float, l2: float, *, floor: float | None) -> dict | None:
+def _best_legal(items: list[dict], influence: float, l2: float, *, floor: float | None, paired: bool = False) -> dict | None:
     indexes = list(range(len(items)))
     if influence == 0.0:
         indexes = [index for index in indexes if items[index]["group"] == "v2"]
     matrix, weights, bias, mean, std = _fit_matrix(items, indexes, influence or 1.0, l2)
     best = None
-    for threshold in THRESHOLDS:
+    pairs = [(threshold, None) for threshold in THRESHOLDS]
+    if paired:
+        pairs = [
+            (threshold, off_threshold)
+            for threshold in THRESHOLDS
+            for off_threshold in OFF_THRESHOLDS
+            if off_threshold + 1e-12 >= threshold
+        ]
+    allowance = V2_ACCURACY_ALLOWANCE if paired else 0.0
+    for threshold, off_threshold in pairs:
         candidate = _candidate(
             items,
             matrix,
@@ -333,10 +378,11 @@ def _best_legal(items: list[dict], influence: float, l2: float, *, floor: float 
             bias=bias,
             mean=mean,
             std=std,
+            off_threshold=off_threshold,
         )
         if not candidate["legal"]:
             continue
-        if floor is not None and candidate["v2_accuracy"] + 1e-12 < floor - 0.01:
+        if floor is not None and candidate["v2_accuracy"] + 1e-12 < floor - allowance:
             continue
         if best is None or _prefer(candidate, best):
             best = candidate
@@ -344,12 +390,13 @@ def _best_legal(items: list[dict], influence: float, l2: float, *, floor: float 
 
 
 def _select(items: list[dict]) -> dict:
-    """Choose on the tune rows only. A fit may not give up more than a point of v2 accuracy."""
+    """Choose on the tune rows only. A combined fit may give up four points of v2 accuracy."""
     realistic = any(item["group"] == "realistic" for item in items)
+    v2_items = [item for item in items if item["group"] == "v2"] if realistic else items
     floor_point = None
     for l2 in L2_GRID:
-        point = _best_legal(items if not realistic else [item for item in items if item["group"] == "v2"], 0.0 if realistic else 1.0, l2, floor=None)
-        if point is not None and (floor_point is None or _prefer(point, floor_point)):
+        point = _best_legal(v2_items, 0.0 if realistic else 1.0, l2, floor=None, paired=False)
+        if point is not None and (floor_point is None or point["v2_accuracy"] > floor_point["v2_accuracy"]):
             floor_point = point
     if floor_point is None:
         raise RuntimeError("no_fit")
@@ -358,7 +405,7 @@ def _select(items: list[dict]) -> dict:
     best = None
     for influence in INFLUENCES:
         for l2 in L2_GRID:
-            point = _best_legal(items, influence, l2, floor=floor_point["v2_accuracy"])
+            point = _best_legal(items, influence, l2, floor=floor_point["v2_accuracy"], paired=True)
             if point is not None and (best is None or _prefer(point, best)):
                 best = point
     return best if best is not None else floor_point

@@ -168,12 +168,27 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
     return _pack(values)
 
 
-def choose(scored: dict, probabilities, threshold: float, text: object) -> dict:
-    """Prototype commit, else the head, else ambiguous. Low text and non-English stay ambiguous."""
+def _off_probability(probabilities) -> float | None:
+    probs = np.asarray(probabilities, dtype=np.float64).reshape(-1)
+    if probs.shape != (len(LABELS),):
+        return None
+    return float(probs[LABELS.index("off_task")])
+
+
+def choose(scored: dict, probabilities, threshold: float, text: object, off_threshold: float | None = None) -> dict:
+    """Prototype commit, else the head, else ambiguous. Low text and non-English stay ambiguous.
+
+    When off_threshold is set, an off-task commit also needs P(off) at that bar.
+    A prototype off-task commit below the bar becomes ambiguous instead.
+    """
     if non_english(text):
         return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
     label = scored.get("label")
     if scored.get("committed") and label in ("on_task", "off_task"):
+        if label == "off_task" and off_threshold is not None:
+            p_off = _off_probability(probabilities)
+            if p_off is not None and p_off + 1e-12 < float(off_threshold):
+                return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
         reason = scored.get("reason") if isinstance(scored.get("reason"), str) else "embedding match"
         return {"label": label, "confidence": 0.95, "stage": "embedding", "reason": reason}
     if scored.get("reason") == "low text":
@@ -184,7 +199,8 @@ def choose(scored: dict, probabilities, threshold: float, text: object) -> dict:
     index = int(probs.argmax())
     peak = float(probs[index])
     predicted = LABELS[index]
-    if predicted in ("on_task", "off_task") and peak + 1e-12 >= float(threshold):
+    cut = float(off_threshold) if predicted == "off_task" and off_threshold is not None else float(threshold)
+    if predicted in ("on_task", "off_task") and peak + 1e-12 >= cut:
         return {"label": predicted, "confidence": peak, "stage": "head", "reason": "head"}
     return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
 
@@ -240,12 +256,13 @@ def probabilities_for(features, weights, bias) -> np.ndarray:
 
 
 class Head:
-    def __init__(self, weights, bias, mean, std, threshold: float):
+    def __init__(self, weights, bias, mean, std, threshold: float, off_threshold: float | None = None):
         self.weights = np.asarray(weights, dtype=np.float64)
         self.bias = np.asarray(bias, dtype=np.float64)
         self.mean = np.asarray(mean, dtype=np.float64)
         self.std = np.asarray(std, dtype=np.float64)
         self.threshold = float(threshold)
+        self.off_threshold = None if off_threshold is None else float(off_threshold)
 
     def probabilities(self, features) -> np.ndarray:
         row = np.asarray(features, dtype=np.float64).reshape(-1)
@@ -253,7 +270,7 @@ class Head:
         return probabilities_for(scaled.reshape(1, -1), self.weights, self.bias)[0]
 
     def decide(self, scored: dict, features, text: object) -> dict:
-        return choose(scored, self.probabilities(features), self.threshold, text)
+        return choose(scored, self.probabilities(features), self.threshold, text, off_threshold=self.off_threshold)
 
 
 def save_head(path: Path, payload: dict) -> None:
@@ -269,7 +286,10 @@ def load_head(path: Path = HEAD_PATH) -> Head | None:
         return None
     if data.get("labels") != list(LABELS):
         return None
-    return Head(data["weights"], data["bias"], data["mean"], data["std"], data["threshold"])
+    off_threshold = data.get("off_threshold")
+    if isinstance(off_threshold, bool) or not isinstance(off_threshold, (int, float)):
+        off_threshold = None
+    return Head(data["weights"], data["bias"], data["mean"], data["std"], data["threshold"], off_threshold)
 
 
 def _category_peaks(monitors: list[dict], prototypes) -> dict[str, float]:
