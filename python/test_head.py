@@ -6,7 +6,7 @@ import numpy as np
 from eval.make_dataset_messy import build_examples
 from eval.metrics import held_out_split
 from eval.run_eval import load_dataset
-from head import choose, fit_logistic, non_english, probabilities_for
+from head import LABELS, choose, fit_logistic, non_english, probabilities_for
 from ocr_blocks import alpha_count
 
 
@@ -17,6 +17,8 @@ class HeadMathTests(unittest.TestCase):
 
         self.assertIn("short_line_fraction", FEATURE_NAMES)
         self.assertIn("screen_topic", FEATURE_NAMES)
+        self.assertIn("pool_000", FEATURE_NAMES)
+        self.assertEqual(FEATURE_NAMES[-1], "pool_383")
 
         self.assertEqual(short_line_fraction(""), 0.0)
         self.assertAlmostEqual(short_line_fraction("one two\nthis line has many words in it"), 0.5)
@@ -42,6 +44,19 @@ class HeadMathTests(unittest.TestCase):
         self.assertAlmostEqual(float(weights[:2].sum()), 1.0)
         self.assertAlmostEqual(float(weights[2:].sum()), 1.0)
         self.assertAlmostEqual(float(weights[2] + weights[3]), float(weights[4]))
+    def test_pooled_embedding_follows_the_heavier_block(self):
+        from head import DIM, pooled_embedding
+
+        content = np.zeros((DIM,), dtype=np.float32)
+        chrome = np.zeros((DIM,), dtype=np.float32)
+        content[0] = 1.0
+        chrome[1] = 1.0
+        pooled = pooled_embedding(
+            [{"vectors": np.stack([chrome, content]), "block_weights": np.array([0.1, 1.0], dtype=np.float32)}]
+        )
+        self.assertEqual(pooled.shape, (DIM,))
+        self.assertGreater(float(pooled[0]), float(pooled[1]))
+
     def test_logistic_separates_three_clusters(self):
         features = np.array(
             [
@@ -127,6 +142,49 @@ class HeadMathTests(unittest.TestCase):
         trained = tune_rows(rows)
         self.assertEqual({row["id"] for row in trained}, {row["id"] for row in tune})
         self.assertFalse({row["id"] for row in trained} & {row["id"] for row in test})
+
+
+class DecisionTableTests(unittest.TestCase):
+    def test_vectorized_decisions_match_choose(self):
+        from eval.train_head import _STAGE, _DecisionTable
+
+        def item(label, committed, reason, text, category="study"):
+            return {
+                "expected": "on_task",
+                "group": "v2",
+                "category": category,
+                "template": "",
+                "scored": {"label": label, "committed": committed, "reason": reason},
+                "text": text,
+            }
+
+        english = "the assignment is to finish the proof and the notes"
+        items = [
+            item("off_task", False, "", english),
+            item("on_task", True, "", english),
+            item("off_task", True, "", english),
+            item("on_task", False, "low text", english),
+            item("off_task", False, "", "qqqq qqqq qqqq qqqq qqqq"),
+            item("on_task", False, "", english, "prompt-injection"),
+        ]
+        matrix = np.array(
+            [
+                [0.2, 0.7, 0.1],
+                [0.1, 0.8, 0.1],
+                [0.1, 0.4, 0.5],
+                [0.9, 0.05, 0.05],
+                [0.1, 0.8, 0.1],
+                [0.2, 0.2, 0.6],
+            ],
+            dtype=np.float64,
+        )
+        table = _DecisionTable(items, matrix)
+        for threshold, off in ((0.5, None), (0.5, 0.55), (0.8, 0.9)):
+            pred, stage = table.decide(threshold, off)
+            for index, row in enumerate(items):
+                decision = choose(row["scored"], matrix[index], threshold, row["text"], off_threshold=off)
+                self.assertEqual(LABELS[int(pred[index])], decision["label"])
+                self.assertEqual(_STAGE[int(stage[index])], decision["stage"])
 
 
 class MessyDatasetTests(unittest.TestCase):

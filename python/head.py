@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from embedder import DIM
 from ocr_blocks import alpha_count
 from session_profile import CATEGORIES
 
@@ -36,7 +37,11 @@ _BASE_FEATURES = (
     "gap",
     "low_text",
 )
-FEATURE_NAMES = _BASE_FEATURES + tuple(f"proto_{name}" for name in CATEGORIES)
+_SCALAR_FEATURES = _BASE_FEATURES + tuple(f"proto_{name}" for name in CATEGORIES)
+# A weight-pooled block embedding. The head can use the screen's own wording,
+# not only its cosine to the prototype list. Names stay stable for the saved file.
+_POOL_FEATURES = tuple(f"pool_{index:03d}" for index in range(DIM))
+FEATURE_NAMES = _SCALAR_FEATURES + _POOL_FEATURES
 _ENGLISH_HINTS = (" the ", " and ", " to ", " of ", " for ", " is ", " in ", " that ")
 
 
@@ -64,6 +69,48 @@ def short_line_fraction(text: object) -> float:
         return 0.0
     short = sum(1 for line in lines if len(line.split()) <= 4)
     return short / len(lines)
+
+
+def pooled_embedding(monitors: list[dict]) -> np.ndarray:
+    """One embedding of the screen. Heavier blocks count more. Position is not used."""
+    chunks = []
+    weights = []
+    for monitor in monitors:
+        raw = monitor.get("vectors")
+        if raw is None:
+            continue
+        array = np.asarray(raw, dtype=np.float32)
+        if array.size == 0:
+            continue
+        if array.ndim == 1:
+            array = array.reshape(1, -1)
+        vector = monitor.get("block_weights")
+        if vector is None:
+            weight = np.ones((array.shape[0],), dtype=np.float32)
+        else:
+            weight = np.asarray(vector, dtype=np.float32).reshape(-1)
+            if weight.shape[0] != array.shape[0]:
+                weight = np.ones((array.shape[0],), dtype=np.float32)
+        chunks.append(array)
+        weights.append(weight)
+    if not chunks:
+        return np.zeros((DIM,), dtype=np.float64)
+    block = np.concatenate(chunks, axis=0)
+    weight = np.concatenate(weights, axis=0)
+    if block.shape[1] != DIM:
+        fitted = np.zeros((block.shape[0], DIM), dtype=np.float32)
+        width = min(DIM, block.shape[1])
+        fitted[:, :width] = block[:, :width]
+        block = fitted
+    total = float(weight.sum())
+    if total < 1e-6:
+        mean = block.mean(axis=0)
+    else:
+        mean = (block * weight[:, None]).sum(axis=0) / total
+    norm = float(np.linalg.norm(mean))
+    if norm < 1e-12:
+        return mean.astype(np.float64)
+    return (mean / norm).astype(np.float64)
 
 
 def screen_cosines(monitors: list[dict], profile, prototypes) -> tuple[float, float]:
@@ -112,9 +159,9 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
     prepared = prepare_monitors(monitors, profile, prototypes, allowed, settings)
     peaks = _category_peaks(monitors, prototypes)
     if not prepared:
-        values = {name: 0.0 for name in FEATURE_NAMES}
+        values = {name: 0.0 for name in _SCALAR_FEATURES}
         values["low_text"] = 1.0
-        return _pack(values)
+        return _pack(values, np.zeros((DIM,), dtype=np.float64))
     words = sum(int(item["words"]) for item in prepared)
     line_text = "\n".join(item.get("text") if isinstance(item.get("text"), str) else "" for item in monitors)
     screen_topic, screen_distraction = screen_cosines(monitors, profile, prototypes)
@@ -165,7 +212,7 @@ def featurize(monitors: list[dict], profile, prototypes, allowed: object = None,
     }
     for name in CATEGORIES:
         values[f"proto_{name}"] = peaks.get(name, 0.0)
-    return _pack(values)
+    return _pack(values, pooled_embedding(monitors))
 
 
 def _off_probability(probabilities) -> float | None:
@@ -214,8 +261,12 @@ def fit_logistic(
     lr: float,
     class_weight: bool,
     sample_weight=None,
+    smooth: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Full-batch multinomial logistic regression. Deterministic given the same matrix."""
+    """Full-batch multinomial logistic regression. Deterministic given the same matrix.
+
+    `smooth` is label smoothing in [0, 1). Zero leaves the targets as hard labels.
+    """
     x = np.asarray(features, dtype=np.float64)
     y = np.asarray(labels, dtype=np.int64)
     count, width = x.shape
@@ -239,8 +290,11 @@ def fit_logistic(
         logits -= logits.max(axis=1, keepdims=True)
         exp = np.exp(logits)
         prob = exp / exp.sum(axis=1, keepdims=True)
-        one_hot = np.zeros_like(prob)
-        one_hot[np.arange(count), y] = 1.0
+        eps = float(smooth)
+        if eps < 0.0 or eps >= 1.0:
+            raise ValueError("smooth")
+        one_hot = np.full_like(prob, eps / classes)
+        one_hot[np.arange(count), y] += 1.0 - eps
         grad = (prob - one_hot) * sample[:, None] / count
         weights -= lr * (x.T @ grad + (l2 / count) * weights)
         bias -= lr * grad.sum(axis=0)
@@ -328,5 +382,12 @@ def _category_peaks(monitors: list[dict], prototypes) -> dict[str, float]:
     return peaks
 
 
-def _pack(values: dict[str, float]) -> np.ndarray:
-    return np.asarray([float(values[name]) for name in FEATURE_NAMES], dtype=np.float64)
+def _pack(values: dict[str, float], pool: np.ndarray) -> np.ndarray:
+    scalars = np.asarray([float(values[name]) for name in _SCALAR_FEATURES], dtype=np.float64)
+    vector = np.asarray(pool, dtype=np.float64).reshape(-1)
+    if vector.shape[0] != DIM:
+        fitted = np.zeros((DIM,), dtype=np.float64)
+        width = min(DIM, vector.shape[0])
+        fitted[:width] = vector[:width]
+        vector = fitted
+    return np.concatenate([scalars, vector])
