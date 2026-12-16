@@ -38,3 +38,13 @@ Confirm the new line is only under `python/eval/private/` and `git status` does 
 Capture still skips the virtual desktop. Each real monitor is its own image. OCR words are grouped into blocks, and the sidecar log for an `ocr` event has `blocks` and `words` counts only.
 
 On a machine with two displays, start a session and confirm the Python log line looks like `{"event":"ocr","blocks":N,"words":M}` and does not contain screen text. Classification is unchanged in this step, so a YouTube page still falls through to the keyword fallback.
+
+## C5 model asset pipeline
+
+```bash
+rm -rf resources/models
+python3 python/models/fetch_models.py
+python3 python/models/fetch_models.py
+```
+
+The first run prints `"status":"fetched"` for `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes). The second run prints `"status":"skipped"` for both. `git status` must not list `resources/models/`. A corrupted file should be deleted and the script run again; a hash mismatch prints `{"event":"model_fetch_failed","error":"checksum_mismatch"}` and leaves no partial file.

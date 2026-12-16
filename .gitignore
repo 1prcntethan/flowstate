@@ -108,5 +108,7 @@ python/eval/private/
 *.private.jsonl
 python/eval/out/
 resources/models/
+*.onnx
+*.safetensors
 
 .env
