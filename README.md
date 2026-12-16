@@ -110,6 +110,8 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/eval/capture_private.py` is a dev-only CLI. Nothing in the app imports it. It redacts emails, URL queries, and long digit runs, then appends to gitignored `python/eval/private/`. Do not commit that folder.
 
+`python/models/fetch_models.py` downloads the pinned MiniLM int8 ONNX file and tokenizer into gitignored `resources/models/`. The manifest records the URL, SHA-256, size, and Apache-2.0 license. The script skips a file that already matches. Do not commit those weights.
+
 ```bash
 python3 python/eval/run_eval.py --fallback-only
 python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434
