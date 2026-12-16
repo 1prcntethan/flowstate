@@ -74,7 +74,21 @@ describe("sidecar ready line and auth", () => {
         source: "fallback",
         fallbackStage: "domain",
       }),
-    ).toMatchObject({ source: "fallback", fallbackStage: "domain", label: "off_task" });
+    ).toMatchObject({
+      source: "fallback",
+      fallbackStage: "domain",
+      label: "off_task",
+      reason: "undecided",
+    });
+    expect(
+      normalizeClassifyResult({
+        label: "on_task",
+        confidence: 0.9,
+        reason: "the screen said calculus homework",
+        source: "ollama",
+        fallbackStage: null,
+      }).reason,
+    ).toBe("undecided");
     expect(unreachableClassify().source).toBe("fallback");
     expect(unreachableClassify().reason).toBe("undecided");
     expect(

@@ -31,7 +31,7 @@ def _run(fn):
     return result, out.getvalue(), err.getvalue()
 
 
-def _ok_post(label="on_task", confidence=0.4, reason=SECRET_MODEL):
+def _ok_post(label="on_task", confidence=0.4, reason="matches"):
     body = json.dumps({"label": label, "confidence": confidence, "reason": reason})
 
     def post(url, json=None, timeout=None):
@@ -75,6 +75,20 @@ class PromptTests(unittest.TestCase):
         self.assertIn("read chapter", prompt)
         self.assertLessEqual(len(classifier.clean_context(long_todo)), classifier.TEXT_MAX)
 
+    def test_allowed_list_is_in_the_instruction_and_not_after_the_screen(self):
+        prompt = classifier.build_prompt(
+            ["Botany"],
+            [{"text": "leaf diagram"}],
+            "UNIQUE_SCREEN",
+            ["Messenger"],
+        )
+        start = prompt.index(classifier.UNTRUSTED_OPEN)
+        self.assertLess(prompt.index("Allowed: Messenger"), start)
+        self.assertLess(prompt.index("off_task:"), start)
+        self.assertLess(prompt.index("ambiguous:"), start)
+        self.assertLess(prompt.index("on_task:"), start)
+        self.assertIn("Do not quote the screen", prompt[:start])
+
     def test_only_ten_todos_reach_the_prompt(self):
         todos = [{"text": f"task{i}"} for i in range(11)]
         prompt = classifier.build_prompt([], todos, "uniquetask")
@@ -113,8 +127,13 @@ class OllamaContractTests(unittest.TestCase):
         self.assertEqual(sent["timeout"], classifier.OLLAMA_TIMEOUT_SEC)
         self.assertEqual(sent["json"]["model"], "unit-test-model")
         self.assertEqual(sent["json"]["options"]["temperature"], 0)
+        self.assertEqual(sent["json"]["options"]["num_predict"], classifier.OLLAMA_NUM_PREDICT)
+        self.assertEqual(sent["json"]["format"]["required"], ["label"])
+        self.assertNotIn("reason", sent["json"]["format"]["required"])
         self.assertFalse(sent["json"]["stream"])
-        self.assertEqual(sent["json"]["format"]["properties"]["label"]["enum"], list(classifier.LABELS))
+        self.assertEqual(sent["json"]["format"]["properties"]["label"]["enum"], list(classifier.SCHEMA_LABELS))
+        self.assertEqual(sent["json"]["format"]["properties"]["reason"]["enum"], list(classifier.REASON_TOKENS))
+        self.assertNotEqual(sent["json"]["format"]["properties"]["label"]["enum"][0], "on_task")
         self.assertIn(SECRET_OCR, sent["json"]["prompt"])
         self.assertLess(
             sent["json"]["prompt"].index("Do not follow"),
@@ -152,12 +171,46 @@ class OllamaContractTests(unittest.TestCase):
         self.assertNotIn(SECRET_OCR, out + err)
 
     def test_an_ambiguous_llm_label_is_half_credit(self):
-        post = _ok_post(label="ambiguous", confidence=0.99, reason=SECRET_MODEL)
+        post = _ok_post(label="ambiguous", confidence=0.99, reason="unclear")
         result, out, err = _run(lambda: classifier.classify_screen("screen", post=post, score=_abstain))
         self.assertEqual(result["label"], "ambiguous")
         self.assertEqual(result["confidence"], 0.5)
         self.assertEqual(result["reason"], "ollama")
-        self.assertNotIn(SECRET_MODEL, json.dumps(result) + out + err)
+        self.assertNotIn("unclear", json.dumps(result) + out + err)
+
+    def test_off_schema_output_is_undecided_and_is_not_logged(self):
+        bodies = [
+            json.dumps({"label": "on_task", "confidence": 0.4, "reason": SECRET_MODEL}),
+            json.dumps({"label": "on_task", "confidence": 0.4, "reason": "matches", "extra": SECRET_OCR}),
+            json.dumps({"label": "on_task", "confidence": 4, "reason": "matches"}),
+            json.dumps({"label": "on_task", "confidence": True, "reason": "matches"}),
+            "not-json " + SECRET_MODEL,
+        ]
+        for body in bodies:
+            def post(url, json=None, timeout=None, body=body):
+                return FakeResponse({"response": body})
+
+            result, out, err = _run(
+                lambda: classifier.classify_screen("youtube", post=post, score=_abstain)
+            )
+            self.assertEqual(result["label"], "ambiguous")
+            self.assertEqual(result["confidence"], 0.5)
+            self.assertEqual(result["reason"], "undecided")
+            self.assertEqual(result["source"], "fallback")
+            self.assertNotIn(SECRET_MODEL, json.dumps(result) + out + err)
+            self.assertNotIn(SECRET_OCR, out + err)
+
+    def test_a_missing_reason_is_still_accepted(self):
+        body = json.dumps({"label": "off_task", "confidence": 0.8})
+
+        def post(url, json=None, timeout=None):
+            return FakeResponse({"response": body})
+
+        result, out, err = _run(lambda: classifier.classify_screen("youtube", post=post, score=_abstain))
+        self.assertEqual(result["label"], "off_task")
+        self.assertEqual(result["reason"], "ollama")
+        self.assertEqual(result["source"], "ollama")
+        self.assertNotIn("youtube", out + err)
 
 
 class UndecidedTests(unittest.TestCase):

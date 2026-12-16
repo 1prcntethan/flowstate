@@ -29,6 +29,15 @@ const SAFE_EVENTS = new Set([
   "ocr",
 ]);
 
+const CLASSIFY_REASONS = new Set([
+  "embedding match",
+  "allowed only",
+  "low text",
+  "mixed screen",
+  "ollama",
+  "undecided",
+]);
+
 export function acceptPythonVersion(version: string | null): boolean {
   return version === "3.11" || version === "3.12";
 }
@@ -226,7 +235,7 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
       ? record.confidence
       : 0.5;
   const reason =
-    typeof record.reason === "string" && record.reason.length <= 80 ? record.reason : "no match";
+    typeof record.reason === "string" && CLASSIFY_REASONS.has(record.reason) ? record.reason : "no match";
   const source =
     record.source === "ollama" || record.source === "embedding" || record.source === "fallback"
       ? record.source
