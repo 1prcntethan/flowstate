@@ -14,6 +14,7 @@ import {
   mostlyOnTask,
   nextCheckDelayMs,
   overtimeCheck,
+  screenCheckAction,
   smoothCheck,
   pointsFromScore,
   scoreSession,
@@ -265,6 +266,12 @@ describe("break clock", () => {
 
 describe("smoothing", () => {
   const empty = { window: [], recorded: null as null };
+
+  it("treats idle above 120 seconds as away before a screen check", () => {
+    expect(screenCheckAction(0)).toBe("classify");
+    expect(screenCheckAction(120)).toBe("classify");
+    expect(screenCheckAction(121)).toBe("away");
+  });
 
   it("keeps a single stray check from flipping the recorded label", () => {
     const first = smoothCheck(empty, "on_task");

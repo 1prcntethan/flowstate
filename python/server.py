@@ -12,6 +12,7 @@ from flask import Flask, jsonify, request
 from classifier import classify_screen
 from ocr_blocks import OCR_TIMEOUT_SEC, ocr_images
 from safe_log import log_event
+from screen_cache import ScreenCache, screen_fingerprints
 
 SUPPORTED_PYTHON = {(3, 11), (3, 12)}
 
@@ -213,10 +214,18 @@ def _ambiguous() -> dict:
     }
 
 
-def create_app(token: str, capture=None, ocr=None, classify=None, ocr_timeout: float | None = None) -> Flask:
+def create_app(
+    token: str,
+    capture=None,
+    ocr=None,
+    classify=None,
+    ocr_timeout: float | None = None,
+    memory: ScreenCache | None = None,
+) -> Flask:
     app = Flask(__name__)
     app.config["SIDECAR_TOKEN"] = token or ""
     timeout = OCR_TIMEOUT_SEC if ocr_timeout is None else ocr_timeout
+    cache = memory if memory is not None else ScreenCache()
 
     def do_capture():
         return (capture or take_screenshot)()
@@ -246,22 +255,29 @@ def create_app(token: str, capture=None, ocr=None, classify=None, ocr_timeout: f
             payload = {}
         subjects = payload.get("subjects") if isinstance(payload.get("subjects"), list) else []
         todos = payload.get("todos") if isinstance(payload.get("todos"), list) else []
+        away = payload.get("away") is True
         images = None
         try:
             images = do_capture()
-            try:
-                ocr_result = _with_timeout(lambda: do_ocr(images), timeout)
-            except TimeoutError:
-                log_event("capture_failed", error="ocr_timeout")
-                result = _ambiguous()
+            prints = screen_fingerprints(images)
+            cached = cache.reuse(prints, subjects, todos, away)
+            if cached is not None:
+                result = cached
             else:
-                if isinstance(ocr_result, dict):
-                    log_event(
-                        "ocr",
-                        blocks=int(ocr_result.get("block_count") or 0),
-                        words=int(ocr_result.get("word_count") or 0),
-                    )
-                result = do_classify(ocr_result_text(ocr_result), subjects, todos)
+                try:
+                    ocr_result = _with_timeout(lambda: do_ocr(images), timeout)
+                except TimeoutError:
+                    log_event("capture_failed", error="ocr_timeout")
+                    result = _ambiguous()
+                else:
+                    if isinstance(ocr_result, dict):
+                        log_event(
+                            "ocr",
+                            blocks=int(ocr_result.get("block_count") or 0),
+                            words=int(ocr_result.get("word_count") or 0),
+                        )
+                    result = do_classify(ocr_result_text(ocr_result), subjects, todos)
+                    cache.remember(prints, subjects, todos, result)
         except Exception as exc:
             log_event("capture_failed", error=type(exc).__name__)
             result = _ambiguous()
@@ -273,6 +289,7 @@ def create_app(token: str, capture=None, ocr=None, classify=None, ocr_timeout: f
             label=result.get("label"),
             source=result.get("source"),
             fallbackStage=result.get("fallbackStage"),
+            stage=result.get("stage") if isinstance(result.get("stage"), str) else None,
         )
         return jsonify(result)
 

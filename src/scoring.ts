@@ -42,6 +42,13 @@ export const CHECK_INTERVAL_MAX_MS = 150_000;
 /** Model-ready badge only. This is not a screen check. */
 export const MODEL_READY_POLL_MS = 10_000;
 
+/** Idle above this is an away check. It is recorded before any screen reuse. */
+export const AWAY_IDLE_SEC = 120;
+
+export function screenCheckAction(idleSecs: number): "away" | "classify" {
+  return idleSecs > AWAY_IDLE_SEC ? "away" : "classify";
+}
+
 const CHECK_INTERVAL_STEP_MS = 1_000;
 
 /** Uniform over 60, 61, …, 150 seconds. `random` returns a value in [0, 1). */

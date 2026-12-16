@@ -9,6 +9,7 @@ import {
   MODEL_READY_POLL_MS,
   SESSION_CLOCK_PAUSES_ON_BREAK,
   nextCheckDelayMs,
+  screenCheckAction,
   captureGate,
   elapsedMinutes as elapsedMinutesFromTimer,
   mostlyOnTask,
@@ -140,7 +141,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
       const idleSecs = await window.electronAPI.getIdleTime();
       if (stopped) return;
-      if (idleSecs > 120) {
+      // Away wins over the unchanged-screen shortcut. This returns before
+      // classify, so a still screen cannot reuse the last label while idle.
+      if (screenCheckAction(idleSecs) === "away") {
         console.log("idle > 120 sec");
         setCaptures((prev) => [
           ...prev,
