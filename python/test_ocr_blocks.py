@@ -4,12 +4,14 @@ import unittest
 import server
 from ocr_blocks import (
     CHROME_WEIGHT,
+    MIXED_TAB_WEIGHT,
     alpha_count,
     blocks_from_text,
     chrome_kind,
     group_blocks,
     join_blocks,
     limit_blocks,
+    line_kind,
     ocr_images,
 )
 
@@ -100,6 +102,32 @@ class BlockGroupingTests(unittest.TestCase):
         self.assertTrue(any("linked list" in block["text"] for block in content))
         self.assertTrue(all("linkedin" not in block["text"] for block in content))
         self.assertTrue(all("readme" not in block["text"] for block in content))
+
+    def test_mixed_tab_line_is_downweighted_and_a_title_stays_content(self):
+        tab = "Chemistry balance the reactions in the set Netflix Shop TikTok Reddit"
+        title = "We Drove the Coast Overnight and Only Stopped for Pie"
+        notes = "Organic Chemistry Lab Report"
+        self.assertEqual(line_kind(tab), "strip")
+        self.assertIsNone(chrome_kind(tab))
+        self.assertEqual(line_kind(title), "content")
+        self.assertEqual(line_kind(notes), "title")
+        blocks = blocks_from_text(f"[monitor 1]\n{tab}\n\n{title}\n")
+        by_text = {block["text"]: block["weight"] for block in blocks}
+        self.assertEqual(by_text[tab], MIXED_TAB_WEIGHT)
+        self.assertEqual(by_text[title], 1.0)
+        notes_blocks = blocks_from_text(f"[monitor 1]\n{notes}\n")
+        self.assertEqual(notes_blocks[0]["weight"], 1.0)
+        glued = blocks_from_text(f"[monitor 1]\n{tab}\ndocs.local/reading\n\n{title}\n")
+        self.assertTrue(any(block["weight"] == MIXED_TAB_WEIGHT and "Netflix" in block["text"] for block in glued))
+        self.assertTrue(any(block["weight"] == 1.0 and "Overnight" in block["text"] for block in glued))
+        live = group_blocks(_data([{"text": word} for word in tab.split()]), 1)
+        self.assertEqual(live[0]["weight"], MIXED_TAB_WEIGHT)
+        sentence = blocks_from_text(
+            "[monitor 1]\n"
+            + tab
+            + "\nThe notes explain the linked list lab. The current task is to finish the pointer exercise.\n"
+        )
+        self.assertTrue(all(block["weight"] == 1.0 for block in sentence))
 
     def test_text_blocks_follow_monitor_headers(self):
         text = "[monitor 1]\nLinear algebra notes about eigenvalues.\n\n[monitor 2]\nA streaming home row with continue watching."
