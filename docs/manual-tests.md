@@ -87,3 +87,12 @@ python3 python/eval/score_split.py
 ```
 
 The first command prints `calibrate` for the tune split, including a Pareto list of resolution against commit accuracy. The second prints `score_eval` for the held-out test split, including embed-plus-score p95, the LLM share, and an upper bound on whole-check p95. That bound adds the 5 second text-LLM client timeout when more than 5% of checks abstain. It is not a measured LLM time, and it does not include OCR. Neither line contains screen text. Do not edit the thresholds to chase the test numbers.
+
+## Randomized check interval
+
+Screen checks and break-overtime checks each wait for a new draw from 60 to 150 seconds. The gap is not 10 seconds, and two gaps in a row do not have to match. The model-ready line can still refresh about every 10 seconds. The draw is not printed.
+
+1. Start a tracked session. Wait 30 seconds. The capture list should still be empty.
+2. Keep waiting. The first capture should appear sometime between 60 and 150 seconds, not on a 10 second mark.
+3. Note the gap to the next capture. It should also fall between 60 and 150 seconds, and it does not have to equal the first gap.
+4. Take a break with a limit. During the allotted break, no new capture is added. After the limit, the next row is an ambiguous break-overtime check, again 60 to 150 seconds later, and the one after that uses a new gap.

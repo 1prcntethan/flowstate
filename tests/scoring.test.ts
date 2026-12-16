@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  CAPTURE_INTERVAL_MS,
+  CHECK_INTERVAL_MAX_MS,
+  CHECK_INTERVAL_MIN_MS,
   CHECK_WEIGHT,
   INCOMPLETE_TODO_COIN_PENALTY,
+  MODEL_READY_POLL_MS,
   SESSION_CLOCK_PAUSES_ON_BREAK,
   advanceSessionClock,
   captureGate,
@@ -10,10 +12,16 @@ import {
   elapsedMinutes,
   focusPercent,
   mostlyOnTask,
+  nextCheckDelayMs,
   overtimeCheck,
   pointsFromScore,
   scoreSession,
 } from "../src/scoring";
+
+function sequence(values: number[]): () => number {
+  let index = 0;
+  return () => values[Math.min(index++, values.length - 1)];
+}
 
 describe("focus weights and curve", () => {
   it("weights on-task, ambiguous, and off-task", () => {
@@ -52,7 +60,11 @@ describe("focus weights and curve", () => {
     const overtime = overtimeCheck();
     expect(overtime.label).toBe("ambiguous");
     expect(CHECK_WEIGHT[overtime.label]).toBe(0.5);
-    expect(CAPTURE_INTERVAL_MS).toBe(10_000);
+    expect(CHECK_INTERVAL_MIN_MS).toBe(60_000);
+    expect(CHECK_INTERVAL_MAX_MS).toBe(150_000);
+    expect(nextCheckDelayMs(() => 0)).toBe(60_000);
+    expect(nextCheckDelayMs(() => 0.999999)).toBe(150_000);
+    expect(MODEL_READY_POLL_MS).toBe(10_000);
     const fromOvertime = scoreSession([overtime], 0);
     const fromAmbiguous = scoreSession([{ label: "ambiguous" }], 0);
     expect(fromOvertime).toEqual(fromAmbiguous);
@@ -87,7 +99,8 @@ describe("coins", () => {
 });
 
 describe("break clock", () => {
-  const captureSeconds = CAPTURE_INTERVAL_MS / 1000;
+  const shortDelay = () => 0;
+  const shortSeconds = CHECK_INTERVAL_MIN_MS / 1000;
 
   it("does not pause the session clock for a break", () => {
     expect(SESSION_CLOCK_PAUSES_ON_BREAK).toBe(false);
@@ -144,41 +157,30 @@ describe("break clock", () => {
     }
   });
 
-  it("inserts ambiguous checks on the capture interval once a break is overtime", () => {
+  it("inserts ambiguous checks on a fresh draw once a break is overtime", () => {
     const limit = 5;
-    const before = advanceSessionClock(
-      {
-        timeLeftSeconds: 600,
-        onBreak: true,
-        breakElapsedSeconds: 0,
-        breakLimitSeconds: limit,
-      },
-      limit + captureSeconds,
-    );
+    const clock = {
+      timeLeftSeconds: 600,
+      onBreak: true,
+      breakElapsedSeconds: 0,
+      breakLimitSeconds: limit,
+    };
+    const before = advanceSessionClock(clock, limit + shortSeconds, shortDelay);
     expect(before.checks).toEqual([]);
 
-    const first = advanceSessionClock(
-      {
-        timeLeftSeconds: 600,
-        onBreak: true,
-        breakElapsedSeconds: 0,
-        breakLimitSeconds: limit,
-      },
-      limit + captureSeconds + 1,
-    );
+    const first = advanceSessionClock(clock, limit + shortSeconds + 1, shortDelay);
     expect(first.checks.map((check) => check.label)).toEqual(["ambiguous"]);
     expect(first.breakPenalty).toBe(0);
 
-    const second = advanceSessionClock(
-      {
-        timeLeftSeconds: 600,
-        onBreak: true,
-        breakElapsedSeconds: 0,
-        breakLimitSeconds: limit,
-      },
-      limit + captureSeconds * 2 + 1,
-    );
+    const second = advanceSessionClock(clock, limit + shortSeconds * 2 + 1, shortDelay);
     expect(second.checks.map((check) => check.label)).toEqual(["ambiguous", "ambiguous"]);
+
+    const mixed = advanceSessionClock(
+      clock,
+      limit + shortSeconds + CHECK_INTERVAL_MAX_MS / 1000 + 1,
+      sequence([0, 0.999999]),
+    );
+    expect(mixed.checks).toHaveLength(2);
   });
 
   it("lets overtime checks drag the score down without a break coin penalty", () => {
@@ -191,7 +193,8 @@ describe("break clock", () => {
         breakLimitSeconds: 5,
         checks: studied,
       },
-      captureSeconds * 2,
+      shortSeconds * 2,
+      shortDelay,
     );
     expect(stepped.checks.filter((check) => check.label === "ambiguous")).toHaveLength(2);
     const clean = scoreSession(studied, 10);
@@ -206,9 +209,9 @@ describe("break clock", () => {
     }
   });
 
-  it("drops a partial overtime interval when the session expires mid-break", () => {
+  it("drops a partial overtime draw when the session expires mid-break", () => {
     const studied = [{ label: "on_task" as const }];
-    const stepped = advanceSessionClock(
+    const tooSoon = advanceSessionClock(
       {
         timeLeftSeconds: 12,
         onBreak: true,
@@ -217,6 +220,21 @@ describe("break clock", () => {
         checks: studied,
       },
       30,
+      shortDelay,
+    );
+    expect(tooSoon.ended).toBe(true);
+    expect(tooSoon.checks.filter((check) => check.label === "ambiguous")).toHaveLength(0);
+
+    const stepped = advanceSessionClock(
+      {
+        timeLeftSeconds: shortSeconds + 10,
+        onBreak: true,
+        breakElapsedSeconds: 6,
+        breakLimitSeconds: 5,
+        checks: studied,
+      },
+      shortSeconds + 30,
+      shortDelay,
     );
     expect(stepped.ended).toBe(true);
     expect(stepped.timeLeftSeconds).toBe(0);
