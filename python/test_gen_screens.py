@@ -66,6 +66,29 @@ class SplitTests(unittest.TestCase):
         self.assertTrue(is_block_page("Sorry, you have been blocked due to a network policy."))
         self.assertFalse(is_block_page("In mathematics, the derivative is the slope of the tangent line. " * 20))
 
+    def test_broad_train_stays_off_the_holdout_families(self):
+        from eval.gen_screens.broad_train import (
+            HOLDOUT_SUBJECTS,
+            HOLDOUT_TEMPLATES,
+            holdout_rows,
+            long_line_prefixes,
+            train_rows,
+        )
+
+        train = train_rows()
+        hold = holdout_rows()
+        self.assertFalse({row["template"] for row in train} & set(HOLDOUT_TEMPLATES))
+        self.assertFalse({subject for row in train for subject in row["subjects"]} & set(HOLDOUT_SUBJECTS))
+        self.assertEqual({row["template"] for row in hold}, set(HOLDOUT_TEMPLATES))
+        self.assertFalse(long_line_prefixes(train) & long_line_prefixes(hold))
+        self.assertTrue(any(row["expected_label"] == "on_task" and "Netflix" in row["ocr_text"] for row in train))
+        self.assertTrue(any(row["expected_label"] == "off_task" and "Worksheet" in row["ocr_text"] for row in train))
+        self.assertTrue(any(row["expected_label"] == "on_task" and "feed.example" in row["ocr_text"] for row in train))
+        self.assertTrue(any(row["expected_label"] == "off_task" and "notes.local" in row["ocr_text"] for row in train))
+        self.assertTrue(any(row["expected_label"] == "ambiguous" and "notes.local" in row["ocr_text"] for row in train))
+        self.assertTrue(all(row["split"] == "holdout" for row in hold))
+        self.assertTrue(all(row["split"] == "train" for row in train))
+
     def test_split_is_stable(self):
         self.assertEqual(template_split("docs-bookmarks"), template_split("docs-bookmarks"))
         ids = [item[0] for item in TEMPLATES]

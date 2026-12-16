@@ -126,12 +126,15 @@ def main() -> int:
         realistic_rows = load_dataset(REALISTIC_PATH)
         realistic = [row for row in realistic_rows if row.get("split") == "test"]
         unseen = [row for row in realistic_rows if row.get("split") == "unseen"]
+    from eval.gen_screens.broad_train import holdout_rows
+
     payload = {
         "event": "cascade_score",
         "v2_test": score_rows(test),
         "messy_test": score_rows(messy),
         "realistic_test": score_rows(realistic) if realistic else None,
         "unseen_subject": score_rows(unseen) if unseen else None,
+        "family_holdout": score_rows(holdout_rows()),
         "rss_mb": None if _rss_mb() is None else round(_rss_mb(), 1),
     }
     print(json.dumps(payload), flush=True)
