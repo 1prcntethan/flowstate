@@ -47,11 +47,12 @@ def render_page(spec: dict) -> str:
   html, body {{ margin: 0; padding: 0; background: {bg}; color: {fg};
     font-family: "DejaVu Sans", "Liberation Sans", sans-serif; }}
   .window {{ width: {width}px; height: {height}px; display: flex; flex-direction: column; overflow: hidden; }}
-  .tabs, .bookmarks, .address, .taskbar {{ background: {chrome_bg}; font-size: 18px; line-height: 1.3;
-    padding: 8px 14px; white-space: nowrap; overflow: hidden; }}
-  .address {{ font-size: 16px; background: {accent}; }}
+  .tabs, .bookmarks, .address, .taskbar {{ background: {chrome_bg}; font-size: 18px; line-height: 1.35;
+    padding: 8px 14px; }}
+  .tabs, .bookmarks {{ white-space: normal; }}
+  .address {{ font-size: 16px; background: {accent}; white-space: nowrap; overflow: hidden; }}
   .body {{ display: flex; flex: 1; min-height: 0; position: relative; }}
-  .side {{ width: 240px; background: {side}; padding: 12px; font-size: 16px; line-height: 1.45; overflow: hidden; }}
+  .side {{ width: 280px; background: {side}; padding: 12px; font-size: 16px; line-height: 1.45; overflow: hidden; }}
   .side-item {{ margin: 0 0 8px 0; }}
   main {{ flex: 1; padding: 22px 28px; font-size: 20px; line-height: 1.45; overflow: hidden; }}
   h1 {{ font-size: 28px; margin: 0 0 14px 0; }}

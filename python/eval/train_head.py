@@ -45,7 +45,7 @@ def tune_rows(rows: list[dict]) -> list[dict]:
 
 
 def realistic_train_rows(path: Path = REALISTIC_PATH) -> list[dict]:
-    """Train templates only. A template that also appears in test is refused."""
+    """Train templates only. Held-out subjects and test templates are refused."""
     if not path.is_file():
         return []
     rows = load_dataset(path)
@@ -54,6 +54,15 @@ def realistic_train_rows(path: Path = REALISTIC_PATH) -> list[dict]:
     train_templates = {row.get("template") for row in train}
     if train_templates & test_templates:
         raise RuntimeError("template_leak")
+    unseen_subjects = {
+        subject
+        for row in rows
+        if row.get("split") == "unseen" or row.get("subject_group") == "unseen"
+        for subject in (row.get("subjects") or [])
+    }
+    for row in train:
+        if any(subject in unseen_subjects for subject in (row.get("subjects") or [])):
+            raise RuntimeError("subject_leak")
     return train
 
 

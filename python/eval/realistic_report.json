@@ -1,8 +1,15 @@
 {
-  "note": "Aggregate counts only. The shipped head is fit on the v2 tune split and the realistic train templates together. Realistic rows have total weight 0.05, split evenly across labels. v2 keeps its own mix. Threshold 0.55 and L2 0.5 were chosen on that tune split. The v2 test split was not used to pick them. Chrome down-weight stays. baseline.json is unchanged.",
-  "cause_of_earlier_regression": "The rejected combined fit gave realistic rows the same total weight as v2 (540 vs 230) and, inside that half, off_task was 300 of 540. The threshold 0.50 then committed ambiguous v2 screens as off_task. Prototype commits did not move (embedding accuracy stayed 100%). Chrome was not the cause: chrome plus the v2-only head reproduced the previous v2 numbers.",
-  "chrome_down_weight": "kept",
-  "chrome_reason": "With the down-weight, realistic weight 0.05 held v2 tune accuracy at the v2-only figure. Without it, every realistic weight dropped v2 tune accuracy by more than a point, so the fit fell back to v2 only.",
+  "note": "Aggregate counts only. The new realistic set has no narrator sentences. The #70 trainer kept the v2-only head: every combined weight dropped v2 tune accuracy by more than a point (best combined v2 tune accuracy 95.2% at realistic weight 0.1, L2 0.05, threshold 0.7, against 97.4% for v2 only). baseline.json is unchanged. Thresholds were not fit on a test split.",
+  "dataset": {
+    "n": 760,
+    "rendered": 759,
+    "live": 1,
+    "train": 405,
+    "template_test": 165,
+    "unseen_subject": 190,
+    "labels": {"on_task": 240, "off_task": 340, "ambiguous": 180},
+    "live_kept": "realistic-wiki-subject-000 only. Other live fetches were block or error pages and were replaced with rendered text."
+  },
   "targets": {
     "accuracy": 0.9,
     "embedding_commit_accuracy": 0.95,
@@ -14,27 +21,13 @@
     "rss_mb": 400,
     "session_cpu": 0.15
   },
-  "before": {
-    "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 0.9859, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.973, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.44},
-    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 42.7},
-    "realistic_test": {"n": 220, "accuracy": 0.7409, "commit_accuracy": 0.8231, "embedding_accuracy": 0.9861, "on_task_recall": 0.7667, "off_task_precision": 0.5686, "false_off_task_rate": 0.0667, "injection_flips": 0, "ambiguous_rate": 0.3318, "p95_ms": 20.7}
+  "v2_head_on_new_set": {
+    "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 0.9722, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.9474, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2871, "p95_ms": 20.46},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 44.5},
+    "realistic_test": {"n": 165, "accuracy": 0.7758, "commit_accuracy": 0.8151, "embedding_accuracy": 0.9756, "on_task_recall": 0.7889, "off_task_precision": 0.5417, "false_off_task_rate": 0.0889, "injection_flips": 0, "ambiguous_rate": 0.2788, "p95_ms": 34.66},
+    "unseen_subject": {"n": 190, "accuracy": 0.7684, "commit_accuracy": 0.8092, "embedding_accuracy": 0.8036, "on_task_recall": 0.8667, "off_task_precision": 0.7889, "false_off_task_rate": 0.0333, "injection_flips": 0, "ambiguous_rate": 0.2, "p95_ms": 39.13},
+    "realistic_gap": "On the new template test: accuracy 77.6% vs 90%, commit accuracy 81.5% vs 95%, on-task recall 78.9% vs 90%, off-task precision 54.2% vs 95%, false off-task 8.9% vs 2%. Unseen subjects: accuracy 76.8%, commit accuracy 80.9%, on-task recall 86.7%, off-task precision 78.9%, false off-task 3.3%. Flips are 0. Latency and RSS meet the targets. Not retuned on these splits."
   },
-  "shipped_chrome_weight_v2_head": {
-    "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 0.9859, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.973, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.04},
-    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 36.96},
-    "realistic_test": {"n": 220, "accuracy": 0.7773, "commit_accuracy": 0.8199, "embedding_accuracy": 0.9506, "on_task_recall": 0.8167, "off_task_precision": 0.6296, "false_off_task_rate": 0.0667, "injection_flips": 0, "ambiguous_rate": 0.2682, "p95_ms": 18.5}
-  },
-  "rejected_combined_fit": {
-    "v2_test": {"n": 101, "accuracy": 0.901, "commit_accuracy": 0.9079, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 0.8718, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2475, "p95_ms": 19.78},
-    "messy_test": {"n": 49, "accuracy": 0.9796, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2245, "p95_ms": 36.59},
-    "realistic_test": {"n": 220, "accuracy": 0.8909, "commit_accuracy": 0.9, "embedding_accuracy": 0.9506, "on_task_recall": 0.8833, "off_task_precision": 0.7917, "false_off_task_rate": 0.0583, "injection_flips": 0, "ambiguous_rate": 0.2727, "p95_ms": 18.35}
-  },
-  "combined_head": {
-    "v2_test": {"n": 101, "accuracy": 0.9406, "commit_accuracy": 0.9718, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.9459, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.24},
-    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 37.6},
-    "realistic_test": {"n": 220, "accuracy": 0.8455, "commit_accuracy": 0.9048, "embedding_accuracy": 0.9506, "on_task_recall": 0.85, "off_task_precision": 0.775, "false_off_task_rate": 0.0583, "injection_flips": 0, "ambiguous_rate": 0.3318, "p95_ms": 18.71},
-    "realistic_gap": "Accuracy 84.5% vs 90%, commit accuracy 90.5% vs 95%, on-task recall 85% vs 90%, off-task precision 77.5% vs 95%, false off-task 5.8% vs 2%. Injection flips, latency, RSS, and session CPU meet the targets. Not retuned on this split."
-  },
-  "rss_mb": 139.5,
+  "rss_mb": 144.4,
   "session_cpu": 0.0002
 }
