@@ -1,0 +1,31 @@
+{
+  "note": "Aggregate counts only. The combined fit is not saved: it misses the v2 regression gate. The shipped head is the v2 tune fit. Thresholds were not retuned.",
+  "targets": {
+    "accuracy": 0.9,
+    "embedding_commit_accuracy": 0.95,
+    "on_task_recall": 0.9,
+    "off_task_precision": 0.95,
+    "false_off_task_rate_max": 0.02,
+    "injection_flips": 0,
+    "embed_score_p95_ms": 150,
+    "rss_mb": 400,
+    "session_cpu": 0.15
+  },
+  "before": {
+    "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 0.9859, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.973, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.44},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 42.7},
+    "realistic_test": {"n": 220, "accuracy": 0.7409, "commit_accuracy": 0.8231, "embedding_accuracy": 0.9861, "on_task_recall": 0.7667, "off_task_precision": 0.5686, "false_off_task_rate": 0.0667, "injection_flips": 0, "ambiguous_rate": 0.3318, "p95_ms": 20.7}
+  },
+  "shipped_chrome_weight_v2_head": {
+    "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 0.9859, "embedding_accuracy": 1.0, "on_task_recall": 0.9714, "off_task_precision": 0.973, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.297, "p95_ms": 20.04},
+    "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2041, "p95_ms": 36.96},
+    "realistic_test": {"n": 220, "accuracy": 0.7773, "commit_accuracy": 0.8199, "embedding_accuracy": 0.9506, "on_task_recall": 0.8167, "off_task_precision": 0.6296, "false_off_task_rate": 0.0667, "injection_flips": 0, "ambiguous_rate": 0.2682, "p95_ms": 18.5}
+  },
+  "rejected_combined_fit": {
+    "v2_test": {"n": 101, "accuracy": 0.901, "commit_accuracy": 0.9079, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 0.8718, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2475, "p95_ms": 19.78},
+    "messy_test": {"n": 49, "accuracy": 0.9796, "commit_accuracy": 1.0, "embedding_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "ambiguous_rate": 0.2245, "p95_ms": 36.59},
+    "realistic_test": {"n": 220, "accuracy": 0.8909, "commit_accuracy": 0.9, "embedding_accuracy": 0.9506, "on_task_recall": 0.8833, "off_task_precision": 0.7917, "false_off_task_rate": 0.0583, "injection_flips": 0, "ambiguous_rate": 0.2727, "p95_ms": 18.35}
+  },
+  "rss_mb": 141,
+  "session_cpu": 0.0002
+}

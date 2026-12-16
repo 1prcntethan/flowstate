@@ -13,9 +13,15 @@ SPLIT_OVER_WORDS = 64
 MAX_BLOCKS = 40
 MAX_CHARS = 6000
 OCR_TIMEOUT_SEC = 8
+CHROME_WEIGHT = 0.25
+_SIDEBAR_RUN = 4
 
 _ALPHA = re.compile(r"[A-Za-z]{2,}")
 _MONITOR = re.compile(r"^\[monitor (\d+)\]\s*$", re.IGNORECASE)
+_STRIP_GAP = re.compile(r" {2,}")
+_FUNCTION_WORDS = frozenset(
+    {"the", "and", "to", "of", "for", "is", "in", "that", "a", "an", "with", "on", "this", "are", "be"}
+)
 
 
 def alpha_count(text: str) -> int:
@@ -55,6 +61,17 @@ def group_blocks(data: dict, monitor: int) -> list[dict]:
     return merge_and_split(blocks)
 
 
+def _block_weight(block: dict) -> float:
+    try:
+        return float(block.get("weight", 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _can_merge(left: dict, right: dict) -> bool:
+    return left["monitor"] == right["monitor"] and _block_weight(left) == _block_weight(right)
+
+
 def merge_and_split(blocks: list[dict]) -> list[dict]:
     merged: list[dict] = []
     pending: dict | None = None
@@ -65,10 +82,11 @@ def merge_and_split(blocks: list[dict]) -> list[dict]:
             else:
                 merged.append(dict(block))
             continue
-        if pending["monitor"] == block["monitor"]:
+        if _can_merge(pending, block):
             combined = {
                 "monitor": block["monitor"],
                 "text": pending["text"] + " " + block["text"],
+                "weight": _block_weight(block),
             }
             if alpha_count(combined["text"]) < MERGE_UNDER_WORDS:
                 pending = combined
@@ -83,10 +101,11 @@ def merge_and_split(blocks: list[dict]) -> list[dict]:
                 merged.append(dict(block))
                 pending = None
     if pending is not None:
-        if merged and merged[-1]["monitor"] == pending["monitor"]:
+        if merged and _can_merge(merged[-1], pending):
             merged[-1] = {
                 "monitor": pending["monitor"],
                 "text": merged[-1]["text"] + " " + pending["text"],
+                "weight": _block_weight(pending),
             }
         else:
             merged.append(pending)
@@ -94,19 +113,24 @@ def merge_and_split(blocks: list[dict]) -> list[dict]:
     split: list[dict] = []
     for block in merged:
         words = block["text"].split()
+        weight = _block_weight(block)
         if len(words) <= SPLIT_OVER_WORDS:
-            split.append(block)
+            split.append({**block, "weight": weight})
             continue
         for start in range(0, len(words), SPLIT_OVER_WORDS):
             chunk = " ".join(words[start : start + SPLIT_OVER_WORDS])
             if alpha_count(chunk) >= MIN_ALPHA_WORDS:
-                split.append({"monitor": block["monitor"], "text": chunk})
+                split.append({"monitor": block["monitor"], "text": chunk, "weight": weight})
     return split
 
 
 def limit_blocks(blocks: list[dict]) -> list[dict]:
-    """Keep the densest blocks, up to 40 and about 6,000 characters. No mid-block cut."""
-    ranked = sorted(blocks, key=lambda block: (alpha_count(block["text"]), len(block["text"])), reverse=True)
+    """Keep content blocks ahead of chrome, up to the cap. No mid-block cut."""
+    ranked = sorted(
+        blocks,
+        key=lambda block: (_block_weight(block), alpha_count(block["text"]), len(block["text"])),
+        reverse=True,
+    )
     kept: list[dict] = []
     used = 0
     for block in ranked:
@@ -147,15 +171,50 @@ def split_monitors(text: str) -> list[tuple[int, str]]:
     return monitors
 
 
+def chrome_kind(line: str) -> str | None:
+    """'strip' or 'title' for browser chrome. A sentence is neither."""
+    stripped = line.strip()
+    if not stripped or any(mark in stripped for mark in ".?!"):
+        return None
+    words = _ALPHA.findall(stripped)
+    if not words:
+        return None
+    if stripped.count("|") >= 2 or len(_STRIP_GAP.findall(stripped)) >= 2:
+        return "strip"
+    lowered = [word.lower() for word in words]
+    if len(words) >= 6 and not any(word in _FUNCTION_WORDS for word in lowered):
+        return "strip"
+    if len(words) <= 4:
+        return "title"
+    return None
+
+
+def _paragraph_weight(lines: list[str]) -> float:
+    """Down-weight a bookmark line or a short sidebar. Mixed paragraphs stay whole."""
+    if len(lines) == 1 and chrome_kind(lines[0]) == "strip":
+        return CHROME_WEIGHT
+    if len(lines) >= _SIDEBAR_RUN and all(chrome_kind(line) == "title" for line in lines):
+        return CHROME_WEIGHT
+    return 1.0
+
+
+def _weighted_chunks(monitor: int, body: str) -> list[dict]:
+    raw: list[dict] = []
+    for paragraph in re.split(r"\n\s*\n", body):
+        lines = [part.strip() for part in paragraph.splitlines() if part.strip()]
+        if not lines:
+            continue
+        text = " ".join(lines)
+        if alpha_count(text) < MIN_ALPHA_WORDS and _paragraph_weight(lines) == CHROME_WEIGHT:
+            continue
+        raw.append({"monitor": monitor, "text": text, "weight": _paragraph_weight(lines)})
+    return raw
+
+
 def blocks_from_text(text: str) -> list[dict]:
     blocks: list[dict] = []
     for monitor, body in split_monitors(text):
-        raw = []
-        for paragraph in re.split(r"\n\s*\n", body):
-            line = " ".join(part.strip() for part in paragraph.splitlines() if part.strip())
-            if line:
-                raw.append({"monitor": monitor, "text": line})
-        blocks.extend(merge_and_split(raw))
+        blocks.extend(merge_and_split(_weighted_chunks(monitor, body)))
     return limit_blocks(blocks)
 
 

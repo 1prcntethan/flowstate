@@ -122,8 +122,9 @@ def _embed_monitors(ocr_text: object, subjects: object, todos: object):
     for monitor, body in split_monitors(text):
         blocks = blocks_from_text(f"[monitor {monitor}]\n{body}")
         texts = [block["text"] for block in blocks]
+        weights = [float(block.get("weight", 1.0)) for block in blocks]
         vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
-        monitors.append({"monitor": monitor, "text": body, "vectors": vectors})
+        monitors.append({"monitor": monitor, "text": body, "vectors": vectors, "block_weights": weights})
     return monitors, profile, prototypes, text
 
 

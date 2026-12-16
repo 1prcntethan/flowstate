@@ -156,10 +156,11 @@ def prepare_rows(rows: list[dict], store: SessionProfiles) -> list[dict]:
         for monitor, body in split_monitors(row.get("ocr_text") or ""):
             blocks = blocks_from_text(f"[monitor {monitor}]\n{body}")
             texts = [block["text"] for block in blocks]
+            weights = [float(block.get("weight", 1.0)) for block in blocks]
             vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
             monitors.append(
                 monitor_features(
-                    {"text": body, "vectors": vectors},
+                    {"text": body, "vectors": vectors, "block_weights": weights},
                     profile,
                     prototypes,
                     row.get("allowed"),

@@ -35,8 +35,9 @@ def _monitors(ocr_text: str, embedder) -> list[dict]:
     for monitor, body in split_monitors(ocr_text):
         blocks = blocks_from_text(f"[monitor {monitor}]\n{body}")
         texts = [block["text"] for block in blocks]
+        weights = [float(block.get("weight", 1.0)) for block in blocks]
         vectors = embedder.embed(texts) if texts else embedder.embed([])
-        monitors.append({"monitor": monitor, "text": body, "vectors": vectors})
+        monitors.append({"monitor": monitor, "text": body, "vectors": vectors, "block_weights": weights})
     return monitors
 
 

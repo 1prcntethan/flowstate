@@ -1,0 +1,4 @@
+# Dev-only extras for python/eval/gen_screens. Do not install this file for the
+# sidecar, and do not import these packages from the app. The installer does
+# not read this list.
+playwright==1.49.1
