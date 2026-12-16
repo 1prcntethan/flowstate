@@ -16,6 +16,7 @@ if str(_PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(_PYTHON_DIR))
 
 from eval.gen_screens.html_page import render_page
+from eval.gen_screens.lint import giveaway_hits, is_block_page
 from eval.gen_screens.scenarios import build_specs
 
 DATASET_PATH = Path(__file__).resolve().parents[1] / "dataset_realistic.json"
@@ -105,7 +106,7 @@ def _try_live(page, spec: dict) -> str | None:
         del png
     except Exception:
         return None
-    if not _usable(text):
+    if not _usable(text) or is_block_page(text) or giveaway_hits(text):
         return None
     return text
 
@@ -123,6 +124,7 @@ def _row(spec: dict, monitors: list[str], capture: str) -> dict:
         "id": spec["id"],
         "template": spec["template"],
         "split": spec["split"],
+        "subject_group": spec.get("subject_group", "seen"),
         "subjects": spec["subjects"],
         "todos": spec["todos"],
         "monitors": [body.strip() for body in monitors],
@@ -157,6 +159,10 @@ def generate(specs: list[dict] | None = None, *, live: bool = True) -> dict:
                         capture = "live"
                         live_kept += 1
                 if texts is None:
+                    for monitor in spec["pages"]:
+                        hits = giveaway_hits("\n".join(monitor.get("paragraphs") or []))
+                        if hits:
+                            raise RuntimeError(f"giveaway:{hits[0]}")
                     texts = _render_monitors(page, spec)
                     rendered += 1
                 rows.append(_row(spec, texts, capture))
@@ -166,9 +172,10 @@ def generate(specs: list[dict] | None = None, *, live: bool = True) -> dict:
     return {
         "description": (
             "OCR text of seeded messy screens. Images are not stored. "
-            "Split is by scenario template. The test templates are not for training."
+            "Train and test are split by scenario template. "
+            "Rows with split unseen use subjects that never appear in training."
         ),
-        "version": 1,
+        "version": 2,
         "seed": 12,
         "label_policy": (
             "On task when the main pane is the session task, even if bookmarks and tabs are distracting. "

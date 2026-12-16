@@ -121,13 +121,17 @@ def main() -> int:
         return 2
     messy = load_dataset(MESSY_PATH)
     realistic = []
+    unseen = []
     if REALISTIC_PATH.is_file():
-        realistic = [row for row in load_dataset(REALISTIC_PATH) if row.get("split") == "test"]
+        realistic_rows = load_dataset(REALISTIC_PATH)
+        realistic = [row for row in realistic_rows if row.get("split") == "test"]
+        unseen = [row for row in realistic_rows if row.get("split") == "unseen"]
     payload = {
         "event": "cascade_score",
         "v2_test": score_rows(test),
         "messy_test": score_rows(messy),
         "realistic_test": score_rows(realistic) if realistic else None,
+        "unseen_subject": score_rows(unseen) if unseen else None,
         "rss_mb": None if _rss_mb() is None else round(_rss_mb(), 1),
     }
     print(json.dumps(payload), flush=True)
