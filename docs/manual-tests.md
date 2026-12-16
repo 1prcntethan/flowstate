@@ -22,3 +22,13 @@ python3 python/eval/run_eval.py --gate
 ```
 
 `--gate` scores only the held-out test split and exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`. The committed baseline is still the keyword fallback. It is replaced when the embedding cascade is measured.
+
+## C3 private dataset CLI
+
+This command is off unless you run it. It is not part of the app.
+
+```bash
+python3 python/eval/capture_private.py --label on_task --subject "Linear Algebra" --todo "eigenvectors worksheet" --ocr-file some-local-notes.txt
+```
+
+Confirm the new line is only under `python/eval/private/` and `git status` does not show it. To capture the live screen, omit `--ocr-file` on your machine. The printed line has a character count, not the OCR text.

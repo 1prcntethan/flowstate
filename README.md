@@ -108,6 +108,8 @@ Tests in `tests/` cover scoring math, break overtime (including the session cloc
 
 Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy 63.7% (211/331), 2 prompt-injection rows flipped to on-task. The old 69.8% figure used dataset v1 and is not comparable. See `python/eval/keyword_baseline_v2.json`.
 
+`python/eval/capture_private.py` is a dev-only CLI. Nothing in the app imports it. It redacts emails, URL queries, and long digit runs, then appends to gitignored `python/eval/private/`. Do not commit that folder.
+
 ```bash
 python3 python/eval/run_eval.py --fallback-only
 python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434
