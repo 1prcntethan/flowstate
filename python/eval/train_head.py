@@ -736,6 +736,17 @@ def _select(items: list[dict]) -> dict:
         point = _best_legal(v2_items, 0.0 if realistic else 1.0, l2, floor=None, paired=False, packed=v2_packed)
         if point is not None and (floor_point is None or point["v2_accuracy"] > floor_point["v2_accuracy"]):
             floor_point = point
+    # The unpaired floor never vetoes a prototype off-task commit. A fine-tuned
+    # embedding can make that floor illegal while the paired rule, which the
+    # combined fit already uses, still has a legal v2 point. MiniLM still hits
+    # the unpaired floor, so its allowance is unchanged.
+    if floor_point is None and realistic:
+        for l2 in L2_GRID:
+            point = _best_legal(v2_items, 1.0, l2, floor=None, paired=True, packed=v2_packed)
+            if point is not None and (floor_point is None or point["v2_accuracy"] > floor_point["v2_accuracy"]):
+                floor_point = point
+        if floor_point is not None:
+            print(json.dumps({"event": "v2_floor_paired", "v2_accuracy": floor_point["v2_accuracy"]}), flush=True)
     if floor_point is None:
         raise RuntimeError("no_fit")
     if not realistic:

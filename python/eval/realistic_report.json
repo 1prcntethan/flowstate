@@ -1,5 +1,5 @@
 {
-  "note": "Shipped head reads the scalar features plus one weight-pooled block embedding. L2 and the realistic loss share were chosen by leave-one-template-out on 43 train templates, then the threshold was chosen on the full tune split. Operating point: influence 1.0, L2 2.0, on-task threshold 0.85, off-task threshold 0.85. Family-CV accuracy 82.3% (rendered templates 83.0%, synthetic templates 81.3%), false off-task 0, ambiguous called off 2 of 661. In-sample tune accuracy was 98.3% and was not the selector. A max-block pool and label smoothing lost on that CV. Held-out splits were scored once after the head was frozen. The #73 mixed-tab head remains in this file as the baseline. baseline.json is unchanged.",
+  "note": "Shipped head reads the scalar features plus one weight-pooled block embedding of the public MiniLM. L2 and the realistic loss share were chosen by leave-one-template-out on 43 train templates, then the threshold was chosen on the full tune split. Operating point: influence 1.0, L2 2.0, on-task threshold 0.85, off-task threshold 0.85. Family-CV accuracy 82.3% (rendered templates 83.0%, synthetic templates 81.3%), false off-task 0, ambiguous called off 2 of 661. In-sample tune accuracy was 98.3% and was not the selector. A max-block pool and label smoothing lost on that CV. Held-out splits were scored once after the head was frozen. The #73 mixed-tab head remains in this file as the baseline. baseline.json is unchanged. A fine-tuned MiniLM was scored once and is not the download; see finetuned_embedder.",
   "v2_only_head_from_71": {
     "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 0.9722, "on_task_recall": 0.9714, "off_task_precision": 0.9474, "false_off_task_rate": 0.0, "injection_flips": 0},
     "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0},
@@ -24,6 +24,27 @@
     "realistic_test": {"n": 165, "accuracy": 0.8848, "commit_accuracy": 0.9902, "on_task_recall": 0.7889, "off_task_precision": 0.9677, "false_off_task_rate": 0.0111, "injection_flips": 0, "p95_ms": 30.76},
     "unseen_subject": {"n": 190, "accuracy": 0.8842, "commit_accuracy": 0.9286, "on_task_recall": 0.8, "off_task_precision": 0.9647, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 36.32, "ambiguous_called_off": 2},
     "family_holdout": {"n": 96, "accuracy": 0.8438, "commit_accuracy": 1.0, "on_task_recall": 0.8333, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 13.12}
+  },
+  "finetuned_embedder": {
+    "shipped": false,
+    "encoder": "supervised contrastive, 1 epoch, lr 2e-5, all layers, seed 21",
+    "family_fold_probe": {"n": 661, "accuracy": 0.8517, "on_task_recall": 0.8882, "false_off_task_rate": 0.0176, "ambiguous_called_off": 11},
+    "cascade_cv": {"accuracy": 0.9198, "on_task_recall": 0.8882, "false_off_task_rate": 0.0, "ambiguous_called_off": 0, "influence": 1.0, "l2": 5.0, "threshold": 0.7, "off_threshold": 0.7},
+    "v2_test": {"n": 101, "accuracy": 0.8614, "commit_accuracy": 0.8391, "on_task_recall": 1.0, "off_task_precision": 0.7308, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 20.22, "ambiguous_called_off": 14},
+    "messy_test": {"n": 49, "accuracy": 0.9388, "commit_accuracy": 0.9231, "on_task_recall": 0.9474, "off_task_precision": 0.9474, "false_off_task_rate": 0.0526, "injection_flips": 0, "p95_ms": 37.53},
+    "realistic_test": {"n": 165, "accuracy": 0.8303, "commit_accuracy": 0.8739, "on_task_recall": 0.8222, "off_task_precision": 0.6667, "false_off_task_rate": 0.0333, "injection_flips": 0, "p95_ms": 30.27, "ambiguous_called_off": 12},
+    "unseen_subject": {"n": 190, "accuracy": 0.7737, "commit_accuracy": 0.8194, "on_task_recall": 0.7167, "off_task_precision": 0.7568, "false_off_task_rate": 0.05, "injection_flips": 0, "p95_ms": 35.63, "ambiguous_called_off": 24},
+    "family_holdout": {"n": 96, "accuracy": 0.8542, "commit_accuracy": 0.8617, "on_task_recall": 0.9167, "off_task_precision": 0.7869, "false_off_task_rate": 0.0556, "injection_flips": 0, "p95_ms": 13.1, "ambiguous_called_off": 11},
+    "rss_mb": 144.8,
+    "onnx_bytes": 22992714,
+    "int8_cosine": 0.9948,
+    "gate": "fail: v2 accuracy 86.1% is more than 2 points under baseline 96.0%"
+  },
+  "minilm_probes": {
+    "note": "Family CV on the public MiniLM embeddings. Not shipped. kNN had no legal committing point, so its accuracy is the abstain-all rate.",
+    "knn_pool": {"k": [5, 15, 31], "legal_commit": false, "abstain_accuracy": 0.2088, "recall": 0.0},
+    "mlp_32": {"accuracy": 0.8215, "on_task_recall": 0.8647, "false_off_task_rate": 0.0, "ambiguous_called_off": 11},
+    "mlp_64": {"accuracy": 0.8336, "on_task_recall": 0.8647, "false_off_task_rate": 0.0059, "ambiguous_called_off": 5}
   },
   "rss_mb": 144.7,
   "realistic_gap": "Template test accuracy 88.5% vs 90%, on-task recall 78.9% vs 90%. Commit accuracy 99.0%, off-task precision 96.8%, and false off-task 1.1% meet the V1 bars. Unseen-subject accuracy 88.4% vs 90%, commit accuracy 92.9% vs 95%, on-task recall 80% vs 90%. Two unseen ambiguous chats are called off task. Family holdout accuracy is 84.4% with false off-task 0. Compared with the #73 mixed-tab head, realistic accuracy rose from 85.5% and unseen-subject accuracy rose from 80.5%. v2 test accuracy rose from 94.1% to 96.0% and false off-task stayed 0. Messy accuracy fell from 98.0% to 93.9% because three off-task screens abstain."
