@@ -58,3 +58,11 @@ python3 python/embedder.py
 ```
 
 The line is `embed_bench` with `median_ms`, `p95_ms`, and `rss_mb` only. It must not contain the phrase being embedded. The V1 budget is embed plus score at or under 150 ms p95. Scoring is not in this step. On the 4-core machine used for C6, 32 strings of 46 tokens measured median 55 ms, p95 62 ms, and process RSS 165 MB. `rss_mb` is this process after the model is loaded, not the full sidecar.
+
+## C7 prototypes and session profile
+
+```bash
+python3 python/session_profile.py
+```
+
+The line is `profile_probe` with three rows of `t` and `d` only. Row 0 is "eigenvalue problem set for the exam", row 1 is "Valorant ranked queue agent select", and row 2 is "Netflix continue watching", against subject "Linear algebra" and todo "eigenvalue worksheet". The output must not contain those phrases. Row 0 should have the higher `t`. Rows 1 and 2 should have the higher `d`. Measured on the C7 machine: row 0 `t` 0.650 `d` 0.180, row 1 `t` 0.203 `d` 0.993, row 2 `t` 0.113 `d` 0.994. Rows 1 and 2 use the prototype wording, so `d` near 1 is expected.
