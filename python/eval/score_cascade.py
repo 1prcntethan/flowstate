@@ -33,7 +33,7 @@ def _rss_mb() -> float | None:
     return value / 1024
 
 
-def score_rows(rows: list[dict]) -> dict:
+def score_rows(rows: list[dict], allowed: list[str] | None = None) -> dict:
     scored = []
     times = []
     wall_started = time.perf_counter()
@@ -46,11 +46,12 @@ def score_rows(rows: list[dict]) -> dict:
     for row in rows:
         started = time.perf_counter()
         with redirect_stdout(io.StringIO()):
+            listed = allowed if allowed is not None else row.get("allowed")
             result = classify_screen(
                 row["ocr_text"],
                 row["subjects"],
                 row["todos"],
-                allowed=row.get("allowed"),
+                allowed=listed,
             )
         times.append((time.perf_counter() - started) * 1000.0)
         predicted = result.get("label")
@@ -112,7 +113,13 @@ def score_rows(rows: list[dict]) -> dict:
     }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Score held-out splits.")
+    parser.add_argument("--allowed", default="", help="Comma-separated apps applied to every row.")
+    args = parser.parse_args(argv)
+    listed = [item.strip() for item in args.allowed.split(",") if item.strip()] or None
     if load_head(HEAD_PATH) is None:
         print(json.dumps({"event": "head_missing"}))
         return 2
@@ -130,11 +137,12 @@ def main() -> int:
 
     payload = {
         "event": "cascade_score",
-        "v2_test": score_rows(test),
-        "messy_test": score_rows(messy),
-        "realistic_test": score_rows(realistic) if realistic else None,
-        "unseen_subject": score_rows(unseen) if unseen else None,
-        "family_holdout": score_rows(holdout_rows()),
+        "allowed": listed or [],
+        "v2_test": score_rows(test, listed),
+        "messy_test": score_rows(messy, listed),
+        "realistic_test": score_rows(realistic, listed) if realistic else None,
+        "unseen_subject": score_rows(unseen, listed) if unseen else None,
+        "family_holdout": score_rows(holdout_rows(), listed),
         "rss_mb": None if _rss_mb() is None else round(_rss_mb(), 1),
     }
     print(json.dumps(payload), flush=True)

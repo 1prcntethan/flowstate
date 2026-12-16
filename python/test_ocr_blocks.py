@@ -180,7 +180,7 @@ class OcrRouteTests(unittest.TestCase):
             token="secret",
             capture=lambda: [Img()],
             ocr=counted,
-            classify=lambda text, subjects, todos: {
+            classify=lambda text, subjects, todos, allowed=None: {
                 "label": "off_task",
                 "confidence": 0.95,
                 "reason": "off-task domain",

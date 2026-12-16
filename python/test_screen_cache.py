@@ -21,7 +21,7 @@ def _app(colors, calls):
         calls["ocr"] += 1
         return {"text": "worksheet", "block_count": 1, "word_count": 12}
 
-    def classify(_text, _subjects, _todos):
+    def classify(_text, _subjects, _todos, allowed=None):
         calls["classify"] += 1
         return {
             "label": "on_task",
@@ -94,10 +94,12 @@ class ShortcutTests(unittest.TestCase):
         other = {"subjects": ["History"], "todos": [{"text": "problem set"}]}
         subject, _, _ = _post(client, other)
         self.assertEqual(subject.get_json()["stage"], "embedding")
+        listed, _, _ = _post(client, {**other, "allowed": ["Discord"]})
+        self.assertEqual(listed.get_json()["stage"], "embedding")
         away, _, _ = _post(client, {**other, "away": True})
         self.assertEqual(away.get_json()["stage"], "embedding")
-        self.assertEqual(calls["ocr"], 5)
-        self.assertEqual(calls["classify"], 5)
+        self.assertEqual(calls["ocr"], 6)
+        self.assertEqual(calls["classify"], 6)
 
     def test_fingerprint_is_grayscale_bytes_and_is_not_a_file(self):
         image = _image("#abcdef")

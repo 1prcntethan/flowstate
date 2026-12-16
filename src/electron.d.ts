@@ -3,6 +3,7 @@ declare interface Window {
     classify: (payload: {
       subjects: string[];
       todos: { text: string }[];
+      allowed?: string[];
       away?: boolean;
     }) => Promise<{
       label: "on_task" | "off_task" | "ambiguous";
@@ -59,5 +60,7 @@ declare interface Window {
     ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
     updateUserSubjects: (payload: any) => Promise<{ ok: boolean; error?: string }>;
     getIdleTime: () => Promise<number>;
+    getAllowedApps: () => Promise<string[]>;
+    setAllowedApps: (apps: string[]) => Promise<string[]>;
   };
 }

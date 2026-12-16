@@ -171,11 +171,13 @@ export default function ActiveSession({ config, onEnd }: Props) {
       );
       if (Number.isNaN(elapsedNow)) return;
 
+      const allowed = await window.electronAPI.getAllowedApps();
       const result = await window.electronAPI.classify({
         subjects: [config.subject],
         todos: todosRef.current
           .map((t) => ({ text: todoTextForClassifier(t.text) }))
           .filter((t) => t.text.length > 0),
+        allowed,
       });
       if (stopped) return;
       console.log("classify function run");
