@@ -107,7 +107,7 @@ The cascade scores with the embedding model first. A confident prototype commit 
 
 `python/eval/capture_private.py` is a dev-only CLI. Nothing in the app imports it. It redacts emails, URL queries, and long digit runs, then appends to gitignored `python/eval/private/`. Do not commit that folder.
 
-`python/models/fetch_models.py` downloads the pinned MiniLM int8 ONNX file and tokenizer into gitignored `resources/models/`. The manifest records the URL, SHA-256, size, and Apache-2.0 license. The script skips a file that already matches. Do not commit those weights.
+`python/models/fetch_models.py` downloads the pinned MiniLM int8 ONNX file and tokenizer into gitignored `resources/models/`. The manifest records the URL, SHA-256, size, and Apache-2.0 license. The script skips a file that already matches. Do not commit those weights. A dev-only fine-tune of that same MiniLM lives in `python/eval/finetune_embedder.py`. PyTorch and the export tools are in `python/requirements-dev.txt` and are not imported by the sidecar. The default manifest stays the public MiniLM file. `python/models/finetuned-pin.json` holds a local sha and a null URL for a later host.
 
 `python/embedder.py` loads that model with onnxruntime and tokenizers. Vectors are mean-pooled and L2-normalized. Text longer than the MiniLM window is split into chunks and averaged, not truncated to the first window. Text and vectors are not logged, stored, or sent. `python3 python/embedder.py` prints a latency and RSS summary for a 32-string batch.
 

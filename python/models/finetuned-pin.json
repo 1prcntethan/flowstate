@@ -1,0 +1,21 @@
+{
+  "status": "local-only",
+  "name": "all-MiniLM-L6-v2",
+  "base_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "model_quantized.onnx",
+      "sha256": "32d695ba160888fa49c47c91996e5a074d1fdd451a97cf17dbca0b267839c2d2",
+      "size": 22992714,
+      "url": null
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "size": 711661,
+      "url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/tokenizer.json"
+    }
+  ],
+  "note": "Local export only. The default manifest keeps the public MiniLM URL until this file is hosted and the manifest pin is replaced."
+}

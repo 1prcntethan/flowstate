@@ -139,6 +139,15 @@ Real screens mix the task with tab titles, a long bookmarks bar, and sidebars. `
 3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, the realistic held-out set, the unseen-subject split, and a family holdout. The family holdout uses template families and subjects that training never sees. The JSON has rates and durations, not screen text. v2 can sit a little under the previous test accuracy and still pass the gate. Do not retune on any of those printed splits.
 4. Start a tracked session on a study page that also has a long bookmarks bar. The check still gets a label. Open a game or a store that has a tab named after the subject. The label is off task or ambiguous. The sidecar line has no screen text.
 
+## Fine-tuned MiniLM
+
+The app still downloads the public MiniLM int8 file. Training uses a separate CPU virtualenv and synthetic tune rows only.
+
+1. `python3 -m venv /tmp/flowstate-train`, then install CPU torch (`pip install torch --index-url https://download.pytorch.org/whl/cpu`), `python/requirements-dev.txt`, and `python/requirements.txt` into that env. The sidecar and CI do not install that file.
+2. `PYTHONPATH=python /tmp/flowstate-train/bin/python python/eval/finetune_embedder.py` fits the encoder on the tune split. The log is counts. It does not read the family holdout, the unseen-subject split, the realistic test templates, the v2 test split, or `dataset_messy.json`.
+3. The int8 file is written under gitignored `resources/models/flowstate-eval/`. `git status` shows no onnx file. `python/models/manifest.json` still names the public MiniLM URL.
+4. To score that file, set `FLOWSTATE_MODELS_DIR` to `resources/models/flowstate-eval` and run `python3 python/eval/train_head.py`, then `python3 python/eval/score_cascade.py` once. Do not retune on those printed splits. Unset `FLOWSTATE_MODELS_DIR` and run `python3 python/eval/train_head.py` again before starting the app, so the local head matches the MiniLM download.
+
 ## No text model
 
 Ollama is not part of the app. A machine with no Ollama install still classifies. The only model download is MiniLM, about 24 MB: `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes).
