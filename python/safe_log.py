@@ -15,6 +15,13 @@ _FORBIDDEN = {
     "screen",
     "raw",
     "body",
+    "text",
+    "block_text",
+    "embedding",
+    "embeddings",
+    "vector",
+    "hash",
+    "ocr_hash",
 }
 
 
