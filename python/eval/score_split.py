@@ -15,11 +15,15 @@ _PYTHON_DIR = Path(__file__).resolve().parents[1]
 if str(_PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(_PYTHON_DIR))
 
+from classifier import OLLAMA_TIMEOUT_SEC
 from eval.metrics import held_out_split, metric_report
 from eval.run_eval import load_dataset
 from ocr_blocks import blocks_from_text, split_monitors
 from scorer import load_thresholds, score_check
 from session_profile import SessionProfiles
+
+WHOLE_CHECK_P95_TARGET_MS = 8000
+LLM_PATH_SHARE = 0.05
 
 SAMPLE_IDS = (
     "study-coding-001",
@@ -78,6 +82,16 @@ def main(argv: list[str] | None = None) -> int:
     store._embedder.embed(["warmup"])
     scored, timings = score_rows(test, store, thresholds)
     report = metric_report(scored)
+    llm_share = 1.0 - report["embedding_resolution"]
+    embed_p95 = _percentile(timings, 0.95)
+    # The p95 check takes the LLM path once more than 5% of checks abstain.
+    # The client timeout is a cap, not a measured LLM latency. OCR is not in this timer.
+    if llm_share > LLM_PATH_SHARE + 1e-12:
+        whole_upper = embed_p95 + OLLAMA_TIMEOUT_SEC * 1000
+        p95_path = "llm"
+    else:
+        whole_upper = embed_p95
+        p95_path = "embed"
     by_id = {row.get("id"): row for row in rows}
     samples = []
     sample_scored, _sample_times = score_rows([by_id[item] for item in SAMPLE_IDS if item in by_id], store, thresholds)
@@ -98,7 +112,11 @@ def main(argv: list[str] | None = None) -> int:
                 "embedding_resolution": report["embedding_resolution"],
                 "embedding_accuracy": report["embedding_accuracy"],
                 "embed_score_median_ms": round(_percentile(timings, 0.5), 2),
-                "embed_score_p95_ms": round(_percentile(timings, 0.95), 2),
+                "embed_score_p95_ms": round(embed_p95, 2),
+                "llm_share": round(llm_share, 6),
+                "whole_check_p95_path": p95_path,
+                "whole_check_p95_upper_ms": round(whole_upper, 2),
+                "whole_check_p95_target_ms": WHOLE_CHECK_P95_TARGET_MS,
                 "samples": samples,
             },
             separators=(",", ":"),
