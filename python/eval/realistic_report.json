@@ -1,5 +1,5 @@
 {
-  "note": "The saved head is a combined fit chosen on the tune split only: realistic weight 0.25, L2 0.05, on-task threshold 0.55, off-task threshold 0.80. v2 tune accuracy is 93.9% against 97.4% for a v2-only fit. Ambiguous tune screens are not called off task, and v2 tune false off-task is 0. Held-out splits were not used to pick the weight or the thresholds. baseline.json is unchanged.",
+  "note": "Shipped head is the #72 combined fit, retrained after down-weighting a tab line that also contains the session todo. Chosen on the tune split only: mixed-tab weight 0.10, realistic influence 0.25, L2 0.05, on-task threshold 0.50, off-task threshold 0.80. Tune accuracy 85.2% (realistic train 80.2%, v2 tune 93.5%). Ambiguous tune screens are not called off task, and v2 tune false off-task is 0. Per-line kind weights, a weighted screen mean, and a lower prototype distraction bar were worse on that tune split and are not shipped. Held-out splits were not used to pick the weight or the thresholds. baseline.json is unchanged.",
   "v2_only_head_from_71": {
     "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 0.9722, "on_task_recall": 0.9714, "off_task_precision": 0.9474, "false_off_task_rate": 0.0, "injection_flips": 0},
     "messy_test": {"n": 49, "accuracy": 1.0, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0},
@@ -12,6 +12,12 @@
     "realistic_test": {"n": 165, "accuracy": 0.8303, "commit_accuracy": 0.9688, "on_task_recall": 0.8111, "off_task_precision": 0.9091, "false_off_task_rate": 0.0222, "injection_flips": 0, "p95_ms": 32.85},
     "unseen_subject": {"n": 190, "accuracy": 0.7526, "commit_accuracy": 0.871, "on_task_recall": 0.9167, "off_task_precision": 0.9298, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 42.06}
   },
-  "rss_mb": 143.3,
-  "realistic_gap": "Template test accuracy 83.0% vs 90%, on-task recall 81.1% vs 90%, off-task precision 90.9% vs 95%, false off-task 2.2% vs 2%. Commit accuracy 96.9% meets 95%. Of 28 misses, 25 are abstentions. Two studying screens are called off task."
+  "mixed_tab_head": {
+    "v2_test": {"n": 101, "accuracy": 0.9406, "commit_accuracy": 0.9855, "on_task_recall": 0.9714, "off_task_precision": 0.9714, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 26.88},
+    "messy_test": {"n": 49, "accuracy": 0.9796, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 43.33},
+    "realistic_test": {"n": 165, "accuracy": 0.8545, "commit_accuracy": 0.9608, "on_task_recall": 0.8444, "off_task_precision": 0.9167, "false_off_task_rate": 0.0222, "injection_flips": 0, "p95_ms": 34.88},
+    "unseen_subject": {"n": 190, "accuracy": 0.8053, "commit_accuracy": 0.907, "on_task_recall": 0.9, "off_task_precision": 0.9545, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 44.81}
+  },
+  "rss_mb": 142.9,
+  "realistic_gap": "Template test accuracy 85.5% vs 90%, on-task recall 84.4% vs 90%, off-task precision 91.7% vs 95%, false off-task 2.2% vs 2%. Commit accuracy 96.1% meets 95%. Of 24 misses, 20 are abstentions. Two studying screens are called off task. Compared with the #72 combined head, realistic accuracy rose from 83.0% and unseen-subject accuracy rose from 75.3%. v2 test accuracy stayed 94.1% and false off-task stayed 0."
 }
