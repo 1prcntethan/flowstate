@@ -46,6 +46,22 @@ class HeadMathTests(unittest.TestCase):
         self.assertEqual(decision["label"], "ambiguous")
         self.assertEqual(decision["stage"], "degraded")
 
+    def test_realistic_test_templates_are_not_training_rows(self):
+        from eval.train_head import realistic_train_rows
+
+        path = __import__("pathlib").Path(__file__).resolve().parent / "eval" / "dataset_realistic.json"
+        if not path.is_file():
+            self.skipTest("dataset not generated")
+        import json
+
+        rows = json.loads(path.read_text(encoding="utf-8"))["examples"]
+        test_templates = {row["template"] for row in rows if row["split"] == "test"}
+        train = realistic_train_rows(path)
+        self.assertTrue(train)
+        self.assertFalse({row["template"] for row in train} & test_templates)
+        messy_ids = {row["id"] for row in build_examples()}
+        self.assertFalse(messy_ids & {row["id"] for row in train})
+
     def test_training_rows_are_the_tune_split_only(self):
         from eval.train_head import tune_rows
 

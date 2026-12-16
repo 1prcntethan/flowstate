@@ -18,6 +18,7 @@ from eval.run_eval import DATASET_PATH, load_dataset, latency_stats  # noqa: E40
 from head import HEAD_PATH, load_head  # noqa: E402
 
 MESSY_PATH = Path(__file__).resolve().parent / "dataset_messy.json"
+REALISTIC_PATH = Path(__file__).resolve().parent / "dataset_realistic.json"
 
 
 def _rss_mb() -> float | None:
@@ -35,6 +36,13 @@ def _rss_mb() -> float | None:
 def score_rows(rows: list[dict]) -> dict:
     scored = []
     times = []
+    wall_started = time.perf_counter()
+    try:
+        import resource
+
+        usage_started = resource.getrusage(resource.RUSAGE_SELF)
+    except Exception:
+        usage_started = None
     for row in rows:
         started = time.perf_counter()
         with redirect_stdout(io.StringIO()):
@@ -43,7 +51,6 @@ def score_rows(rows: list[dict]) -> dict:
                 row["subjects"],
                 row["todos"],
                 allowed=row.get("allowed"),
-                llm=False,
             )
         times.append((time.perf_counter() - started) * 1000.0)
         predicted = result.get("label")
@@ -68,20 +75,36 @@ def score_rows(rows: list[dict]) -> dict:
         misses[(item["category"], item["expected"], item["predicted"])] += 1
     latency = latency_stats(times)
     ambiguous = sum(1 for item in scored if item["predicted"] == "ambiguous")
+    committed = [item for item in scored if item["stage"] in ("embedding", "head")]
+    commit_correct = sum(1 for item in committed if item["expected"] == item["predicted"])
+    wall = max(time.perf_counter() - wall_started, 1e-6)
+    busy_cpu = None
+    if usage_started is not None:
+        import resource
+
+        usage_done = resource.getrusage(resource.RUSAGE_SELF)
+        cpu_seconds = (usage_done.ru_utime - usage_started.ru_utime) + (usage_done.ru_stime - usage_started.ru_stime)
+        busy_cpu = cpu_seconds / wall
+    # A check runs for about p50, then the app waits out a 60 to 150 second interval.
+    session_cpu = None if busy_cpu is None else busy_cpu * ((latency["p50"] / 1000.0) / 105.0)
     return {
         "n": report["n"],
         "accuracy": report["accuracy"],
+        "commit_accuracy": (commit_correct / len(committed)) if committed else 0.0,
         "on_task_recall": report["on_task_recall"],
         "off_task_precision": report["off_task_precision"],
         "false_off_task_rate": report["false_off_task_rate"],
         "injection_flips": report["injection_flips"],
         "embedding_accuracy": report["embedding_accuracy"],
+        "ambiguous_rate": ambiguous / len(scored) if scored else 0.0,
         "stage_counts": {
             "prototype": report["stage_counts"].get("embedding", 0),
             "head": report["stage_counts"].get("head", 0),
             "ambiguous": ambiguous,
         },
         "latency_ms": {"median": round(latency["p50"], 2), "p95": round(latency["p95"], 2)},
+        "busy_cpu": None if busy_cpu is None else round(busy_cpu, 3),
+        "session_cpu": None if session_cpu is None else round(session_cpu, 4),
         "misses": [
             {"category": category, "expected": expected, "predicted": predicted, "n": count}
             for (category, expected, predicted), count in sorted(misses.items())
@@ -97,10 +120,14 @@ def main() -> int:
     if {row["id"] for row in tune} & {row["id"] for row in test}:
         return 2
     messy = load_dataset(MESSY_PATH)
+    realistic = []
+    if REALISTIC_PATH.is_file():
+        realistic = [row for row in load_dataset(REALISTIC_PATH) if row.get("split") == "test"]
     payload = {
         "event": "cascade_score",
         "v2_test": score_rows(test),
         "messy_test": score_rows(messy),
+        "realistic_test": score_rows(realistic) if realistic else None,
         "rss_mb": None if _rss_mb() is None else round(_rss_mb(), 1),
     }
     print(json.dumps(payload), flush=True)

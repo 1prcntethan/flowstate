@@ -58,6 +58,17 @@ def load_thresholds(path: Path = THRESHOLDS_PATH) -> dict:
     return data
 
 
+def _apply_block_weights(monitor: dict, topic_values: np.ndarray, distraction_values: np.ndarray):
+    """Shrink chrome blocks so a bookmark strip cannot outvote the page."""
+    weights = monitor.get("block_weights")
+    if weights is None or topic_values.size == 0:
+        return topic_values, distraction_values
+    vector = np.asarray(weights, dtype=np.float32).reshape(-1)
+    if vector.shape[0] != topic_values.shape[0] or vector.shape[0] != distraction_values.shape[0]:
+        return topic_values, distraction_values
+    return topic_values * vector, distraction_values * vector
+
+
 def top_mean(values: np.ndarray, k: int) -> float:
     if values.size == 0:
         return 0.0
@@ -206,6 +217,7 @@ def _prepare(monitor: dict, profile, prototypes, thresholds: dict, allowed_terms
         getattr(profile, "weights", np.zeros((0,), dtype=np.float32)),
         getattr(prototypes, "vectors", np.zeros((0, 1), dtype=np.float32)),
     )
+    topic_values, distraction_values = _apply_block_weights(monitor, topic_values, distraction_values)
     topic = top_mean(topic_values, int(thresholds["top_k"]))
     distraction = top_mean(distraction_values, int(thresholds["top_k"]))
     lines = int(thresholds["allowed_header_lines"])

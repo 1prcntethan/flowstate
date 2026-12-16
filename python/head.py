@@ -132,7 +132,16 @@ def choose(scored: dict, probabilities, threshold: float, text: object) -> dict:
     return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
 
 
-def fit_logistic(features, labels, *, l2: float, steps: int, lr: float, class_weight: bool) -> tuple[np.ndarray, np.ndarray]:
+def fit_logistic(
+    features,
+    labels,
+    *,
+    l2: float,
+    steps: int,
+    lr: float,
+    class_weight: bool,
+    sample_weight=None,
+) -> tuple[np.ndarray, np.ndarray]:
     """Full-batch multinomial logistic regression. Deterministic given the same matrix."""
     x = np.asarray(features, dtype=np.float64)
     y = np.asarray(labels, dtype=np.int64)
@@ -140,13 +149,17 @@ def fit_logistic(features, labels, *, l2: float, steps: int, lr: float, class_we
     classes = len(LABELS)
     weights = np.zeros((width, classes), dtype=np.float64)
     bias = np.zeros((classes,), dtype=np.float64)
+    if sample_weight is None:
+        sample = np.ones(count, dtype=np.float64)
+    else:
+        sample = np.asarray(sample_weight, dtype=np.float64).reshape(-1)
+        if sample.shape[0] != count:
+            raise ValueError("sample_weight")
     if class_weight:
         seen = np.bincount(y, minlength=classes).astype(np.float64)
         per_class = seen.sum() / np.maximum(seen, 1.0)
         per_class /= per_class.mean()
-        sample = per_class[y]
-    else:
-        sample = np.ones(count, dtype=np.float64)
+        sample = sample * per_class[y]
     sample = sample / sample.mean()
     for _ in range(steps):
         logits = x @ weights + bias
@@ -221,6 +234,11 @@ def _category_peaks(monitors: list[dict], prototypes) -> dict[str, float]:
             continue
         if array.ndim == 1:
             array = array.reshape(1, -1)
+        weights = monitor.get("block_weights")
+        if weights is not None:
+            vector = np.asarray(weights, dtype=np.float32).reshape(-1)
+            if vector.shape[0] == array.shape[0]:
+                array = array * vector[:, None]
         blocks.append(array)
     if not blocks:
         return peaks

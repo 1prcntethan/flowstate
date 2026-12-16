@@ -130,6 +130,15 @@ The old idle rule, off task at 120 seconds, is gone. After 5 minutes with no key
 4. Stop input again. Let the prompt sit for 60 seconds without clicking. It closes. The next checks say `Away`, the label is off task, and the sidecar does not log a new `classified` line for them.
 5. Move the mouse. The following check is a normal screen check again, not `Away`.
 
+## Messy screens
+
+Real screens mix the task with tab titles, a bookmarks bar, and sidebars. `python/eval/dataset_realistic.json` is OCR of seeded pages that look like that. The test templates never appear in training. Screenshots are not stored.
+
+1. On a machine that will regenerate the file, `pip install -r python/requirements-dev.txt` and `python3 -m playwright install chromium`. Then `python3 python/eval/gen_screens/generate.py`. The log is counts only. `git status` shows no new png.
+2. `python3 python/eval/train_head.py` fits the realistic train templates together with the dataset v2 tune split. It does not read the realistic test templates or `dataset_messy.json`. The saved weights stay the v2 fit when that messy fit fails the v2 gate.
+3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, and the realistic held-out set. The JSON has rates and durations, not screen text.
+4. Start a tracked session on a study page that also has a long bookmarks bar. The check still gets a label. Open a game or a store that has a tab named after the subject. The label is off task or ambiguous. The sidecar line has no screen text.
+
 ## No text model
 
 Ollama is not part of the app. A machine with no Ollama install still classifies. The only model download is MiniLM, about 24 MB: `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes).

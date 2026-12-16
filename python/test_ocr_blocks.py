@@ -2,7 +2,16 @@ import time
 import unittest
 
 import server
-from ocr_blocks import alpha_count, blocks_from_text, group_blocks, join_blocks, limit_blocks, ocr_images
+from ocr_blocks import (
+    CHROME_WEIGHT,
+    alpha_count,
+    blocks_from_text,
+    chrome_kind,
+    group_blocks,
+    join_blocks,
+    limit_blocks,
+    ocr_images,
+)
 
 SECRET = "UNIQUE_OCR_BLOCK_SENTINEL"
 
@@ -63,6 +72,34 @@ class BlockGroupingTests(unittest.TestCase):
         self.assertEqual(len(kept), 1)
         self.assertIn("alpha", kept[0]["text"])
         self.assertLessEqual(len(kept[0]["text"]), 6000)
+
+    def test_bookmark_strip_is_downweighted_and_sentences_stay_content(self):
+        self.assertEqual(chrome_kind("cs learning resources    linkedin    codeforces    HRT"), "strip")
+        self.assertEqual(
+            chrome_kind("discord leetcode mail calendar docs linkedin notes TTP"),
+            "strip",
+        )
+        self.assertIsNone(chrome_kind("The current task is to finish the linked list lab."))
+        text = (
+            "[monitor 1]\n"
+            "cs learning resources linkedin codeforces HRT TTP\n"
+            "\n"
+            "index\n"
+            "notes\n"
+            "lab\n"
+            "readme\n"
+            "\n"
+            "The notes explain the linked list lab. The current task is to finish the pointer exercise.\n"
+        )
+        blocks = blocks_from_text(text)
+        weighted = [block for block in blocks if block["weight"] == CHROME_WEIGHT]
+        content = [block for block in blocks if block["weight"] == 1.0]
+        self.assertTrue(weighted)
+        self.assertTrue(any("linkedin" in block["text"] for block in weighted))
+        self.assertTrue(any("readme" in block["text"] for block in weighted))
+        self.assertTrue(any("linked list" in block["text"] for block in content))
+        self.assertTrue(all("linkedin" not in block["text"] for block in content))
+        self.assertTrue(all("readme" not in block["text"] for block in content))
 
     def test_text_blocks_follow_monitor_headers(self):
         text = "[monitor 1]\nLinear algebra notes about eigenvalues.\n\n[monitor 2]\nA streaming home row with continue watching."

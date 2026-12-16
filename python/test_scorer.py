@@ -108,6 +108,22 @@ class ScoreTests(unittest.TestCase):
         self.assertAlmostEqual(float(topic[1]), 0.0, places=5)
         self.assertAlmostEqual(float(distraction[1]), 1.0, places=5)
 
+    def test_chrome_weight_cannot_outvote_the_page(self):
+        page = {
+            "text": "Chapter notes\n" + WORDS,
+            "vectors": np.stack([_axis(0), _axis(1)]),
+            "block_weights": np.array([1.0, 0.25], dtype=np.float32),
+        }
+        profile = _profile(_axis(0))
+        prototypes = _prototypes(_axis(1))
+        weighted = score_check([page], profile, prototypes, [], TH)
+        self.assertEqual(weighted["label"], "on_task")
+        bare = {
+            "text": "Chapter notes\n" + WORDS,
+            "vectors": np.stack([_axis(0), _axis(1)]),
+        }
+        self.assertNotEqual(score_check([bare], profile, prototypes, [], TH)["label"], "on_task")
+
     def test_allowed_list_and_mixed_monitors(self):
         study = {
             "text": "Chapter notes\n" + WORDS,
