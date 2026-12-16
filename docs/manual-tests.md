@@ -75,4 +75,15 @@ Thresholds in `python/thresholds.json` are placeholders (`calibrated` is false).
 python3 python/eval/score_split.py
 ```
 
-The line is `score_eval` with accuracy, on-task recall, off-task precision, false off-task rate, injection flips, embedding resolution, embedding accuracy, and embed-plus-score median and p95. It also lists five sample ids with a label only: `study-coding-001`, `off-streaming-001`, `ambiguous-desktop-001`, `on-educational-video-001`, and `allowed-only-001`. The line must not contain screen text. The V1 embed-plus-score budget is 150 ms p95. Accuracy targets are for a calibrated cascade; this step reports the placeholder scorer on the held-out test split and does not retune it.
+The line is `score_eval` with accuracy, on-task recall, off-task precision, false off-task rate, injection flips, embedding resolution, embedding accuracy, and embed-plus-score median and p95. It also lists five sample ids with a label only: `study-coding-001`, `off-streaming-001`, `ambiguous-desktop-001`, `on-educational-video-001`, and `allowed-only-001`. The line must not contain screen text. The V1 embed-plus-score budget is 150 ms p95.
+
+## C9 threshold calibration
+
+`python/thresholds.json` is the result of a tune-split sweep. On-task called off-task had to stay at or under 2%, and injection flips had to stay at 0. The test split was not used to pick the values. No grid point met every tune-set target at once; the chosen point is the highest tune accuracy under those two constraints.
+
+```bash
+python3 python/eval/calibrate.py
+python3 python/eval/score_split.py
+```
+
+The first command prints `calibrate` for the tune split only. The second prints `score_eval` for the held-out test split. Neither line contains screen text. Do not edit the thresholds to chase the test numbers.

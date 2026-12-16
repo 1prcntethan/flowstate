@@ -1,4 +1,4 @@
-"""Score the held-out split with the uncalibrated placeholder thresholds.
+"""Score the held-out test split with the committed thresholds.
 
 Prints aggregate metrics and embed-plus-score latency only. Screen text,
 block text, and numeric per-check scores are not printed.
@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "event": "score_eval",
                 "split": "test",
-                "calibrated": False,
+                "calibrated": bool(thresholds.get("calibrated")),
                 "n": report["n"],
                 "accuracy": report["accuracy"],
                 "on_task_recall": report["on_task_recall"],
