@@ -114,6 +114,8 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/embedder.py` loads that model with onnxruntime and tokenizers. Vectors are mean-pooled and L2-normalized. Text and vectors are not logged, stored, or sent. `python3 python/embedder.py` prints a latency and RSS summary for a 32-string batch.
 
+`python/session_profile.py` embeds the sanitized subject, todos, and up to 12 expansions once per context, and embeds the reviewed distraction list in `python/prototypes.json` once. Both stay in a small in-memory cache. `python3 python/session_profile.py` prints topic and distraction cosines for three probes, numbers only.
+
 ```bash
 python3 python/eval/run_eval.py --fallback-only
 python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434

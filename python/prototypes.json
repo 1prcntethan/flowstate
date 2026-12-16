@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "gaming",
+      "descriptions": [
+        "Valorant ranked queue agent select",
+        "League of Legends champion select",
+        "Minecraft survival world",
+        "Fortnite battle royale lobby",
+        "Counter-Strike match scoreboard",
+        "Roblox game page",
+        "Genshin Impact wish banner",
+        "Call of Duty multiplayer lobby"
+      ]
+    },
+    {
+      "id": "social",
+      "descriptions": [
+        "Instagram home feed",
+        "TikTok For You page",
+        "X home timeline",
+        "Facebook news feed",
+        "Reddit popular feed",
+        "Snapchat stories row",
+        "Threads for you feed",
+        "BeReal friends feed"
+      ]
+    },
+    {
+      "id": "short-form",
+      "descriptions": [
+        "YouTube Shorts swipe",
+        "Instagram Reels player",
+        "TikTok following feed",
+        "vertical short video likes",
+        "trending sound clip",
+        "duet stitch remix",
+        "subscribe for more shorts",
+        "autoplay next short"
+      ]
+    },
+    {
+      "id": "streaming",
+      "descriptions": [
+        "Netflix continue watching",
+        "Disney Plus series page",
+        "Hulu episode player",
+        "Max series binge",
+        "Twitch live channel",
+        "Prime Video movie",
+        "Crunchyroll episode",
+        "Paramount Plus show"
+      ]
+    },
+    {
+      "id": "shopping",
+      "descriptions": [
+        "Amazon add to cart",
+        "Nike sneakers product page",
+        "eBay bid listing",
+        "Etsy shop checkout",
+        "Temu deals homepage",
+        "Target shopping cart",
+        "Zara new arrivals",
+        "checkout shipping address"
+      ]
+    },
+    {
+      "id": "gossip",
+      "descriptions": [
+        "TMZ celebrity photos",
+        "BuzzFeed gossip quiz",
+        "meme compilation thread",
+        "paparazzi headline",
+        "viral drama comments",
+        "tabloid front page",
+        "Reddit memes post",
+        "celebrity relationship rumor"
+      ]
+    },
+    {
+      "id": "sports-news",
+      "descriptions": [
+        "ESPN game score",
+        "NFL highlights replay",
+        "NBA game thread",
+        "Premier League fixtures",
+        "CNN breaking news",
+        "homepage news aggregator",
+        "Fox sports scores",
+        "transfer rumor mill"
+      ]
+    },
+    {
+      "id": "messaging",
+      "descriptions": [
+        "Discord server chat",
+        "iMessage conversation",
+        "WhatsApp chat list",
+        "Messenger thread",
+        "Telegram group chat",
+        "GroupMe messages",
+        "SMS text thread",
+        "Snapchat chat"
+      ]
+    }
+  ]
+}
