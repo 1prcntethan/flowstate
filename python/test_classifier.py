@@ -149,6 +149,21 @@ class OllamaContractTests(unittest.TestCase):
             "http://127.0.0.1:9/api/generate",
         )
 
+    def test_an_injected_head_commits_without_calling_ollama(self):
+        def head(_ocr, _subjects, _todos, _allowed):
+            return {"label": "off_task", "committed": True, "confidence": 0.88}
+
+        post = _ok_post()
+        result, out, err = _run(
+            lambda: classifier.classify_screen("youtube", post=post, score=_abstain, head=head, llm=False)
+        )
+        self.assertEqual(result["label"], "off_task")
+        self.assertEqual(result["source"], "head")
+        self.assertEqual(result["stage"], "head")
+        self.assertEqual(result["reason"], "head")
+        self.assertEqual(post.calls, [])
+        self.assertNotIn("youtube", out + err)
+
     def test_an_abstain_still_asks_the_text_llm(self):
         post = _ok_post(label="on_task")
         result, _, _ = _run(lambda: classifier.classify_screen("youtube", post=post, score=_abstain))

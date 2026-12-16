@@ -4,7 +4,7 @@ export type ClassifyResult = {
   label: "on_task" | "off_task" | "ambiguous";
   confidence: number;
   reason: string;
-  source: "ollama" | "embedding" | "fallback";
+  source: "ollama" | "embedding" | "fallback" | "head";
   fallbackStage: "domain" | "subject" | "todo" | "none" | null;
 };
 
@@ -36,6 +36,7 @@ const CLASSIFY_REASONS = new Set([
   "mixed screen",
   "ollama",
   "undecided",
+  "head",
 ]);
 
 export function acceptPythonVersion(version: string | null): boolean {
@@ -237,7 +238,7 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
   const reason =
     typeof record.reason === "string" && CLASSIFY_REASONS.has(record.reason) ? record.reason : "no match";
   const source =
-    record.source === "ollama" || record.source === "embedding" || record.source === "fallback"
+    record.source === "ollama" || record.source === "embedding" || record.source === "fallback" || record.source === "head"
       ? record.source
       : "fallback";
   const stage = record.fallbackStage;

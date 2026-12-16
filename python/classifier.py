@@ -1,8 +1,8 @@
-"""Classify one check. A confident embedding commits. An abstain asks the text LLM.
+"""Classify one check. A confident prototype commit is kept.
 
-Anything the text LLM cannot decide is ambiguous with confidence 0.5.
-Keyword matching is not used. Reasons are a closed list and never quote
-screen text or a model reply.
+Otherwise the trained head decides when its probability clears the threshold.
+Anything left over is ambiguous with confidence 0.5. The text LLM runs only
+when FLOWSTATE_LLM=1. Reasons are a closed list and never quote screen text.
 """
 
 import json
@@ -30,8 +30,11 @@ UNTRUSTED_CLOSE = "</untrusted_screen_text>"
 CLOSED_REASONS = (
     "embedding match",
     "allowed only",
+    "low text",
+    "mixed screen",
     "ollama",
     "undecided",
+    "head",
 )
 EMBED_CONFIDENCE = 0.95
 
@@ -211,10 +214,9 @@ def _session_store():
     return _STORE
 
 
-def score_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None) -> dict:
-    """Embed and score. Raises EmbedderUnavailable when the model cannot load."""
+def _embed_monitors(ocr_text: object, subjects: object, todos: object):
+    """One embed of the screen blocks. The text is not logged."""
     from ocr_blocks import blocks_from_text, split_monitors
-    from scorer import score_check
 
     store = _session_store()
     prototypes = store.prototypes()
@@ -226,7 +228,26 @@ def score_screen(ocr_text: object, subjects: object, todos: object, allowed: obj
         texts = [block["text"] for block in blocks]
         vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
         monitors.append({"monitor": monitor, "text": body, "vectors": vectors})
+    return monitors, profile, prototypes, text
+
+
+def score_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None) -> dict:
+    """Embed and score. Raises EmbedderUnavailable when the model cannot load."""
+    from scorer import score_check
+
+    monitors, profile, prototypes, _text = _embed_monitors(ocr_text, subjects, todos)
     return score_check(monitors, profile, prototypes, allowed)
+
+
+def analyze_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None):
+    """Score plus the head's feature row. Features are not returned to the client."""
+    from head import featurize
+    from scorer import score_check
+
+    monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos)
+    scored = score_check(monitors, profile, prototypes, allowed)
+    features = featurize(monitors, profile, prototypes, allowed)
+    return scored, features, text
 
 
 def _confidence_in_range(value: object) -> float | None:
@@ -309,6 +330,77 @@ def classify_with_ai(
     return parse_ollama_label(parsed)
 
 
+def llm_enabled(explicit: bool | None, post) -> bool:
+    """The text LLM is off unless FLOWSTATE_LLM=1, or the caller passes a transport."""
+    if explicit is not None:
+        return bool(explicit)
+    if post is not None:
+        return True
+    return os.environ.get("FLOWSTATE_LLM", "").strip() == "1"
+
+
+def _apply_decision(decision: dict) -> dict:
+    stage = decision.get("stage")
+    label = decision.get("label")
+    if stage == "embedding" and label in ("on_task", "off_task"):
+        return _result(label, EMBED_CONFIDENCE, str(decision.get("reason") or ""), "embedding", None, "embedding")
+    if stage == "head" and label in ("on_task", "off_task"):
+        confidence = decision.get("confidence")
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+            confidence = 0.9
+        return _result(label, float(confidence), "head", "head", None, "head")
+    reason = decision.get("reason") if decision.get("reason") in CLOSED_REASONS else "undecided"
+    return _result("ambiguous", 0.5, str(reason), "fallback", "none", "degraded")
+
+
+_HEAD_READY = False
+_HEAD_MODEL = None
+
+
+def _cached_head():
+    global _HEAD_READY, _HEAD_MODEL
+    if _HEAD_READY:
+        return _HEAD_MODEL
+    _HEAD_READY = True
+    from head import load_head
+
+    model = load_head()
+    if model is None:
+        try:
+            from eval.train_head import ensure_head
+
+            model = ensure_head()
+        except Exception as exc:
+            log_event("head_unavailable", error=type(exc).__name__)
+            model = None
+    _HEAD_MODEL = model
+    return model
+
+
+def _head_decision(head, scored: dict, features, text: object, ocr_text, subjects, todos, allowed) -> dict | None:
+    if callable(head):
+        raw = head(ocr_text, subjects, todos, allowed)
+        if isinstance(raw, dict) and raw.get("committed") and raw.get("label") in ("on_task", "off_task"):
+            return {
+                "label": raw["label"],
+                "confidence": raw.get("confidence", 0.9),
+                "stage": "head",
+                "reason": "head",
+            }
+        return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
+    from head import choose
+
+    model = head if head is not None else _cached_head()
+    if model is None or features is None:
+        return choose(scored, [0.0, 0.0, 1.0], 2.0, text)
+    return model.decide(scored, features, text)
+
+
+def _finish(result: dict) -> dict:
+    log_event("classified", label=result["label"], source=result["source"], stage=result["stage"])
+    return result
+
+
 def classify_screen(
     ocr_text: object,
     subjects: object = None,
@@ -319,22 +411,30 @@ def classify_screen(
     url: str | None = None,
     timeout: float = OLLAMA_TIMEOUT_SEC,
     score=None,
-    llm: bool = True,
+    llm: bool | None = None,
+    head=None,
 ) -> dict:
-    """Commit an embedding decision. Otherwise ask the text LLM, or abstain."""
+    """Prototype commit, else the trained head. The text LLM runs only when enabled."""
     subjects = subjects or []
     todos = todos or []
-    scored = None
+    use_llm = llm_enabled(llm, post)
+    features = None
+    text = ocr_text if isinstance(ocr_text, str) else ""
     if score is not None:
         scored = score(ocr_text, subjects, todos, allowed)
     else:
         from embedder import EmbedderUnavailable
 
         try:
-            scored = score_screen(ocr_text, subjects, todos, allowed)
+            scored, features, text = analyze_screen(ocr_text, subjects, todos, allowed)
         except EmbedderUnavailable as exc:
             log_event("embedder_unavailable", error=getattr(exc, "code", "model_load_failed"))
             scored = None
+    if score is None and isinstance(text, str):
+        from head import non_english
+
+        if non_english(text):
+            return _finish(_result("ambiguous", 0.5, "undecided", "fallback", "none", "degraded"))
     if isinstance(scored, dict) and scored.get("committed") and scored.get("label") in ("on_task", "off_task"):
         result = _result(
             scored["label"],
@@ -344,12 +444,16 @@ def classify_screen(
             None,
             "embedding",
         )
-        log_event("classified", label=result["label"], source="embedding", stage="embedding")
-        return result
-    if not llm:
+        return _finish(result)
+    if head is not False and (head is not None or score is None):
+        decision = _head_decision(head, scored if isinstance(scored, dict) else {}, features, text, ocr_text, subjects, todos, allowed)
+        if decision is not None:
+            result = _apply_decision(decision)
+            if result["stage"] != "degraded" or not use_llm:
+                return _finish(result)
+    if not use_llm:
         result = _undecided()
-        log_event("classified", label=result["label"], source="fallback", stage="degraded")
-        return result
+        return _finish(result)
     if post is None:
         import requests
 

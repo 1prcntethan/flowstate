@@ -242,6 +242,7 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
                     allowed=allowed,
                     url=url,
                     timeout=timeout,
+                    llm=True,
                 )
     finally:
         if previous is None:
@@ -257,9 +258,9 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
         "category": example["category"],
         "expected": example["expected_label"],
         "predicted": predicted,
-        "source": result.get("source") if result.get("source") in ("ollama", "embedding", "fallback") else "fallback",
+        "source": result.get("source") if result.get("source") in ("ollama", "embedding", "fallback", "head") else "fallback",
         "fallbackStage": result.get("fallbackStage"),
-        "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "text_llm", "degraded", "keyword") else (
+        "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "text_llm", "degraded", "keyword", "head") else (
             "text_llm" if result.get("source") == "ollama" else "keyword"
         ),
         "latency_ms": elapsed_ms,

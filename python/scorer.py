@@ -117,6 +117,12 @@ def decide(topic: float, distraction: float, words: int, domain: int, thresholds
     return _result(label, "embedding match", True)
 
 
+def prepare_monitors(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> list[dict]:
+    """Per-monitor cosines and counts. Screen text is not copied into the result."""
+    settings = thresholds if thresholds is not None else load_thresholds()
+    return [_prepare(item, profile, prototypes, settings, _allowed_terms(allowed)) for item in monitors]
+
+
 def score_check(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> dict:
     settings = thresholds if thresholds is not None else load_thresholds()
     allowed_terms = _allowed_terms(allowed)

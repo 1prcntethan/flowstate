@@ -55,11 +55,31 @@ class Embedder:
             return self._np.zeros((0, DIM), dtype=self._np.float32)
         self._load()
         rows = []
-        for start in range(0, len(texts), BATCH_SIZE):
-            rows.append(self._embed_batch(texts[start : start + BATCH_SIZE]))
+        pending: list[str] = []
+
+        def flush() -> None:
+            if not pending:
+                return
+            rows.append(self._embed_batch(pending))
+            pending.clear()
+
+        for text in texts:
+            if self.chunk_count(text) == 1:
+                pending.append(text)
+                if len(pending) >= BATCH_SIZE:
+                    flush()
+                continue
+            flush()
+            rows.append(self._embed_long(text))
+        flush()
         if len(rows) == 1:
             return rows[0]
         return self._np.concatenate(rows, axis=0)
+
+    def chunk_count(self, text: str) -> int:
+        """How many MiniLM windows this text needs. The text is not logged."""
+        self._load()
+        return len(self._id_chunks(text))
 
     def _ensure_numpy(self):
         if self._np is None:
@@ -107,6 +127,57 @@ class Embedder:
         input_ids = np.asarray([item.ids for item in encoded], dtype=np.int64)
         attention_mask = np.asarray([item.attention_mask for item in encoded], dtype=np.int64)
         token_type_ids = np.asarray([item.type_ids for item in encoded], dtype=np.int64)
+        hidden = self._session.run(
+            None,
+            {
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+                "token_type_ids": token_type_ids,
+            },
+        )[0]
+        mask = attention_mask.astype(np.float32)[:, :, None]
+        summed = (hidden * mask).sum(axis=1)
+        pooled = summed / np.maximum(mask.sum(axis=1), 1e-9)
+        norm = np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
+        return (pooled / norm).astype(np.float32)
+
+    def _id_chunks(self, text: str) -> list[list[int]]:
+        tokenizer = self._tokenizer
+        tokenizer.no_truncation()
+        ids = list(tokenizer.encode(text).ids)
+        tokenizer.enable_truncation(max_length=MAX_LENGTH)
+        if len(ids) <= MAX_LENGTH:
+            return [ids]
+        if len(ids) < 2:
+            return [ids[:MAX_LENGTH]]
+        cls_id = ids[0]
+        sep_id = ids[-1]
+        content = ids[1:-1]
+        width = MAX_LENGTH - 2
+        chunks = []
+        for start in range(0, len(content), width):
+            piece = content[start : start + width]
+            chunks.append([cls_id, *piece, sep_id])
+        return chunks or [[cls_id, sep_id]]
+
+    def _embed_long(self, text: str):
+        chunks = self._id_chunks(text)
+        vectors = self._embed_id_rows(chunks)
+        mean = vectors.mean(axis=0)
+        norm = float(self._np.linalg.norm(mean))
+        if norm < 1e-12:
+            norm = 1.0
+        return (mean / norm).astype(self._np.float32).reshape(1, -1)
+
+    def _embed_id_rows(self, rows: list[list[int]]):
+        np = self._np
+        width = max(len(row) for row in rows)
+        input_ids = np.zeros((len(rows), width), dtype=np.int64)
+        attention_mask = np.zeros((len(rows), width), dtype=np.int64)
+        for index, row in enumerate(rows):
+            input_ids[index, : len(row)] = row
+            attention_mask[index, : len(row)] = 1
+        token_type_ids = np.zeros_like(input_ids)
         hidden = self._session.run(
             None,
             {

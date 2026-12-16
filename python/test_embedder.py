@@ -50,8 +50,13 @@ class EmbedderTests(unittest.TestCase):
         single = self.embedder.embed([texts[BATCH_SIZE]])
         self.assertEqual(batched.shape, (BATCH_SIZE + 1, DIM))
         self.assertTrue((abs(batched[BATCH_SIZE] - single[0]) < 1e-5).all())
-        long = self.embedder.embed(["eigenvalue " * 500])
+        long_text = "eigenvalue " * 500
+        long = self.embedder.embed([long_text])
         self.assertEqual(long.shape, (1, DIM))
+        self.assertGreater(self.embedder.chunk_count(long_text), 1)
+        self.assertEqual(self.embedder.chunk_count("linear algebra eigenvalues"), 1)
+        long_norm = float((long[0] ** 2).sum() ** 0.5)
+        self.assertAlmostEqual(long_norm, 1.0, places=4)
 
     def test_empty_input_and_rejected_types(self):
         empty = self.embedder.embed([])
