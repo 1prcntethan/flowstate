@@ -7,7 +7,6 @@ import EndConfirmModal from "../components/EndConfirmModal";
 import StillStudyingPrompt from "../components/StillStudyingPrompt";
 import MiniSession from "../components/MiniSession";
 import {
-  MODEL_READY_POLL_MS,
   SESSION_CLOCK_PAUSES_ON_BREAK,
   AFK_POLL_MS,
   nextCheckDelayMs,
@@ -73,8 +72,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [isMiniMode, setIsMiniMode] = useState(false);
   const [captures, setCaptures] = useState<CaptureEntry[]>([]);
-  const [modelReady, setModelReady] = useState(false);
-  const [lastFellBack, setLastFellBack] = useState(false);
   const pauseStartedAtRef = useRef<number | null>(null);
   const smoothRef = useRef<SmoothState>({ window: [], recorded: null });
   const afkRef = useRef<AfkState>(initialAfkState);
@@ -167,9 +164,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         return;
       }
 
-      const ready = await window.electronAPI.isAiReady();
-      if (stopped) return;
-      setModelReady(ready);
       // Latest timer value on this tick. Coins use the same helper during render.
       const elapsedNow = elapsedMinutesFromTimer(
         totalSeconds,
@@ -185,7 +179,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       });
       if (stopped) return;
       console.log("classify function run");
-      setLastFellBack(result.source === "fallback");
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
       setCaptures((prev) => [
@@ -236,21 +229,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       clearInterval(id);
     };
   }, [config.trackingEnabled, onBreak, trackingPaused]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const check = () => {
-      window.electronAPI.isAiReady().then((ready) => {
-        if (!cancelled) setModelReady(ready);
-      });
-    };
-    check();
-    const id = setInterval(check, MODEL_READY_POLL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
 
   useEffect(() => {
     if (trackingPaused) {
@@ -327,7 +305,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
     setScrolled((prev) => (prev ? top > 0 : top > 1));
   };
 
-  const usingFallback = !modelReady || lastFellBack;
   const elapsedMinutes = elapsedMinutesFromTimer(totalSeconds, timeLeft);
   const scored = scoreSession(captures, elapsedMinutes);
   const curvedScore = scored.noData ? 0 : scored.curvedScore;
@@ -544,7 +521,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         >
           Studying {config.subject || "—"} ·{" "}
           <span className={styles.pointsEarned}>+{pointsEarned} points</span>
-          {usingFallback ? " · Keyword fallback" : ""}
         </span>
 
         {/* Full focus bar — collapses away */}

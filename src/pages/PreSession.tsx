@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { SessionConfig, BreakMode } from "../types";
 import { addSubject, addTodo, listIssueMessage, withOrder, type TodoItem } from "../todos";
 import type { Page } from "../App";
@@ -108,10 +108,6 @@ export default function PreSession({
 
   const canStart =
     selectedSubjects.length > 0 && getFinalDuration() > 0 && todos.length > 0;
-
-  useEffect(() => {
-    window.electronAPI.warmUpAI(); // no await runs automatically
-  }, []);
 
   return (
     <div className={`page ${styles.preSessionPage}`}>

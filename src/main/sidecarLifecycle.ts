@@ -4,7 +4,7 @@ export type ClassifyResult = {
   label: "on_task" | "off_task" | "ambiguous";
   confidence: number;
   reason: string;
-  source: "ollama" | "embedding" | "fallback" | "head";
+  source: "embedding" | "fallback" | "head";
   fallbackStage: "domain" | "subject" | "todo" | "none" | null;
 };
 
@@ -23,7 +23,6 @@ export type PythonCandidate = {
 const SAFE_EVENTS = new Set([
   "ready",
   "classified",
-  "ollama_unavailable",
   "capture_failed",
   "error",
   "ocr",
@@ -34,7 +33,6 @@ const CLASSIFY_REASONS = new Set([
   "allowed only",
   "low text",
   "mixed screen",
-  "ollama",
   "undecided",
   "head",
 ]);
@@ -131,16 +129,12 @@ export function resolveSidecarLaunch(input: {
 export function sidecarEnv(input: {
   base: NodeJS.ProcessEnv;
   token: string;
-  ollamaHost: string;
-  model: string;
   resourcesDir?: string;
 }): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...input.base,
     FLOWSTATE_SIDECAR_TOKEN: input.token,
     FLOWSTATE_SIDECAR_PORT: "0",
-    OLLAMA_HOST: input.ollamaHost,
-    FLOWSTATE_OLLAMA_MODEL: input.model,
   };
   if (input.resourcesDir) env.FLOWSTATE_RESOURCES_DIR = input.resourcesDir;
   return env;
@@ -238,7 +232,7 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
   const reason =
     typeof record.reason === "string" && CLASSIFY_REASONS.has(record.reason) ? record.reason : "no match";
   const source =
-    record.source === "ollama" || record.source === "embedding" || record.source === "fallback" || record.source === "head"
+    record.source === "embedding" || record.source === "fallback" || record.source === "head"
       ? record.source
       : "fallback";
   const stage = record.fallbackStage;

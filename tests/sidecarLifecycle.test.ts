@@ -96,7 +96,7 @@ describe("sidecar ready line and auth", () => {
         label: "on_task",
         confidence: 0.9,
         reason: "the screen said calculus homework",
-        source: "ollama",
+        source: "embedding",
         fallbackStage: null,
       }).reason,
     ).toBe("undecided");
@@ -164,7 +164,7 @@ describe("process tree shutdown", () => {
   });
 
   it("does not keep a machine-wide kill in the Electron lifecycle modules", () => {
-    const sources = ["ollama.ts", "sidecar.ts", "tracker.ts"].map((name) =>
+    const sources = ["sidecar.ts", "tracker.ts"].map((name) =>
       fs.readFileSync(`src/main/${name}`, "utf8"),
     );
     for (const source of sources) {
@@ -204,19 +204,16 @@ describe("python selection", () => {
     });
   });
 
-  it("passes the token and ollama host to the sidecar env without putting them in the launch error", () => {
+  it("passes the token to the sidecar env without putting it in the launch error", () => {
     const env = sidecarEnv({
       base: { PATH: "/usr/bin" },
       token: "secret-token",
-      ollamaHost: "127.0.0.1:45555",
-      model: "llama3.2:1b",
       resourcesDir: "/apps/resources",
     });
     expect(env.FLOWSTATE_SIDECAR_TOKEN).toBe("secret-token");
     expect(env.FLOWSTATE_SIDECAR_PORT).toBe("0");
-    expect(env.OLLAMA_HOST).toBe("127.0.0.1:45555");
-    expect(env.FLOWSTATE_OLLAMA_MODEL).toBe("llama3.2:1b");
     expect(env.FLOWSTATE_RESOURCES_DIR).toBe("/apps/resources");
+    expect(env.OLLAMA_HOST).toBeUndefined();
 
     const missing = resolveSidecarLaunch({
       isPackaged: false,

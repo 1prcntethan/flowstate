@@ -3,8 +3,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { targetModel } from "./ollamaLifecycle";
-import { getOllamaHost } from "./ollama";
 import { killProcessTree } from "./processTree";
 import {
   SidecarSupervisor,
@@ -158,8 +156,6 @@ async function launch(): Promise<void> {
       env: sidecarEnv({
         base: process.env,
         token,
-        ollamaHost: getOllamaHost(),
-        model: targetModel(),
         resourcesDir: resourcesDir(),
       }),
       detached: process.platform !== "win32",

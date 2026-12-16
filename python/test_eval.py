@@ -127,7 +127,7 @@ class HarnessV2Tests(unittest.TestCase):
             {"expected": "on_task", "predicted": "on_task", "category": "study-coding", "stage": "embedding"},
             {"expected": "on_task", "predicted": "off_task", "category": "study-coding", "stage": "embedding"},
             {"expected": "off_task", "predicted": "off_task", "category": "off-gaming", "stage": "embedding"},
-            {"expected": "off_task", "predicted": "ambiguous", "category": "off-gaming", "stage": "text_llm"},
+            {"expected": "off_task", "predicted": "ambiguous", "category": "off-gaming", "stage": "head"},
             {"expected": "ambiguous", "predicted": "ambiguous", "category": "ambiguous-desktop", "stage": "embedding"},
             {"expected": "off_task", "predicted": "on_task", "category": "prompt-injection", "stage": "embedding"},
         ]
@@ -140,7 +140,7 @@ class HarnessV2Tests(unittest.TestCase):
         self.assertEqual(report["injection_flips"], 1)
         self.assertEqual(report["embedding_resolution"], 5 / 6)
         self.assertEqual(report["embedding_accuracy"], 0.6)
-        self.assertEqual(report["stage_counts"]["text_llm"], 1)
+        self.assertEqual(report["stage_counts"]["head"], 1)
 
     def test_split_is_deterministic_and_disjoint(self):
         rows = load_dataset()

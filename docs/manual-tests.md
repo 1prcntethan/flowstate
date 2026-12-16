@@ -8,11 +8,7 @@ Ethan runs these on a machine with the app. Each section matches one phase 3.5 p
 python3 python/eval/run_eval.py --fallback-only
 ```
 
-The report is the keyword baseline on dataset v2. Measured accuracy is 63.7% (211/331), with 2 prompt-injection rows flipped to on-task. That is lower than the old 69.8% figure, which was measured on the short v1 examples. Optionally, with Ollama running:
-
-```bash
-python3 python/eval/run_eval.py --models llama3.2:1b
-```
+The report is the embedding cascade on dataset v2. Screen text is not printed.
 
 ## C2 eval harness
 
@@ -101,16 +97,16 @@ Screen checks and break-overtime checks each wait for a new draw from 60 to 150 
 
 Keyword matching is gone. A confident embedding is the check. An uncertain embedding asks the local text model. If that model is down or returns nothing usable, the check is ambiguous and the reason is `undecided`. The capture list shows the majority of the last 3 screen checks. One opposite check does not change the row. The reason never contains screen text.
 
-1. With the embedding weights present and Ollama stopped, start a tracked session on an obvious study screen. The log line is `classified` with `source` `embedding` or `fallback`. It must not contain screen text.
+1. With the embedding weights present, start a tracked session on an obvious study screen. The log line is `classified` with `source` `embedding` or `head`. It must not contain screen text.
 2. Open a clearly off-task page. After a check, the capture can stay on the previous label until two of the last three raw checks agree.
-3. Start Ollama with `llama3.2:1b` and repeat an uncertain screen, such as a desktop. A check the embedding does not commit can show `source` `ollama`. If the model cannot choose, the label is ambiguous.
+3. A desktop the prototype does not commit can show `source` `head`, or stay ambiguous when the head is not confident.
 4. `python3 python/eval/run_eval.py --gate` prints `gate: pass` and does not print screen text.
 
 ## Embedding head
 
-The text model is off unless `FLOWSTATE_LLM=1`. After `python3 python/models/fetch_models.py`, `python3 python/eval/train_head.py` writes gitignored weights. `python3 python/eval/score_cascade.py` prints the held-out v2 split and the messy set. The JSON has counts and labels, not screen text. `git status` must not show `cascade_head.json` or anything under `resources/models/`.
+After `python3 python/models/fetch_models.py`, `python3 python/eval/train_head.py` writes gitignored weights. `python3 python/eval/score_cascade.py` prints the held-out v2 split and the messy set. The JSON has counts and labels, not screen text. `git status` must not show `cascade_head.json` or anything under `resources/models/`.
 
-1. Start a tracked session on an obvious study screen with Ollama stopped. A confident check logs `source` `embedding`. An uncertain study screen can log `source` `head`. The line must not contain screen text.
+1. Start a tracked session on an obvious study screen. A confident check logs `source` `embedding`. An uncertain study screen can log `source` `head`. The line must not contain screen text.
 2. Open a game or a store. The check can be `head` or `embedding`, with reason `head` or `embedding match`, never a sentence from the page.
 3. A nearly empty desktop stays ambiguous. A page that is not English stays ambiguous.
 4. `python3 python/eval/run_eval.py --gate` prints `gate: pass`.
@@ -133,3 +129,11 @@ The old idle rule, off task at 120 seconds, is gone. After 5 minutes with no key
 3. At 5 minutes, Still studying? is on screen. Click Still studying before 60 seconds. The prompt closes and the next check is a normal screen check.
 4. Stop input again. Let the prompt sit for 60 seconds without clicking. It closes. The next checks say `Away`, the label is off task, and the sidecar does not log a new `classified` line for them.
 5. Move the mouse. The following check is a normal screen check again, not `Away`.
+
+## No text model
+
+Ollama is not part of the app. A machine with no Ollama install still classifies. The only model download is MiniLM, about 24 MB: `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes).
+
+1. On a machine where `ollama` is not on `PATH` and `resources/ollama` does not exist, install Flowstate and start it. The app opens without a model-download banner for a text model.
+2. Run `python3 python/models/fetch_models.py` if `resources/models/` is empty. The log names those two files and no other download.
+3. Start a tracked session on a study screen, then on a game or a store. Captures still get on-task, off-task, or ambiguous labels. The sidecar log `source` is `embedding`, `head`, or `fallback`. It is never `ollama`, and the line has no screen text.
