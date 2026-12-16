@@ -179,7 +179,18 @@ class AuthAndPortTests(unittest.TestCase):
             raise TimeoutError("down " + SECRET_OCR + " " + SECRET_MODEL)
 
         def classify(text, subjects, todos):
-            return classify_screen(text, subjects, todos, post=post)
+            return classify_screen(
+                text,
+                subjects,
+                todos,
+                post=post,
+                score=lambda *_args: {
+                    "label": "ambiguous",
+                    "reason": "low text",
+                    "committed": False,
+                    "stage": "abstain",
+                },
+            )
 
         app = server.create_app(token="secret", capture=capture, ocr=ocr, classify=classify)
         client = app.test_client()
@@ -200,9 +211,11 @@ class AuthAndPortTests(unittest.TestCase):
         self.assertTrue(img.closed)
         body = classified.get_json()
         self.assertEqual(classified.status_code, 200)
-        self.assertEqual(body["label"], "off_task")
+        self.assertEqual(body["label"], "ambiguous")
+        self.assertEqual(body["confidence"], 0.5)
+        self.assertEqual(body["reason"], "undecided")
         self.assertEqual(body["source"], "fallback")
-        self.assertEqual(body["fallbackStage"], "domain")
+        self.assertEqual(body["fallbackStage"], "none")
         self.assertNotIn(SECRET_OCR, json.dumps(body))
         self.assertNotIn(SECRET_MODEL, json.dumps(body))
         self.assertNotIn(SECRET_OCR, out + err)
