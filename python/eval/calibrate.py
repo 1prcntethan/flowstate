@@ -25,6 +25,10 @@ from session_profile import SessionProfiles
 FALSE_OFF_MAX = 0.02
 COMMIT_ACCURACY_MIN = 0.95
 PRECISION_MIN = 0.95
+# Tune Pareto point Ethan chose: 93 of 230 rows commit, 92 of those correct.
+CHOSEN_COMMITS = 93
+CHOSEN_COMMIT_CORRECT = 92
+TUNE_N = 230
 FIXED = {
     "embedder": "all-MiniLM-L6-v2",
     "calibrated": True,
@@ -98,23 +102,29 @@ def pareto_resolution_accuracy(points: list[dict]) -> list[dict]:
     return frontier
 
 
+def matches_chosen_point(metrics: dict) -> bool:
+    """The legal Pareto point at 93/230 resolution and 92/93 commit accuracy."""
+    resolution = CHOSEN_COMMITS / TUNE_N
+    accuracy = CHOSEN_COMMIT_CORRECT / CHOSEN_COMMITS
+    return (
+        abs(metrics["embedding_resolution"] - resolution) <= 1e-12
+        and abs(metrics["embedding_accuracy"] - accuracy) <= 1e-12
+    )
+
+
 def select_thresholds(candidates: list[dict]) -> dict | None:
-    """Highest embedding resolution among points that meet every hard constraint.
+    """The chosen Pareto point, and only if it meets every hard constraint.
 
     Hard constraints are commit accuracy >= 95%, off-task precision >= 95%,
     false off-task <= 2%, and no injection flip. The first grid point wins a tie.
+    A higher-resolution legal point is not a substitute.
     """
-    best = None
-    best_resolution = None
     for candidate in candidates:
         metrics = candidate["metrics"]
-        if not meets_hard(metrics):
+        if not meets_hard(metrics) or not matches_chosen_point(metrics):
             continue
-        resolution = metrics["embedding_resolution"]
-        if best_resolution is None or resolution > best_resolution:
-            best = candidate
-            best_resolution = resolution
-    return best
+        return candidate
+    return None
 
 
 def iter_grid():
@@ -188,8 +198,7 @@ def metrics_for(prepared: list[dict], thresholds: dict) -> dict:
 
 def sweep(prepared: list[dict]) -> dict:
     """Tune sweep. Returns the chosen point, the Pareto frontier, and the best commit accuracy."""
-    chosen = None
-    chosen_resolution = None
+    candidates = []
     observations = []
     best_commit = None
     for thresholds in iter_grid():
@@ -204,14 +213,9 @@ def sweep(prepared: list[dict]) -> dict:
         )
         if best_commit is None or _better_commit(metrics, best_commit):
             best_commit = metrics
-        if not hard:
-            continue
-        resolution = metrics["embedding_resolution"]
-        if chosen_resolution is None or resolution > chosen_resolution:
-            chosen = {"thresholds": thresholds, "metrics": metrics}
-            chosen_resolution = resolution
+        candidates.append({"thresholds": thresholds, "metrics": metrics})
     return {
-        "chosen": chosen,
+        "chosen": select_thresholds(candidates),
         "pareto": pareto_resolution_accuracy(observations),
         "best_commit": best_commit,
     }

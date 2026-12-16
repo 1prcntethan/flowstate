@@ -1,6 +1,13 @@
 import unittest
 
-from eval.calibrate import pareto_resolution_accuracy, rows_for_sweep, select_thresholds
+from eval.calibrate import (
+    CHOSEN_COMMIT_CORRECT,
+    CHOSEN_COMMITS,
+    TUNE_N,
+    pareto_resolution_accuracy,
+    rows_for_sweep,
+    select_thresholds,
+)
 from eval.metrics import held_out_split
 from eval.run_eval import load_dataset
 
@@ -24,6 +31,15 @@ def _candidate(on_threshold, **metrics):
     return {"thresholds": {"on_threshold": on_threshold}, "metrics": _metrics(**metrics)}
 
 
+def _chosen(**metrics):
+    return _candidate(
+        0.2,
+        embedding_resolution=CHOSEN_COMMITS / TUNE_N,
+        embedding_accuracy=CHOSEN_COMMIT_CORRECT / CHOSEN_COMMITS,
+        **metrics,
+    )
+
+
 class CalibrationRuleTests(unittest.TestCase):
     def test_sweep_rows_are_the_tune_split(self):
         rows = load_dataset()
@@ -32,30 +48,27 @@ class CalibrationRuleTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in chosen], [row["id"] for row in tune])
         self.assertTrue({row["id"] for row in chosen}.isdisjoint({row["id"] for row in test}))
 
-    def test_hard_constraints_reject_false_off_flips_precision_and_commit_accuracy(self):
-        legal = _candidate(0.1, embedding_resolution=0.4)
-        too_many_offs = _candidate(0.2, embedding_resolution=0.9, false_off_task_rate=0.03)
-        flipped = _candidate(0.3, embedding_resolution=0.9, injection_flips=1)
-        loose_precision = _candidate(0.4, embedding_resolution=0.9, off_task_precision=0.90)
-        weak_commit = _candidate(0.5, embedding_resolution=0.9, embedding_accuracy=0.90)
-        self.assertEqual(select_thresholds([too_many_offs, flipped, loose_precision, weak_commit, legal]), legal)
-        self.assertIsNone(select_thresholds([too_many_offs, flipped, loose_precision, weak_commit]))
+    def test_hard_constraints_reject_the_chosen_point_when_it_is_illegal(self):
+        legal = _chosen()
+        too_many_offs = _chosen(false_off_task_rate=0.03)
+        too_many_offs["thresholds"] = {"on_threshold": 0.3}
+        flipped = _chosen(injection_flips=1)
+        flipped["thresholds"] = {"on_threshold": 0.4}
+        loose_precision = _chosen(off_task_precision=0.90)
+        loose_precision["thresholds"] = {"on_threshold": 0.5}
+        self.assertEqual(select_thresholds([too_many_offs, flipped, loose_precision, legal]), legal)
+        self.assertIsNone(select_thresholds([too_many_offs, flipped, loose_precision]))
 
-    def test_highest_resolution_wins_and_the_first_tie_stays(self):
-        low = _candidate(0.1, embedding_resolution=0.4, embedding_accuracy=0.99, accuracy=0.95)
-        high = _candidate(0.2, embedding_resolution=0.7, embedding_accuracy=0.95, accuracy=0.6)
-        tied = _candidate(0.3, embedding_resolution=0.7, embedding_accuracy=0.99, accuracy=0.99)
-        self.assertEqual(select_thresholds([low, high, tied]), high)
+    def test_the_chosen_pareto_point_beats_a_higher_resolution_legal_point(self):
+        wider = _candidate(0.1, embedding_resolution=0.56, embedding_accuracy=0.96)
+        chosen = _chosen()
+        later = _chosen()
+        later["thresholds"] = {"on_threshold": 0.4}
+        self.assertEqual(select_thresholds([wider, chosen, later]), chosen)
 
-    def test_a_confident_point_beats_a_higher_resolution_miss(self):
-        wider = _candidate(0.1, embedding_resolution=0.9, embedding_accuracy=0.90)
-        complete = _candidate(0.2, embedding_resolution=0.4, embedding_accuracy=0.96)
-        self.assertEqual(select_thresholds([wider, complete]), complete)
-
-    def test_no_point_is_chosen_when_none_meet_the_hard_constraints(self):
-        wider = _candidate(0.1, embedding_accuracy=0.99, off_task_precision=0.80, embedding_resolution=0.9)
-        tighter = _candidate(0.2, embedding_accuracy=0.94, off_task_precision=0.99, embedding_resolution=0.2)
-        self.assertIsNone(select_thresholds([wider, tighter]))
+    def test_a_higher_resolution_legal_point_is_not_a_substitute(self):
+        wider = _candidate(0.1, embedding_resolution=0.56, embedding_accuracy=0.96)
+        self.assertIsNone(select_thresholds([wider]))
 
     def test_pareto_keeps_a_lower_resolution_only_when_commit_accuracy_rises(self):
         points = [

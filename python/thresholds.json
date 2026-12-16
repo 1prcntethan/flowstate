@@ -6,9 +6,9 @@
   "low_text_words": 12,
   "allowed_header_lines": 4,
   "on_threshold": 0.05,
-  "off_threshold": -0.3,
-  "d_min": 0.35,
+  "off_threshold": -0.2,
+  "d_min": 0.45,
   "d_on_max": 0.45,
-  "lambda": 1.0,
+  "lambda": 1.25,
   "close_gap": 0.25
 }

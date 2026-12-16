@@ -79,7 +79,7 @@ The line is `score_eval` with accuracy, on-task recall, off-task precision, fals
 
 ## C9 threshold calibration
 
-`python/thresholds.json` is the result of a tune-split sweep. A point is legal only when commit accuracy is at least 95%, off-task precision is at least 95%, on-task called off-task is at or under 2%, and injection flips are 0. Among legal points the highest embedding resolution wins. The test split is not used to pick the values. Abstentions are the share that would go to the text LLM.
+`python/thresholds.json` is the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. A point is legal only when commit accuracy is at least 95%, off-task precision is at least 95%, on-task called off-task is at or under 2%, and injection flips are 0. That point is kept only when it is legal. A higher-resolution legal point is not substituted. The test split is not used to pick the values. Abstentions are the share that would go to the text LLM.
 
 ```bash
 python3 python/eval/calibrate.py
