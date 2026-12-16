@@ -58,7 +58,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Package without gitignored resources/ollama
+      - name: Package
         shell: bash
         run: |
           set -uo pipefail

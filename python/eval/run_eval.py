@@ -1,7 +1,7 @@
 """Score classifier.py against the synthetic dataset.
 
-Uses the real classify_screen path. --fallback-only skips the text LLM.
-An embedding abstain is then ambiguous. Screen text is not printed.
+Uses the real classify_screen path. An uncommitted head is ambiguous.
+Screen text is not printed.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import argparse
 import io
 import json
 import math
-import os
 import re
 import sys
 import time
@@ -22,11 +21,10 @@ _PYTHON_DIR = Path(__file__).resolve().parent.parent
 if str(_PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(_PYTHON_DIR))
 
-from classifier import LABELS, classify_screen, normalize_ollama_url  # noqa: E402
+from classifier import LABELS, classify_screen  # noqa: E402
 from eval.metrics import gate_failures, held_out_split, metric_report  # noqa: E402
 
 DATASET_PATH = Path(__file__).resolve().parent / "dataset.json"
-DEFAULT_MODEL = "llama3.2:1b"
 _ALPHA_WORD = re.compile(r"[A-Za-z]{2,}")
 
 # Dataset v2 is larger and intentionally not a 42/42/42 split. Each label is
@@ -212,43 +210,15 @@ def latency_stats(values: list[float]) -> dict[str, float]:
     }
 
 
-def _fallback_post(*_args, **_kwargs):
-    raise ConnectionError("fallback-only")
-
-
-def score_example(example: dict, *, fallback_only: bool, model: str, host: str | None, timeout: float) -> dict:
-    previous = os.environ.get("FLOWSTATE_OLLAMA_MODEL")
-    os.environ["FLOWSTATE_OLLAMA_MODEL"] = model
+def score_example(example: dict) -> dict:
     started = time.perf_counter()
-    try:
-        with redirect_stdout(io.StringIO()):
-            allowed = example.get("allowed")
-            if fallback_only:
-                result = classify_screen(
-                    example["ocr_text"],
-                    example["subjects"],
-                    example["todos"],
-                    allowed=allowed,
-                    post=_fallback_post,
-                    timeout=timeout,
-                    llm=False,
-                )
-            else:
-                url = normalize_ollama_url(host) if host else None
-                result = classify_screen(
-                    example["ocr_text"],
-                    example["subjects"],
-                    example["todos"],
-                    allowed=allowed,
-                    url=url,
-                    timeout=timeout,
-                    llm=True,
-                )
-    finally:
-        if previous is None:
-            os.environ.pop("FLOWSTATE_OLLAMA_MODEL", None)
-        else:
-            os.environ["FLOWSTATE_OLLAMA_MODEL"] = previous
+    with redirect_stdout(io.StringIO()):
+        result = classify_screen(
+            example["ocr_text"],
+            example["subjects"],
+            example["todos"],
+            allowed=example.get("allowed"),
+        )
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     predicted = result.get("label")
     if predicted not in LABELS:
@@ -258,11 +228,9 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
         "category": example["category"],
         "expected": example["expected_label"],
         "predicted": predicted,
-        "source": result.get("source") if result.get("source") in ("ollama", "embedding", "fallback", "head") else "fallback",
+        "source": result.get("source") if result.get("source") in ("embedding", "fallback", "head") else "fallback",
         "fallbackStage": result.get("fallbackStage"),
-        "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "text_llm", "degraded", "keyword", "head") else (
-            "text_llm" if result.get("source") == "ollama" else "keyword"
-        ),
+        "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "degraded", "keyword", "head") else "degraded",
         "latency_ms": elapsed_ms,
     }
 
@@ -311,26 +279,9 @@ def summarize(scored: list[dict], *, model: str) -> dict:
     }
 
 
-def evaluate(
-    rows: list[dict],
-    *,
-    fallback_only: bool,
-    model: str = DEFAULT_MODEL,
-    host: str | None = None,
-    timeout: float = 20.0,
-) -> dict:
-    scored = [
-        score_example(
-            row,
-            fallback_only=fallback_only,
-            model=model,
-            host=host,
-            timeout=timeout,
-        )
-        for row in rows
-    ]
-    name = "embedding" if fallback_only else model
-    return summarize(scored, model=name)
+def evaluate(rows: list[dict], **_unused) -> dict:
+    """Score rows with the embedding cascade. Extra kwargs are ignored."""
+    return summarize([score_example(row) for row in rows], model="embedding")
 
 
 def format_report(summary: dict) -> str:
@@ -380,13 +331,10 @@ def format_report(summary: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate the Flowstate classifier on synthetic OCR text.")
-    parser.add_argument("--models", nargs="+", default=[DEFAULT_MODEL], help="Ollama model names. Default llama3.2:1b.")
-    parser.add_argument("--ollama-host", default="127.0.0.1:11434", help="OLLAMA_HOST for candidate models.")
-    parser.add_argument("--fallback-only", action="store_true", help="Skip the text LLM. An embedding abstain is ambiguous.")
+    parser.add_argument("--fallback-only", action="store_true", help="Accepted for older commands. The cascade has no text model.")
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)
     parser.add_argument("--out", type=Path, default=None, help="Write JSON results to this path.")
-    parser.add_argument("--timeout", type=float, default=20.0, help="Per-check timeout in seconds when calling Ollama.")
-    parser.add_argument("--gate", action="store_true", help="Score the held-out test split with no text LLM and compare to baseline.json.")
+    parser.add_argument("--gate", action="store_true", help="Score the held-out test split and compare it to baseline.json.")
     parser.add_argument("--baseline", type=Path, default=Path(__file__).resolve().parent / "baseline.json")
     parser.add_argument("--split", choices=("all", "tune", "test"), default="all")
     args = parser.parse_args(argv)
@@ -407,19 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.split == "test":
         rows = test_rows
 
-    if args.fallback_only:
-        reports = [evaluate(rows, fallback_only=True, timeout=args.timeout)]
-    else:
-        reports = [
-            evaluate(
-                rows,
-                fallback_only=False,
-                model=model,
-                host=args.ollama_host,
-                timeout=args.timeout,
-            )
-            for model in args.models
-        ]
+    reports = [evaluate(rows)]
 
     for report in reports:
         print(format_report(report))

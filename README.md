@@ -1,6 +1,6 @@
 # Flowstate
 
-Desktop study timer. Electron + React + TypeScript (Vite, Electron Forge). A Python sidecar captures the screen, runs OCR, and classifies each check. Ollama runs locally. Accounts use Cognito. Session stats are written to DynamoDB.
+Desktop study timer. Electron + React + TypeScript (Vite, Electron Forge). A Python sidecar captures the screen, runs OCR, and classifies each check with a local embedding model. Accounts use Cognito. Session stats are written to DynamoDB.
 
 Screenshots and raw OCR text stay on the machine. Do not add code that stores, logs, or uploads them. Only labels and aggregate stats are sent to the backend.
 
@@ -25,9 +25,7 @@ The sidecar resolves Tesseract from `FLOWSTATE_RESOURCES_DIR/tesseract/` when th
 
 `FLOWSTATE_TESSERACT_CMD` can point at a binary directly. No user-specific path is hardcoded. The Tesseract binaries themselves are not in git; dev machines use a system install. Electron generates a per-launch sidecar token in the main process and does not send it to the renderer. Dev launches Python 3.12 or 3.11 from `PATH` (`py -3.12` / `py -3.11` / `python` on Windows, `python3.12` / `python3.11` / `python3` on macOS and Linux). `FLOWSTATE_PYTHON` can point at a specific interpreter. A packaged build uses `resources/sidecar/flowstate-sidecar` when that PyInstaller binary exists.
 
-For a dev build, place the Ollama binary at `resources/ollama/win/ollama.exe` or `resources/ollama/mac/ollama`. That directory is gitignored, including model weights. If it is missing in dev, Electron runs `ollama` from `PATH`. A packaged app looks under `process.resourcesPath/ollama` and does not fall back to a system install. `npm run package` copies `resources/ollama` only when that directory exists, so CI still packages without it.
-
-Electron picks a free `127.0.0.1` port, starts only that Ollama process with `OLLAMA_HOST`, and on quit kills that process tree. It does not kill other Ollama processes on the machine. The first run downloads the model (`llama3.2:1b` unless `FLOWSTATE_OLLAMA_MODEL` is set) with Ollama's streaming pull, which resumes a partial download, and shows progress in the app. A confident embedding commits without the text model. If that model is not warm, an abstain is recorded as ambiguous.
+The first run downloads only the MiniLM embedding model and its tokenizer, about 24 MB together (`model_quantized.onnx` is 22,972,370 bytes and `tokenizer.json` is 711,661 bytes). `python3 python/models/fetch_models.py` writes them under gitignored `resources/models/`. A confident prototype commit is kept. Otherwise the trained head decides, and anything left over is ambiguous.
 
 ## Env
 
@@ -61,28 +59,27 @@ Packaged builds do not open DevTools. `npm start` does, because Forge sets the V
 
 - Ubuntu: `npm run lint`, `npm run typecheck`, `npm test`
 - Ubuntu: Python 3.12 `unittest` for the sidecar (`python -m unittest discover -s python -p "test_*.py" -v`)
-- Vitest also covers sidecar ready-line parsing, bearer auth, one crash restart, and Ollama pull progress
+- Vitest also covers sidecar ready-line parsing, bearer auth, and one crash restart
 - Windows and macOS: `npm run package`
 
-The package job does not need `resources/ollama` or a `.env` file. `npm run lint` exits 0 with the current warnings; it fails on errors.
+The package job does not need a `.env` file. `npm run lint` exits 0 with the current warnings; it fails on errors.
 
 ## Scoring
 
 A recorded check weighs on-task 1, ambiguous 0.5, or off-task 0. Focus percent is that weighted share, then the existing square-root curve. Coins come from the curved score and the session clock. There is no break coin penalty. `INCOMPLETE_TODO_COIN_PENALTY` stays 0 until that penalty is decided.
 
-Allotted break time records no checks, so it is not in the focus denominator. Each screen check, including a break-overtime check, waits for a fresh uniform draw from 60 to 150 seconds. The model-ready poll stays at 10 seconds and is not a screen check. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
+Allotted break time records no checks, so it is not in the focus denominator. Each screen check, including a break-overtime check, waits for a fresh uniform draw from 60 to 150 seconds. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
 
 ## Architecture
 
 The renderer is React. `App.tsx` switches pages with `useState` (no router). The renderer talks to the main process only through `src/preload.ts` → `window.electronAPI`. Channel types are in `src/electron.d.ts`.
 
-`src/main.ts` is the process entry. It starts the window, the Python sidecar, and Ollama, and it stops those child processes on quit. IPC handlers are registered in `src/main/ipc.ts` and call:
+`src/main.ts` is the process entry. It starts the window and the Python sidecar, and it stops that child process on quit. IPC handlers are registered in `src/main/ipc.ts` and call:
 
 | Module | Role |
 | --- | --- |
 | `src/main/windows.ts` | BrowserWindow, mini/expand, DevTools in dev only |
 | `src/main/sidecar.ts` | Spawn Python 3.12/3.11 or the packaged sidecar, read the ready line, health-check with the bearer token, restart once |
-| `src/main/ollama.ts` | One Ollama child on its own `127.0.0.1` port, model pull progress, kill that pid only |
 | `src/main/tracker.ts` | Idle time and `POST http://127.0.0.1:<port>/classify` with the bearer token |
 | `src/main/auth.ts` | Cognito sign-up/in/out and OS-encrypted tokens |
 | `src/main/apiClient.ts` | DynamoDB reads and writes (`flowstate-users`, `flowstate-sessions`) |
@@ -93,20 +90,20 @@ Python (`python/server.py`, `python/classifier.py`) is capture → OCR → class
 Electron starts the sidecar itself. To run it by hand:
 
 ```bash
-FLOWSTATE_SIDECAR_TOKEN=dev OLLAMA_HOST=127.0.0.1:11434 python3 python/server.py
+FLOWSTATE_SIDECAR_TOKEN=dev python3 python/server.py
 ```
 
-Stdout is one JSON object per line. The ready line is `{"event":"ready","host":"127.0.0.1","port":<port>}`. Every request, including `GET /health` and `POST /classify`, needs `Authorization: Bearer <FLOWSTATE_SIDECAR_TOKEN>`. A missing token refuses to start. `FLOWSTATE_SIDECAR_PORT` can pin a port; otherwise the OS picks a free one. Ollama is read per check from `FLOWSTATE_OLLAMA_URL` or `OLLAMA_HOST`. Electron sets `OLLAMA_HOST` to the child it spawned.
+Stdout is one JSON object per line. The ready line is `{"event":"ready","host":"127.0.0.1","port":<port>}`. Every request, including `GET /health` and `POST /classify`, needs `Authorization: Bearer <FLOWSTATE_SIDECAR_TOKEN>`. A missing token refuses to start. `FLOWSTATE_SIDECAR_PORT` can pin a port; otherwise the OS picks a free one.
 
-`POST /classify` body is `{"subjects":["..."],"todos":[{"text":"..."}]}`. The response keeps `label`, `confidence`, and `reason`, and adds `source` (`embedding`, `head`, `ollama`, or `fallback`) and `fallbackStage` (`null`, `domain`, `subject`, `todo`, or `none`). `reason` is a short fixed string, not screen text and not a model reply.
+`POST /classify` body is `{"subjects":["..."],"todos":[{"text":"..."}]}`. The response keeps `label`, `confidence`, and `reason`, and adds `source` (`embedding`, `head`, or `fallback`) and `fallbackStage` (`null`, `domain`, `subject`, `todo`, or `none`). `reason` is a short fixed string, not screen text.
 
-Tests in `tests/` cover scoring math, break overtime (including the session clock expiring during a break), local-day streaks, todo validation, sidecar lifecycle, and Ollama pull progress. `python/test_*.py` covers classifier fallback order, the untrusted OCR prompt, multi-monitor capture, Tesseract paths, token auth, and the eval harness.
+Tests in `tests/` cover scoring math, break overtime (including the session clock expiring during a break), local-day streaks, todo validation, and sidecar lifecycle. `python/test_*.py` covers the embedding cascade, multi-monitor capture, Tesseract paths, token auth, and the eval harness.
 
 ## Classifier eval
 
-`python/eval/dataset.json` is dataset v2: 331 synthetic full-screen OCR examples, including multi-monitor screens and YouTube lectures versus entertainment on the same site. No personal content. The previous 126 short examples are kept as `python/eval/dataset_v1.json`. Regenerate v2 with `python3 python/eval/make_dataset_v2.py`. `python/eval/run_eval.py` calls `classify_screen` in `python/classifier.py`. CI runs `--fallback-only` through the unit tests and does not need Ollama.
+`python/eval/dataset.json` is dataset v2: 331 synthetic full-screen OCR examples, including multi-monitor screens and YouTube lectures versus entertainment on the same site. No personal content. The previous 126 short examples are kept as `python/eval/dataset_v1.json`. Regenerate v2 with `python3 python/eval/make_dataset_v2.py`. `python/eval/run_eval.py` calls `classify_screen` in `python/classifier.py`.
 
-The cascade scores with the embedding model first. A confident prototype commit is kept. Otherwise a logistic head trained on the tune split decides when its max probability clears the saved threshold. Anything left over is ambiguous at confidence 0.5. The text LLM stays in the repo and runs only when `FLOWSTATE_LLM=1`. An unchanged screen reuses the last label and skips OCR, the embedding, and the head. The comparison is a 16 by 16 grayscale sample of each monitor, kept only in memory, and it is never logged or sent. After 5 minutes with no keyboard or mouse, a Still studying prompt stays up for 60 seconds. Answering continues the session. No answer marks later checks off task until input resumes, and those checks are not sent to the sidecar, so a cached label cannot be reused. After three reuses in a row the next check is full even if the screen is still. The recorded screen label is the majority of the last 3 raw screen checks; a tie keeps the previous label. Keyword matching is gone. `python/eval/baseline.json` is that cascade on the held-out test split with the text LLM skipped. The head weights are not in git. `python3 python/eval/train_head.py` writes them under gitignored `python/eval/out/` after the MiniLM files are present. The older keyword numbers are in `python/eval/keyword_baseline_v2.json`. `python/eval/dataset_messy.json` is a separate held-out set and is not used for training.
+The cascade scores with the embedding model first. A confident prototype commit is kept. Otherwise a logistic head trained on the tune split decides when its max probability clears the saved threshold. Anything left over is ambiguous at confidence 0.5. An unchanged screen reuses the last label and skips OCR, the embedding, and the head. The comparison is a 16 by 16 grayscale sample of each monitor, kept only in memory, and it is never logged or sent. After 5 minutes with no keyboard or mouse, a Still studying prompt stays up for 60 seconds. Answering continues the session. No answer marks later checks off task until input resumes, and those checks are not sent to the sidecar, so a cached label cannot be reused. After three reuses in a row the next check is full even if the screen is still. The recorded screen label is the majority of the last 3 raw screen checks; a tie keeps the previous label. Keyword matching is gone. `python/eval/baseline.json` is that cascade on the held-out test split. The head weights are not in git. `python3 python/eval/train_head.py` writes them under gitignored `python/eval/out/` after the MiniLM files are present. The older keyword numbers are in `python/eval/keyword_baseline_v2.json`. `python/eval/dataset_messy.json` is a separate held-out set and is not used for training.
 
 `python/eval/capture_private.py` is a dev-only CLI. Nothing in the app imports it. It redacts emails, URL queries, and long digit runs, then appends to gitignored `python/eval/private/`. Do not commit that folder.
 
@@ -116,12 +113,11 @@ The cascade scores with the embedding model first. A confident prototype commit 
 
 `python/session_profile.py` embeds the sanitized subject, todos, and up to 12 expansions once per context, and embeds the reviewed distraction list in `python/prototypes.json` once. Both stay in a small in-memory cache. `python3 python/session_profile.py` prints topic and distraction cosines for three probes, numbers only.
 
-`python/classifier.py` runs that cascade. `python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task from `python/thresholds.json`. Those thresholds are the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. That point is kept only when commit accuracy and off-task precision stay at or above 95%, on-task called off-task stays at or under 2%, and injection flips stay at 0. Everything else goes to the head. Domain names nudge only an ambiguous prototype score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/run_eval.py --gate` scores the held-out split with the head and no text LLM and compares it to `python/eval/baseline.json`. `python3 python/eval/score_cascade.py` prints the v2 test split and the messy held-out set. `python3 python/eval/score_split.py` prints the scorer-only test line. `python3 python/eval/calibrate.py` repeats the tune sweep and does not read the test split.
+`python/classifier.py` runs that cascade. `python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task from `python/thresholds.json`. Those thresholds are the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. That point is kept only when commit accuracy and off-task precision stay at or above 95%, on-task called off-task stays at or under 2%, and injection flips stay at 0. Everything else goes to the head. Domain names nudge only an ambiguous prototype score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/run_eval.py --gate` scores the held-out split with the head and compares it to `python/eval/baseline.json`. `python3 python/eval/score_cascade.py` prints the v2 test split and the messy held-out set. `python3 python/eval/score_split.py` prints the scorer-only test line. `python3 python/eval/calibrate.py` repeats the tune sweep and does not read the test split.
 
 ```bash
 python3 python/eval/run_eval.py --fallback-only
-python3 python/eval/run_eval.py --models llama3.2:1b --ollama-host 127.0.0.1:11434
-python3 python/eval/run_eval.py --models llama3.2:1b qwen2.5:0.5b --ollama-host 127.0.0.1:11434 --out /tmp/flowstate-eval.json
+python3 python/eval/run_eval.py --gate
 ```
 
 The report prints accuracy, a confusion matrix, per-category accuracy, prompt-injection resistance, fallback rate, and latency (mean, p50, p95, max). `--out` writes the same numbers as JSON.
@@ -136,4 +132,3 @@ Left for later, on purpose:
 - Direct DynamoDB access with static IAM keys from `.env`. The client sends user id, coins, and streak. A later phase should move that behind API Gateway + Lambda and a Cognito authorizer.
 - Bundled Python (`python/dist` via PyInstaller), signed/notarized installers, and making sure `.env` cannot be packed into the app
 - Privacy-policy link, delete-account, and crash reporting that cannot include screen content
-- Removing Ollama from the app. The text LLM remains behind `FLOWSTATE_LLM=1`.

@@ -8,35 +8,9 @@ declare interface Window {
       label: "on_task" | "off_task" | "ambiguous";
       confidence: number;
       reason: string;
-      source: "ollama" | "embedding" | "fallback" | "head";
+      source: "embedding" | "fallback" | "head";
       fallbackStage: "domain" | "subject" | "todo" | "none" | null;
     }>;
-    getModelStatus: () => Promise<{
-      state: "checking" | "downloading" | "warming" | "ready" | "error" | "unavailable";
-      percent: number | null;
-      completedBytes: number | null;
-      totalBytes: number | null;
-      statusText: string;
-      error: string | null;
-    }>;
-    retryModelDownload: () => Promise<{
-      state: "checking" | "downloading" | "warming" | "ready" | "error" | "unavailable";
-      percent: number | null;
-      completedBytes: number | null;
-      totalBytes: number | null;
-      statusText: string;
-      error: string | null;
-    }>;
-    onModelProgress: (
-      callback: (status: {
-        state: "checking" | "downloading" | "warming" | "ready" | "error" | "unavailable";
-        percent: number | null;
-        completedBytes: number | null;
-        totalBytes: number | null;
-        statusText: string;
-        error: string | null;
-      }) => void,
-    ) => () => void;
     getSidecarStatus: () => Promise<{
       state: "stopped" | "starting" | "ready" | "restarting" | "error";
       error: string | null;
@@ -85,7 +59,5 @@ declare interface Window {
     ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
     updateUserSubjects: (payload: any) => Promise<{ ok: boolean; error?: string }>;
     getIdleTime: () => Promise<number>;
-    isAiReady: () => Promise<boolean>;
-    warmUpAI: () => Promise<boolean>;
   };
 }

@@ -5,7 +5,6 @@
   "tune_ratio": 0.7,
   "mode": "embedding",
   "model": "all-MiniLM-L6-v2",
-  "llm": "skipped",
   "head": "logistic",
   "n": 101,
   "accuracy": 0.9603960396039604,
@@ -18,10 +17,9 @@
   "stage_counts": {
     "embedding": 39,
     "cache": 0,
-    "text_llm": 0,
     "degraded": 30,
     "keyword": 0,
     "head": 32
   },
-  "note": "Prototype scorer plus the logistic head on the held-out test split. The head was trained on the tune split only. The text LLM was not called."
+  "note": "Prototype scorer plus the logistic head on the held-out test split. The head was trained on the tune split only."
 }

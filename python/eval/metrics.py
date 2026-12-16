@@ -20,10 +20,8 @@ def _safe_rate(numerator: int, denominator: int) -> float:
 
 def stage_name(row: dict) -> str:
     stage = row.get("stage")
-    if stage in ("cache", "embedding", "text_llm", "degraded", "keyword", "head"):
+    if stage in ("cache", "embedding", "degraded", "keyword", "head"):
         return stage
-    if row.get("source") == "ollama":
-        return "text_llm"
     return "keyword"
 
 
@@ -69,7 +67,7 @@ def metric_report(rows: list[dict]) -> dict:
         "embedding_resolution": _safe_rate(resolved, len(rows)),
         "embedding_accuracy": _safe_rate(embedding_correct, len(embedding_rows)),
         "stage_counts": {
-            name: stages.get(name, 0) for name in ("embedding", "cache", "text_llm", "degraded", "keyword", "head")
+            name: stages.get(name, 0) for name in ("embedding", "cache", "degraded", "keyword", "head")
         },
     }
 

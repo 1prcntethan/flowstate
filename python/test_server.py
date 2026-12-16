@@ -175,15 +175,11 @@ class AuthAndPortTests(unittest.TestCase):
             self.assertIs(image, img)
             return SECRET_OCR + " youtube"
 
-        def post(url, json=None, timeout=None):
-            raise TimeoutError("down " + SECRET_OCR + " " + SECRET_MODEL)
-
         def classify(text, subjects, todos):
             return classify_screen(
                 text,
                 subjects,
                 todos,
-                post=post,
                 score=lambda *_args: {
                     "label": "ambiguous",
                     "reason": "low text",
