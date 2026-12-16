@@ -22,6 +22,7 @@ _FORBIDDEN = {
     "vector",
     "hash",
     "ocr_hash",
+    "fingerprint",
 }
 
 

@@ -114,3 +114,13 @@ The text model is off unless `FLOWSTATE_LLM=1`. After `python3 python/models/fet
 2. Open a game or a store. The check can be `head` or `embedding`, with reason `head` or `embedding match`, never a sentence from the page.
 3. A nearly empty desktop stays ambiguous. A page that is not English stays ambiguous.
 4. `python3 python/eval/run_eval.py --gate` prints `gate: pass`.
+
+## Unchanged screen
+
+Leave the screen still. The next check reuses the last label and the sidecar log says `stage` `cache`. OCR, the embedding, and the head do not run for that check. The log has no fingerprint and no screen text. After three reused checks in a row, the next check is a full one even if nothing moved. Idle above 120 seconds still records off task and does not reuse the last label.
+
+1. Start a tracked session on a study screen and wait for one capture. That one is a full check.
+2. Do not touch the screen. The next three captures keep that label, and each sidecar line is `classified` with `stage` `cache`.
+3. Stay still for one more capture. That one is a full check, so `stage` is not `cache`.
+4. Wait without input until the idle capture. Its text is `Idle` and its label is off task. It does not keep the previous on-task label.
+5. `python3 python/eval/bench_shortcut.py` prints `saved_cpu_ms` and does not print screen text.
