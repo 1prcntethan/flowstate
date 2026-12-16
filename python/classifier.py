@@ -13,7 +13,7 @@ LABELS = ("on_task", "off_task", "ambiguous")
 TEXT_MAX = 100
 TODO_MAX_COUNT = 10
 SUBJECT_MAX_COUNT = 10
-ALLOWED_MAX_COUNT = 10
+ALLOWED_MAX_COUNT = 20
 UNTRUSTED_OPEN = "<untrusted_screen_text>"
 UNTRUSTED_CLOSE = "</untrusted_screen_text>"
 
@@ -53,10 +53,16 @@ def sanitize_allowed(allowed: object) -> list[str]:
     if not isinstance(allowed, list):
         return []
     cleaned: list[str] = []
+    seen: set[str] = set()
     for item in allowed[:ALLOWED_MAX_COUNT]:
-        text = clean_context(item)
-        if text:
-            cleaned.append(text)
+        text = clean_context(item, 60)
+        if len(text) < 2:
+            continue
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
     return cleaned
 
 
@@ -110,9 +116,10 @@ def _session_store():
     return _STORE
 
 
-def _embed_monitors(ocr_text: object, subjects: object, todos: object):
+def _embed_monitors(ocr_text: object, subjects: object, todos: object, allowed: object = None):
     """One embed of the screen blocks. The text is not logged."""
-    from ocr_blocks import blocks_from_text, split_monitors
+    from allowed_apps import blocks_for_scoring
+    from ocr_blocks import split_monitors
 
     store = _session_store()
     prototypes = store.prototypes()
@@ -120,7 +127,7 @@ def _embed_monitors(ocr_text: object, subjects: object, todos: object):
     text = ocr_text if isinstance(ocr_text, str) else ""
     monitors = []
     for monitor, body in split_monitors(text):
-        blocks = blocks_from_text(f"[monitor {monitor}]\n{body}")
+        blocks = blocks_for_scoring(f"[monitor {monitor}]\n{body}", allowed)
         texts = [block["text"] for block in blocks]
         weights = [float(block.get("weight", 1.0)) for block in blocks]
         vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
@@ -132,7 +139,8 @@ def score_screen(ocr_text: object, subjects: object, todos: object, allowed: obj
     """Embed and score. Raises EmbedderUnavailable when the model cannot load."""
     from scorer import score_check
 
-    monitors, profile, prototypes, _text = _embed_monitors(ocr_text, subjects, todos)
+    allowed = sanitize_allowed(allowed)
+    monitors, profile, prototypes, _text = _embed_monitors(ocr_text, subjects, todos, allowed)
     return score_check(monitors, profile, prototypes, allowed)
 
 
@@ -141,7 +149,8 @@ def analyze_screen(ocr_text: object, subjects: object, todos: object, allowed: o
     from head import featurize
     from scorer import score_check
 
-    monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos)
+    allowed = sanitize_allowed(allowed)
+    monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos, allowed)
     scored = score_check(monitors, profile, prototypes, allowed)
     features = featurize(monitors, profile, prototypes, allowed)
     return scored, features, text
@@ -221,6 +230,7 @@ def classify_screen(
     """Prototype commit, else the trained head. An uncommitted head stays ambiguous."""
     subjects = subjects or []
     todos = todos or []
+    allowed = sanitize_allowed(allowed)
     features = None
     text = ocr_text if isinstance(ocr_text, str) else ""
     if score is not None:

@@ -9,7 +9,7 @@ import sys
 
 from flask import Flask, jsonify, request
 
-from classifier import classify_screen
+from classifier import classify_screen, sanitize_allowed
 from ocr_blocks import OCR_TIMEOUT_SEC, ocr_images
 from safe_log import log_event
 from screen_cache import ScreenCache, screen_fingerprints
@@ -235,8 +235,11 @@ def create_app(
             return ocr(images)
         return ocr_images(images if isinstance(images, list) else [images])
 
-    def do_classify(text: str, subjects, todos) -> dict:
-        return (classify or classify_screen)(text, subjects, todos)
+    def do_classify(text: str, subjects, todos, allowed=None) -> dict:
+        fn = classify or classify_screen
+        if classify is None:
+            return classify_screen(text, subjects, todos, allowed=allowed)
+        return fn(text, subjects, todos, allowed)
 
     @app.before_request
     def require_token():
@@ -255,12 +258,13 @@ def create_app(
             payload = {}
         subjects = payload.get("subjects") if isinstance(payload.get("subjects"), list) else []
         todos = payload.get("todos") if isinstance(payload.get("todos"), list) else []
+        allowed = sanitize_allowed(payload.get("allowed") if isinstance(payload.get("allowed"), list) else [])
         away = payload.get("away") is True
         images = None
         try:
             images = do_capture()
             prints = screen_fingerprints(images)
-            cached = cache.reuse(prints, subjects, todos, away)
+            cached = cache.reuse(prints, subjects, todos, away, allowed)
             if cached is not None:
                 result = cached
             else:
@@ -276,8 +280,8 @@ def create_app(
                             blocks=int(ocr_result.get("block_count") or 0),
                             words=int(ocr_result.get("word_count") or 0),
                         )
-                    result = do_classify(ocr_result_text(ocr_result), subjects, todos)
-                    cache.remember(prints, subjects, todos, result)
+                    result = do_classify(ocr_result_text(ocr_result), subjects, todos, allowed)
+                    cache.remember(prints, subjects, todos, result, allowed)
         except Exception as exc:
             log_event("capture_failed", error=type(exc).__name__)
             result = _ambiguous()

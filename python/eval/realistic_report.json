@@ -40,6 +40,24 @@
     "int8_cosine": 0.9948,
     "gate": "fail: v2 accuracy 86.1% is more than 2 points under baseline 96.0%"
   },
+  "allowed_list": {
+    "note": "Empty list is the #74 pooled head. The with-list pass applied Discord, Spotify, and Notion to every held-out row and did not retune. A title, URL, or tab strip that names one of those is weighted 0.25 when the page has other text. Weights changed on 5/101 v2, 3/49 messy, 4/165 realistic, 17/190 unseen, and 0/96 family rows.",
+    "empty": {
+      "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 20.88},
+      "messy_test": {"n": 49, "accuracy": 0.9388, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 38.91},
+      "realistic_test": {"n": 165, "accuracy": 0.8848, "commit_accuracy": 0.9902, "on_task_recall": 0.7889, "off_task_precision": 0.9677, "false_off_task_rate": 0.0111, "injection_flips": 0, "p95_ms": 30.8},
+      "unseen_subject": {"n": 190, "accuracy": 0.8842, "commit_accuracy": 0.9286, "on_task_recall": 0.8, "off_task_precision": 0.9647, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 36.01, "ambiguous_called_off": 2},
+      "family_holdout": {"n": 96, "accuracy": 0.8438, "commit_accuracy": 1.0, "on_task_recall": 0.8333, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 13.01}
+    },
+    "discord_spotify_notion": {
+      "v2_test": {"n": 101, "accuracy": 0.9604, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 21.18},
+      "messy_test": {"n": 49, "accuracy": 0.9388, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 39.08},
+      "realistic_test": {"n": 165, "accuracy": 0.9091, "commit_accuracy": 0.9906, "on_task_recall": 0.8333, "off_task_precision": 0.9677, "false_off_task_rate": 0.0111, "injection_flips": 0, "p95_ms": 31.16},
+      "unseen_subject": {"n": 190, "accuracy": 0.8789, "commit_accuracy": 0.9149, "on_task_recall": 0.8167, "off_task_precision": 0.9639, "false_off_task_rate": 0.0167, "injection_flips": 0, "p95_ms": 36.83, "ambiguous_called_off": 2},
+      "family_holdout": {"n": 96, "accuracy": 0.8438, "commit_accuracy": 1.0, "on_task_recall": 0.8333, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 13.59}
+    },
+    "rss_mb": 145.6
+  },
   "minilm_probes": {
     "note": "Family CV on the public MiniLM embeddings. Not shipped. kNN had no legal committing point, so its accuracy is the abstain-all rate.",
     "knn_pool": {"k": [5, 15, 31], "legal_commit": false, "abstain_accuracy": 0.2088, "recall": 0.0},

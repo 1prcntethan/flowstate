@@ -4,6 +4,7 @@ import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession } from "./tracker";
 import { signUp, confirmSignUp, signIn, getSession, signOut } from "./auth";
+import { normalizeAllowedApps } from "../allowedApps";
 import {
   getUserProfile,
   createUserProfile,
@@ -31,9 +32,27 @@ export function registerIpc() {
 
   ipcMain.handle(
     "session:classify",
-    (_, payload: { subjects: string[]; todos: { text: string }[] }) =>
-      classifySession(payload),
+    (
+      _,
+      payload: {
+        subjects: string[];
+        todos: { text: string }[];
+        allowed?: string[];
+        away?: boolean;
+      },
+    ) => classifySession(payload),
   );
+
+  ipcMain.handle("settings:getAllowedApps", () => {
+    const stored = store.get("allowedApps", []);
+    return normalizeAllowedApps(Array.isArray(stored) ? stored : []);
+  });
+
+  ipcMain.handle("settings:setAllowedApps", (_, apps: unknown) => {
+    const cleaned = normalizeAllowedApps(Array.isArray(apps) ? apps : []);
+    store.set("allowedApps", cleaned);
+    return cleaned;
+  });
 
   ipcMain.handle("onboarding:getCompleted", (_, userId: string) =>
     store.get(`onboardingCompleted:${userId}`, false),

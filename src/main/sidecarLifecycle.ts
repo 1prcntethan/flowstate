@@ -176,7 +176,12 @@ export function healthRequest(port: number, token: string): {
 export function classifyRequest(
   port: number,
   token: string,
-  payload: { subjects: string[]; todos: { text: string }[]; away?: boolean },
+  payload: {
+    subjects: string[];
+    todos: { text: string }[];
+    allowed?: string[];
+    away?: boolean;
+  },
 ): {
   url: string;
   method: "POST";

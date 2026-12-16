@@ -148,6 +148,15 @@ The app still downloads the public MiniLM int8 file. Training uses a separate CP
 3. The int8 file is written under gitignored `resources/models/flowstate-eval/`. `git status` shows no onnx file. `python/models/manifest.json` still names the public MiniLM URL.
 4. To score that file, set `FLOWSTATE_MODELS_DIR` to `resources/models/flowstate-eval` and run `python3 python/eval/train_head.py`, then `python3 python/eval/score_cascade.py` once. Do not retune on those printed splits. Unset `FLOWSTATE_MODELS_DIR` and run `python3 python/eval/train_head.py` again before starting the app, so the local head matches the MiniLM download.
 
+## Allowed apps
+
+The list is edited in Settings and stored on this computer. It starts empty. A title, URL, or tab strip that names an entry counts less toward off task when the page is about the session. A screen that is only that app, with nothing about the session, can still be off task. A mention of the name inside the page does not change that page's weight.
+
+1. In Settings, add Discord and Spotify. Remove one, add it again, and add a duplicate. The chips show each name once. Quit and reopen. The list is still there.
+2. Start a tracked session on a study page that also has a music or chat window titled with one of those names. The check is on task or ambiguous. It is not off task only because that window is open.
+3. Switch to a screen that is only that app and is not about the session subjects or todos. The check can be off task.
+4. During the session, add or remove an entry in Settings. The next check uses the new list. The sidecar line has no screen text and does not quote the list.
+
 ## No text model
 
 Ollama is not part of the app. A machine with no Ollama install still classifies. The only model download is MiniLM, about 24 MB: `model_quantized.onnx` (22,972,370 bytes) and `tokenizer.json` (711,661 bytes).

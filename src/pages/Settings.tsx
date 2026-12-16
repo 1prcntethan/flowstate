@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Page } from "../App";
 import type { User } from "../types";
+import { addAllowedApp, allowedIssueMessage, normalizeAllowedApps } from "../allowedApps";
 import { addSubject, listIssueMessage } from "../todos";
 import styles from "./Settings.module.css";
 import { useAuth } from "../auth/AuthContext";
@@ -46,12 +47,43 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   const [showSubjectInput, setShowSubjectInput] = useState(false);
   const [subjectInput, setSubjectInput] = useState("");
   const [subjectError, setSubjectError] = useState<string | null>(null);
+  const [allowedApps, setAllowedApps] = useState<string[]>([]);
+  const [showAllowedInput, setShowAllowedInput] = useState(false);
+  const [allowedInput, setAllowedInput] = useState("");
+  const [allowedError, setAllowedError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    window.electronAPI.getAllowedApps().then((apps) => {
+      if (live) setAllowedApps(normalizeAllowedApps(apps));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const persistAllowed = (apps: string[]) => {
+    const cleaned = normalizeAllowedApps(apps);
+    setAllowedApps(cleaned);
+    void window.electronAPI.setAllowedApps(cleaned);
+  };
 
   const removeSubject = (s: string) =>
     setSubjects((prev) => prev.filter((x) => x !== s));
 
-  const removeApp = (a: string) =>
-    setStudyApps((prev) => prev.filter((x) => x !== a));
+  const removeApp = (app: string) => persistAllowed(allowedApps.filter((item) => item !== app));
+
+  const handleAddAllowed = () => {
+    const result = addAllowedApp(allowedApps, allowedInput);
+    if (!result.ok) {
+      setAllowedError(allowedIssueMessage(result.reason));
+      return;
+    }
+    persistAllowed(result.apps);
+    setAllowedInput("");
+    setShowAllowedInput(false);
+    setAllowedError(null);
+  };
 
   const scrollTo = (id: string) => {
     setActiveSection(id);
@@ -189,6 +221,47 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
             </div>
           )}
           {subjectError && <p className={styles.modalText}>{subjectError}</p>}
+        </section>
+
+        <section id="section-Allowed" className={styles.section}>
+          <span className={styles.sectionTitle}>ALLOWED APPS AND SITES</span>
+          <div className={styles.chips}>
+            {allowedApps.map((app) => (
+              <button
+                key={app}
+                className={styles.chip}
+                onClick={() => removeApp(app)}
+                title="Click to remove"
+              >
+                <span className={styles.chipLabel}>{app}</span>
+                <span className={styles.chipX}>×</span>
+              </button>
+            ))}
+            <button
+              className={styles.chipAdd}
+              onClick={() => setShowAllowedInput((open) => !open)}
+            >
+              + Add
+            </button>
+          </div>
+          {showAllowedInput && (
+            <div className={styles.subjectInput}>
+              <input
+                autoFocus
+                type="text"
+                placeholder="App name or site, such as Discord or notion.so"
+                value={allowedInput}
+                onChange={(event) => setAllowedInput(event.target.value)}
+                onKeyDown={(event) => event.key === "Enter" && handleAddAllowed()}
+                maxLength={60}
+              />
+              <button onClick={handleAddAllowed}>Add</button>
+            </div>
+          )}
+          {allowedError && <p className={styles.modalText}>{allowedError}</p>}
+          <span className={styles.helperText}>
+            These apps count less toward off task when they sit beside your work. A screen that is only that app is still off task. The list stays on this computer and applies on the next check.
+          </span>
         </section>
 
         {/* TRACKING

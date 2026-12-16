@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("db:getTodaySessions", userId),
   updateUserSubjects: (payload: any) => ipcRenderer.invoke("db:updateUserSubjects", payload),
   getIdleTime: () => ipcRenderer.invoke("system:getIdleTime"),
+  getAllowedApps: () => ipcRenderer.invoke("settings:getAllowedApps"),
+  setAllowedApps: (apps: string[]) =>
+    ipcRenderer.invoke("settings:setAllowedApps", apps),
   getSidecarStatus: () => ipcRenderer.invoke("sidecar:getStatus"),
   retrySidecar: () => ipcRenderer.invoke("sidecar:retry"),
   onSidecarStatus: (callback: (status: unknown) => void) => {

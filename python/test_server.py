@@ -175,7 +175,7 @@ class AuthAndPortTests(unittest.TestCase):
             self.assertIs(image, img)
             return SECRET_OCR + " youtube"
 
-        def classify(text, subjects, todos):
+        def classify(text, subjects, todos, allowed=None):
             return classify_screen(
                 text,
                 subjects,
