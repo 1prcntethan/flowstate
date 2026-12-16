@@ -116,7 +116,7 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/session_profile.py` embeds the sanitized subject, todos, and up to 12 expansions once per context, and embeds the reviewed distraction list in `python/prototypes.json` once. Both stay in a small in-memory cache. `python3 python/session_profile.py` prints topic and distraction cosines for three probes, numbers only.
 
-`python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task only outside the placeholder band in `python/thresholds.json`. That file is marked uncalibrated. Domain names nudge only an ambiguous score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/score_split.py` prints test-split metrics and embed-plus-score latency, not screen text.
+`python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task from `python/thresholds.json`. Those thresholds are the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. That point is kept only when commit accuracy and off-task precision stay at or above 95%, on-task called off-task stays at or under 2%, and injection flips stay at 0. Everything else abstains for the text LLM. Domain names nudge only an ambiguous score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/score_split.py` prints test-split metrics, embed-plus-score latency, and the abstain share, not screen text. `python3 python/eval/calibrate.py` repeats the tune sweep and does not read the test split.
 
 ```bash
 python3 python/eval/run_eval.py --fallback-only
@@ -136,3 +136,5 @@ Left for later, on purpose:
 - Direct DynamoDB access with static IAM keys from `.env`. The client sends user id, coins, and streak. A later phase should move that behind API Gateway + Lambda and a Cognito authorizer.
 - Bundled Python (`python/dist` via PyInstaller), signed/notarized installers, and making sure `.env` cannot be packed into the app
 - Privacy-policy link, delete-account, and crash reporting that cannot include screen content
+- Randomized screen checks. Replace the fixed 10 second `CAPTURE_INTERVAL_MS` with a uniform draw from 60 to 150 seconds, including break-overtime checks, so the cadence cannot be gamed. Its own draft pull request after calibration.
+- After the text-LLM stage: an unchanged-screen shortcut. Compare a tiny downscaled grayscale fingerprint of each monitor, held only in memory, with the previous check. If the screen is unchanged and the user is not away, reuse the last label and skip OCR, the embedding, and the text LLM. The fingerprint is never stored, logged, or sent. An away check takes priority. Force a full check after at most 3 consecutive reuses. Then compare `qwen2.5:0.5b` and `llama3.2:1b` on accuracy, per-call latency, and RAM.

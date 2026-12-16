@@ -1,14 +1,14 @@
 {
   "embedder": "all-MiniLM-L6-v2",
-  "calibrated": false,
+  "calibrated": true,
   "top_k": 3,
-  "lambda": 1.0,
   "delta": 0.05,
-  "on_threshold": 0.2,
-  "off_threshold": -0.05,
-  "d_min": 0.4,
-  "d_on_max": 0.55,
-  "close_gap": 0.5,
   "low_text_words": 12,
-  "allowed_header_lines": 4
+  "allowed_header_lines": 4,
+  "on_threshold": 0.05,
+  "off_threshold": -0.2,
+  "d_min": 0.45,
+  "d_on_max": 0.45,
+  "lambda": 1.25,
+  "close_gap": 0.25
 }

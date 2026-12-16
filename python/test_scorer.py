@@ -9,7 +9,9 @@ from scorer import (
     combine,
     decide,
     load_thresholds,
+    monitor_features,
     score_check,
+    score_frozen,
     top_mean,
 )
 
@@ -46,12 +48,15 @@ def _unit(*pairs: tuple[int, float], size: int = 4) -> np.ndarray:
 
 
 class ThresholdTests(unittest.TestCase):
-    def test_placeholders_are_flagged_uncalibrated(self):
+    def test_committed_thresholds_are_calibrated(self):
         data = load_thresholds()
-        self.assertFalse(data["calibrated"])
+        self.assertTrue(data["calibrated"])
         self.assertEqual(data["embedder"], "all-MiniLM-L6-v2")
-        for key, value in TH.items():
-            self.assertEqual(data[key], value)
+        self.assertGreater(data["on_threshold"], data["off_threshold"])
+        self.assertEqual(data["top_k"], 3)
+        self.assertEqual(data["delta"], 0.05)
+        self.assertEqual(data["low_text_words"], 12)
+        self.assertEqual(data["allowed_header_lines"], 4)
 
 
 class ScoreTests(unittest.TestCase):
@@ -150,6 +155,13 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(kept["label"], "on_task")
         dumped = json.dumps(score_check([{"text": SECRET + "\n" + WORDS, "vectors": _axis(0).reshape(1, -1)}], profile, prototypes, [], TH))
         self.assertNotIn(SECRET, dumped)
+        live = score_check([discord, study], profile, prototypes, ["Discord"], TH)
+        frozen = [
+            monitor_features(discord, profile, prototypes, ["Discord"], 4),
+            monitor_features(study, profile, prototypes, ["Discord"], 4),
+        ]
+        self.assertEqual(score_frozen(frozen, TH), live)
+        self.assertNotIn("text", frozen[0])
 
 
 def _profile(vector: np.ndarray):

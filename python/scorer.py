@@ -1,4 +1,4 @@
-"""Score OCR blocks against a session profile. Placeholder thresholds until C9.
+"""Score OCR blocks against a session profile. Thresholds come from the tune split.
 
 Each monitor is scored on its own. A monitor whose header names an allowed
 app, and whose score is below the on threshold, is set aside. If every
@@ -119,12 +119,37 @@ def decide(topic: float, distraction: float, words: int, domain: int, thresholds
 
 def score_check(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> dict:
     settings = thresholds if thresholds is not None else load_thresholds()
-    allowed_terms = [item.strip() for item in allowed if isinstance(item, str) and item.strip()] if isinstance(allowed, list) else []
-    prepared = [_prepare(item, profile, prototypes, settings) for item in monitors]
+    allowed_terms = _allowed_terms(allowed)
+    prepared = [_prepare(item, profile, prototypes, settings, allowed_terms) for item in monitors]
+    return _decide_prepared(prepared, settings)
+
+
+def score_frozen(monitors: list[dict], thresholds: dict) -> dict:
+    """Score monitors that already hold block cosines. No screen text."""
+    prepared = []
+    for item in monitors:
+        topic = top_mean(item["topic_values"], int(thresholds["top_k"]))
+        distraction = top_mean(item["distraction_values"], int(thresholds["top_k"]))
+        prepared.append(
+            {
+                "words": int(item["words"]),
+                "domain": int(item["domain"]),
+                "header_allowed": bool(item["header_allowed"]),
+                "topic_values": item["topic_values"],
+                "distraction_values": item["distraction_values"],
+                "topic": topic,
+                "distraction": distraction,
+                "score": combine(topic, distraction, float(thresholds["lambda"])),
+            }
+        )
+    return _decide_prepared(prepared, thresholds)
+
+
+def _decide_prepared(prepared: list[dict], settings: dict) -> dict:
     words = sum(item["words"] for item in prepared)
     if words < int(settings["low_text_words"]):
         return _result("ambiguous", "low text", False)
-    remaining = [item for item in prepared if not _allowed_only(item, allowed_terms, settings)]
+    remaining = [item for item in prepared if not _allowed_only(item, settings)]
     if not remaining:
         distraction = max((item["distraction"] for item in prepared), default=0.0)
         if distraction < float(settings["d_min"]):
@@ -145,7 +170,26 @@ def score_check(monitors: list[dict], profile, prototypes, allowed: object = Non
     return decide(topic, distraction, words, domain, settings)
 
 
-def _prepare(monitor: dict, profile, prototypes, thresholds: dict) -> dict:
+def monitor_features(monitor: dict, profile, prototypes, allowed: object, header_lines: int) -> dict:
+    """Block cosines and counts for one monitor. The text is not kept."""
+    settings = {"top_k": 1, "lambda": 1.0, "allowed_header_lines": header_lines}
+    prepared = _prepare(monitor, profile, prototypes, settings, _allowed_terms(allowed))
+    return {
+        "topic_values": prepared["topic_values"],
+        "distraction_values": prepared["distraction_values"],
+        "words": prepared["words"],
+        "domain": prepared["domain"],
+        "header_allowed": prepared["header_allowed"],
+    }
+
+
+def _allowed_terms(allowed: object) -> list[str]:
+    if not isinstance(allowed, list):
+        return []
+    return [item.strip() for item in allowed if isinstance(item, str) and item.strip()]
+
+
+def _prepare(monitor: dict, profile, prototypes, thresholds: dict, allowed_terms: list[str]) -> dict:
     text = monitor.get("text") if isinstance(monitor.get("text"), str) else ""
     vectors = monitor.get("vectors")
     if vectors is None:
@@ -158,9 +202,12 @@ def _prepare(monitor: dict, profile, prototypes, thresholds: dict) -> dict:
     )
     topic = top_mean(topic_values, int(thresholds["top_k"]))
     distraction = top_mean(distraction_values, int(thresholds["top_k"]))
+    lines = int(thresholds["allowed_header_lines"])
+    header = "\n".join(text.splitlines()[:lines])
+    header_allowed = bool(allowed_terms) and any(contains_term(header, term) for term in allowed_terms)
     return {
         "words": alpha_count(text),
-        "text": text,
+        "header_allowed": header_allowed,
         "topic": topic,
         "distraction": distraction,
         "score": combine(topic, distraction, float(thresholds["lambda"])),
@@ -170,11 +217,10 @@ def _prepare(monitor: dict, profile, prototypes, thresholds: dict) -> dict:
     }
 
 
-def _allowed_only(monitor: dict, terms: list[str], thresholds: dict) -> bool:
-    if not terms or monitor["score"] >= float(thresholds["on_threshold"]):
+def _allowed_only(monitor: dict, thresholds: dict) -> bool:
+    if monitor["score"] >= float(thresholds["on_threshold"]):
         return False
-    header = "\n".join(monitor["text"].splitlines()[: int(thresholds["allowed_header_lines"])])
-    return any(contains_term(header, term) for term in terms)
+    return bool(monitor.get("header_allowed"))
 
 
 def _clear_study(monitor: dict, thresholds: dict) -> bool:

@@ -69,10 +69,21 @@ The line is `profile_probe` with three rows of `t` and `d` only. Row 0 is "eigen
 
 ## C8 scorer
 
-Thresholds in `python/thresholds.json` are placeholders (`calibrated` is false). They were not fit on the test split.
+C8 committed placeholder thresholds (`calibrated` false). C9 replaced that file from the tune split. The test split was not used to fit either version.
 
 ```bash
 python3 python/eval/score_split.py
 ```
 
-The line is `score_eval` with accuracy, on-task recall, off-task precision, false off-task rate, injection flips, embedding resolution, embedding accuracy, and embed-plus-score median and p95. It also lists five sample ids with a label only: `study-coding-001`, `off-streaming-001`, `ambiguous-desktop-001`, `on-educational-video-001`, and `allowed-only-001`. The line must not contain screen text. The V1 embed-plus-score budget is 150 ms p95. Accuracy targets are for a calibrated cascade; this step reports the placeholder scorer on the held-out test split and does not retune it.
+The line is `score_eval` with accuracy, on-task recall, off-task precision, false off-task rate, injection flips, embedding resolution, embedding accuracy, and embed-plus-score median and p95. It also lists five sample ids with a label only: `study-coding-001`, `off-streaming-001`, `ambiguous-desktop-001`, `on-educational-video-001`, and `allowed-only-001`. The line must not contain screen text. The V1 embed-plus-score budget is 150 ms p95.
+
+## C9 threshold calibration
+
+`python/thresholds.json` is the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. A point is legal only when commit accuracy is at least 95%, off-task precision is at least 95%, on-task called off-task is at or under 2%, and injection flips are 0. That point is kept only when it is legal. A higher-resolution legal point is not substituted. The test split is not used to pick the values. Abstentions are the share that would go to the text LLM.
+
+```bash
+python3 python/eval/calibrate.py
+python3 python/eval/score_split.py
+```
+
+The first command prints `calibrate` for the tune split, including a Pareto list of resolution against commit accuracy. The second prints `score_eval` for the held-out test split, including embed-plus-score p95, the LLM share, and an upper bound on whole-check p95. That bound adds the 5 second text-LLM client timeout when more than 5% of checks abstain. It is not a measured LLM time, and it does not include OCR. Neither line contains screen text. Do not edit the thresholds to chase the test numbers.
