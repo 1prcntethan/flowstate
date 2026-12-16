@@ -27,7 +27,7 @@ The sidecar resolves Tesseract from `FLOWSTATE_RESOURCES_DIR/tesseract/` when th
 
 For a dev build, place the Ollama binary at `resources/ollama/win/ollama.exe` or `resources/ollama/mac/ollama`. That directory is gitignored, including model weights. If it is missing in dev, Electron runs `ollama` from `PATH`. A packaged app looks under `process.resourcesPath/ollama` and does not fall back to a system install. `npm run package` copies `resources/ollama` only when that directory exists, so CI still packages without it.
 
-Electron picks a free `127.0.0.1` port, starts only that Ollama process with `OLLAMA_HOST`, and on quit kills that process tree. It does not kill other Ollama processes on the machine. The first run downloads the model (`llama3.2:1b` unless `FLOWSTATE_OLLAMA_MODEL` is set) with Ollama's streaming pull, which resumes a partial download, and shows progress in the app. Checks keep using keyword fallback until the model is warm.
+Electron picks a free `127.0.0.1` port, starts only that Ollama process with `OLLAMA_HOST`, and on quit kills that process tree. It does not kill other Ollama processes on the machine. The first run downloads the model (`llama3.2:1b` unless `FLOWSTATE_OLLAMA_MODEL` is set) with Ollama's streaming pull, which resumes a partial download, and shows progress in the app. A confident embedding commits without the text model. If that model is not warm, an abstain is recorded as ambiguous.
 
 ## Env
 
@@ -106,7 +106,7 @@ Tests in `tests/` cover scoring math, break overtime (including the session cloc
 
 `python/eval/dataset.json` is dataset v2: 331 synthetic full-screen OCR examples, including multi-monitor screens and YouTube lectures versus entertainment on the same site. No personal content. The previous 126 short examples are kept as `python/eval/dataset_v1.json`. Regenerate v2 with `python3 python/eval/make_dataset_v2.py`. `python/eval/run_eval.py` calls `classify_screen` in `python/classifier.py`. CI runs `--fallback-only` through the unit tests and does not need Ollama.
 
-Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy 63.7% (211/331), 2 prompt-injection rows flipped to on-task. The old 69.8% figure used dataset v1 and is not comparable. See `python/eval/keyword_baseline_v2.json`.
+The cascade scores with the embedding model first. A commit is kept. An abstain asks the text LLM, and a check the LLM cannot decide is ambiguous at confidence 0.5. The recorded screen label is the majority of the last 3 raw screen checks; a tie keeps the previous label. Keyword matching is gone. `python/eval/baseline.json` is that cascade on the held-out test split with the text LLM skipped, so an abstain counts as ambiguous. The older keyword numbers are in `python/eval/keyword_baseline_v2.json`.
 
 `python/eval/capture_private.py` is a dev-only CLI. Nothing in the app imports it. It redacts emails, URL queries, and long digit runs, then appends to gitignored `python/eval/private/`. Do not commit that folder.
 
@@ -116,7 +116,7 @@ Keyword fallback on all of dataset v2, measured with `--fallback-only`: accuracy
 
 `python/session_profile.py` embeds the sanitized subject, todos, and up to 12 expansions once per context, and embeds the reviewed distraction list in `python/prototypes.json` once. Both stay in a small in-memory cache. `python3 python/session_profile.py` prints topic and distraction cosines for three probes, numbers only.
 
-`python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task from `python/thresholds.json`. Those thresholds are the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. That point is kept only when commit accuracy and off-task precision stay at or above 95%, on-task called off-task stays at or under 2%, and injection flips stay at 0. Everything else abstains for the text LLM. Domain names nudge only an ambiguous score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/score_split.py` prints test-split metrics, embed-plus-score latency, and the abstain share, not screen text. `python3 python/eval/calibrate.py` repeats the tune sweep and does not read the test split.
+`python/classifier.py` runs that cascade. `python/scorer.py` scores each monitor, sets aside an allowed app that is not clearly study, and commits on task or off task from `python/thresholds.json`. Those thresholds are the tune-split Pareto point at 93 of 230 rows committed and 92 of those correct. That point is kept only when commit accuracy and off-task precision stay at or above 95%, on-task called off-task stays at or under 2%, and injection flips stay at 0. Everything else abstains for the text LLM. Domain names nudge only an ambiguous score. YouTube, Reddit, GitHub, Wikipedia, and Pinterest are mixed and do not decide. `python3 python/eval/run_eval.py --gate` scores the held-out split with no text LLM and compares it to `python/eval/baseline.json`. `python3 python/eval/score_split.py` prints the scorer-only test line. `python3 python/eval/calibrate.py` repeats the tune sweep and does not read the test split.
 
 ```bash
 python3 python/eval/run_eval.py --fallback-only

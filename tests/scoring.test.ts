@@ -14,6 +14,7 @@ import {
   mostlyOnTask,
   nextCheckDelayMs,
   overtimeCheck,
+  smoothCheck,
   pointsFromScore,
   scoreSession,
 } from "../src/scoring";
@@ -259,6 +260,27 @@ describe("break clock", () => {
     expect(stepped.breakElapsedSeconds).toBe(4);
     expect(stepped.checks).toEqual([]);
     expect(stepped.ended).toBe(false);
+  });
+});
+
+describe("smoothing", () => {
+  const empty = { window: [], recorded: null as null };
+
+  it("keeps a single stray check from flipping the recorded label", () => {
+    const first = smoothCheck(empty, "on_task");
+    const stray = smoothCheck(first.state, "off_task");
+    const still = smoothCheck(stray.state, "off_task");
+    expect(first.label).toBe("on_task");
+    expect(stray.label).toBe("on_task");
+    expect(still.label).toBe("off_task");
+    expect(still.state.window).toEqual(["on_task", "off_task", "off_task"]);
+  });
+
+  it("does not flip when the last three checks are all different", () => {
+    const first = smoothCheck(empty, "on_task");
+    const second = smoothCheck(first.state, "off_task");
+    const third = smoothCheck(second.state, "ambiguous");
+    expect(third.label).toBe("on_task");
   });
 });
 

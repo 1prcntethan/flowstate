@@ -1,6 +1,7 @@
 """Score classifier.py against the synthetic dataset.
 
-Uses the real classify_screen path. --fallback-only never calls Ollama.
+Uses the real classify_screen path. --fallback-only skips the text LLM.
+An embedding abstain is then ambiguous. Screen text is not printed.
 """
 
 from __future__ import annotations
@@ -221,13 +222,16 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
     started = time.perf_counter()
     try:
         with redirect_stdout(io.StringIO()):
+            allowed = example.get("allowed")
             if fallback_only:
                 result = classify_screen(
                     example["ocr_text"],
                     example["subjects"],
                     example["todos"],
+                    allowed=allowed,
                     post=_fallback_post,
                     timeout=timeout,
+                    llm=False,
                 )
             else:
                 url = normalize_ollama_url(host) if host else None
@@ -235,6 +239,7 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
                     example["ocr_text"],
                     example["subjects"],
                     example["todos"],
+                    allowed=allowed,
                     url=url,
                     timeout=timeout,
                 )
@@ -252,7 +257,7 @@ def score_example(example: dict, *, fallback_only: bool, model: str, host: str |
         "category": example["category"],
         "expected": example["expected_label"],
         "predicted": predicted,
-        "source": result.get("source") if result.get("source") in ("ollama", "fallback") else "fallback",
+        "source": result.get("source") if result.get("source") in ("ollama", "embedding", "fallback") else "fallback",
         "fallbackStage": result.get("fallbackStage"),
         "stage": result.get("stage") if result.get("stage") in ("cache", "embedding", "text_llm", "degraded", "keyword") else (
             "text_llm" if result.get("source") == "ollama" else "keyword"
@@ -323,7 +328,7 @@ def evaluate(
         )
         for row in rows
     ]
-    name = "fallback" if fallback_only else model
+    name = "embedding" if fallback_only else model
     return summarize(scored, model=name)
 
 
@@ -376,11 +381,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Evaluate the Flowstate classifier on synthetic OCR text.")
     parser.add_argument("--models", nargs="+", default=[DEFAULT_MODEL], help="Ollama model names. Default llama3.2:1b.")
     parser.add_argument("--ollama-host", default="127.0.0.1:11434", help="OLLAMA_HOST for candidate models.")
-    parser.add_argument("--fallback-only", action="store_true", help="Skip Ollama and score the keyword fallback.")
+    parser.add_argument("--fallback-only", action="store_true", help="Skip the text LLM. An embedding abstain is ambiguous.")
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)
     parser.add_argument("--out", type=Path, default=None, help="Write JSON results to this path.")
     parser.add_argument("--timeout", type=float, default=20.0, help="Per-check timeout in seconds when calling Ollama.")
-    parser.add_argument("--gate", action="store_true", help="Score the held-out test split with no Ollama and compare to baseline.json.")
+    parser.add_argument("--gate", action="store_true", help="Score the held-out test split with no text LLM and compare to baseline.json.")
     parser.add_argument("--baseline", type=Path, default=Path(__file__).resolve().parent / "baseline.json")
     parser.add_argument("--split", choices=("all", "tune", "test"), default="all")
     args = parser.parse_args(argv)

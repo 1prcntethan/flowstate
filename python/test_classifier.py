@@ -75,13 +75,11 @@ class PromptTests(unittest.TestCase):
         self.assertIn("read chapter", prompt)
         self.assertLessEqual(len(classifier.clean_context(long_todo)), classifier.TEXT_MAX)
 
-    def test_only_ten_todos_reach_the_prompt_and_fallback(self):
+    def test_only_ten_todos_reach_the_prompt(self):
         todos = [{"text": f"task{i}"} for i in range(11)]
         prompt = classifier.build_prompt([], todos, "uniquetask")
         self.assertNotIn("task10", prompt)
         self.assertIn("task9", prompt)
-        result = classifier.classify_fallback("uniquetask", [], todos)
-        self.assertEqual(result["fallbackStage"], "none")
 
 
 class OllamaContractTests(unittest.TestCase):
@@ -95,7 +93,13 @@ class OllamaContractTests(unittest.TestCase):
         os.environ["FLOWSTATE_OLLAMA_MODEL"] = "unit-test-model"
         post = _ok_post()
         result, out, err = _run(
-            lambda: classifier.classify_screen(SECRET_OCR + " youtube", ["Math"], [], post=post)
+            lambda: classifier.classify_screen(
+                SECRET_OCR + " youtube",
+                ["Math"],
+                [],
+                post=post,
+                score=_abstain,
+            )
         )
         self.assertEqual(result["label"], "on_task")
         self.assertEqual(result["source"], "ollama")
@@ -126,15 +130,37 @@ class OllamaContractTests(unittest.TestCase):
             "http://127.0.0.1:9/api/generate",
         )
 
-    def test_ollama_wins_even_when_a_domain_is_present(self):
+    def test_an_abstain_still_asks_the_text_llm(self):
         post = _ok_post(label="on_task")
-        result, _, _ = _run(lambda: classifier.classify_screen("youtube", post=post))
+        result, _, _ = _run(lambda: classifier.classify_screen("youtube", post=post, score=_abstain))
         self.assertEqual(result["source"], "ollama")
         self.assertEqual(result["label"], "on_task")
+        self.assertEqual(result["stage"], "text_llm")
         self.assertEqual(len(post.calls), 1)
 
+    def test_a_confident_embedding_does_not_ask_the_text_llm(self):
+        post = _ok_post(label="on_task")
+        result, out, err = _run(
+            lambda: classifier.classify_screen(SECRET_OCR, post=post, score=_commit("off_task"))
+        )
+        self.assertEqual(post.calls, [])
+        self.assertEqual(result["label"], "off_task")
+        self.assertEqual(result["source"], "embedding")
+        self.assertEqual(result["stage"], "embedding")
+        self.assertEqual(result["reason"], "embedding match")
+        self.assertEqual(result["confidence"], classifier.EMBED_CONFIDENCE)
+        self.assertNotIn(SECRET_OCR, out + err)
 
-class FallbackOrderTests(unittest.TestCase):
+    def test_an_ambiguous_llm_label_is_half_credit(self):
+        post = _ok_post(label="ambiguous", confidence=0.99, reason=SECRET_MODEL)
+        result, out, err = _run(lambda: classifier.classify_screen("screen", post=post, score=_abstain))
+        self.assertEqual(result["label"], "ambiguous")
+        self.assertEqual(result["confidence"], 0.5)
+        self.assertEqual(result["reason"], "ollama")
+        self.assertNotIn(SECRET_MODEL, json.dumps(result) + out + err)
+
+
+class UndecidedTests(unittest.TestCase):
     def _failing(self, exc):
         def post(url, json=None, timeout=None):
             post.calls += 1
@@ -156,12 +182,15 @@ class FallbackOrderTests(unittest.TestCase):
                     ["calculus"],
                     [{"text": "worksheet"}],
                     post=post,
+                    score=_abstain,
                 )
             )
             self.assertEqual(post.calls, 1)
-            self.assertEqual(result["label"], "off_task")
+            self.assertEqual(result["label"], "ambiguous")
+            self.assertEqual(result["confidence"], 0.5)
+            self.assertEqual(result["reason"], "undecided")
             self.assertEqual(result["source"], "fallback")
-            self.assertEqual(result["fallbackStage"], "domain")
+            self.assertEqual(result["stage"], "degraded")
             self.assertNotIn(SECRET_OCR, out + err)
             self.assertNotIn(SECRET_MODEL, out + err)
 
@@ -171,75 +200,61 @@ class FallbackOrderTests(unittest.TestCase):
 
         bad_label.calls = 0
         result, out, err = _run(
-            lambda: classifier.classify_screen("youtube", post=bad_label)
+            lambda: classifier.classify_screen("youtube", post=bad_label, score=_abstain)
         )
         self.assertEqual(bad_label.calls, 1)
-        self.assertEqual(result["fallbackStage"], "domain")
+        self.assertEqual(result["label"], "ambiguous")
+        self.assertEqual(result["confidence"], 0.5)
         self.assertNotIn(SECRET_MODEL, out + err)
 
         def bad_body(url, json=None, timeout=None):
             return FakeResponse({"response": "not-json " + SECRET_MODEL})
 
-        result, out, err = _run(lambda: classifier.classify_screen("youtube", post=bad_body))
-        self.assertEqual(result["label"], "off_task")
+        result, out, err = _run(
+            lambda: classifier.classify_screen("youtube", post=bad_body, score=_abstain)
+        )
+        self.assertEqual(result["label"], "ambiguous")
+        self.assertEqual(result["reason"], "undecided")
         self.assertNotIn("not-json", out + err)
 
         def http_error(url, json=None, timeout=None):
             return FakeResponse({}, status=500)
 
-        result, out, err = _run(lambda: classifier.classify_screen("youtube", post=http_error))
-        self.assertEqual(result["fallbackStage"], "domain")
+        result, out, err = _run(
+            lambda: classifier.classify_screen("youtube", post=http_error, score=_abstain)
+        )
+        self.assertEqual(result["stage"], "degraded")
         self.assertNotIn(SECRET_MODEL, out + err)
 
-    def test_domain_then_subject_then_todo_then_ambiguous(self):
+    def test_a_failed_llm_is_ambiguous_and_does_not_use_keywords(self):
         post = self._failing(ConnectionError("down"))
-        domain, _, _ = _run(
+        nothing, out, err = _run(
             lambda: classifier.classify_screen(
                 "calculus on youtube and github",
                 ["calculus"],
                 [{"text": "worksheet"}],
                 post=post,
+                score=_abstain,
             )
-        )
-        self.assertEqual((domain["label"], domain["fallbackStage"]), ("off_task", "domain"))
-
-        on_domain, _, _ = _run(
-            lambda: classifier.classify_screen(
-                "open github beside calculus",
-                ["calculus"],
-                post=post,
-            )
-        )
-        self.assertEqual((on_domain["label"], on_domain["fallbackStage"]), ("on_task", "domain"))
-
-        subject, _, _ = _run(
-            lambda: classifier.classify_screen(
-                "calculus worksheet",
-                ["calculus"],
-                [{"text": "finish worksheet"}],
-                post=post,
-            )
-        )
-        self.assertEqual((subject["label"], subject["fallbackStage"]), ("on_task", "subject"))
-
-        todo, _, _ = _run(
-            lambda: classifier.classify_screen(
-                "finish the worksheet please",
-                ["history"],
-                [{"text": "worksheet draft"}],
-                post=post,
-            )
-        )
-        self.assertEqual((todo["label"], todo["fallbackStage"]), ("on_task", "todo"))
-
-        nothing, _, _ = _run(
-            lambda: classifier.classify_screen("zzzz", ["history"], [{"text": "worksheet"}], post=post)
         )
         self.assertEqual(nothing["label"], "ambiguous")
         self.assertEqual(nothing["source"], "fallback")
         self.assertEqual(nothing["fallbackStage"], "none")
-        self.assertEqual(nothing["reason"], "no match")
+        self.assertEqual(nothing["reason"], "undecided")
         self.assertEqual(nothing["confidence"], 0.5)
+        self.assertNotIn("youtube", out + err)
+        self.assertNotIn("calculus", out + err)
+
+
+def _abstain(ocr_text, subjects, todos, allowed):
+    return {"label": "ambiguous", "reason": "low text", "committed": False, "stage": "abstain"}
+
+
+def _commit(label):
+    def score(ocr_text, subjects, todos, allowed):
+        return {"label": label, "reason": "embedding match", "committed": True, "stage": "embedding"}
+
+    return score
 
 
 def json_dumps_label(label, reason):

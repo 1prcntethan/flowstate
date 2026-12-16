@@ -1,5 +1,31 @@
 export type CheckLabel = "on_task" | "off_task" | "ambiguous";
 
+export type SmoothState = {
+  window: CheckLabel[];
+  recorded: CheckLabel | null;
+};
+
+/**
+ * Recorded label is the majority of the last 3 raw screen checks.
+ * A tie keeps the previous recorded label, so one stray check cannot flip it.
+ * The first check is recorded as itself.
+ */
+export function smoothCheck(
+  state: SmoothState,
+  raw: CheckLabel,
+): { label: CheckLabel; state: SmoothState } {
+  const window = [...state.window, raw].slice(-3);
+  const counts: Record<CheckLabel, number> = { on_task: 0, off_task: 0, ambiguous: 0 };
+  for (const label of window) counts[label] += 1;
+  const labels: CheckLabel[] = ["on_task", "off_task", "ambiguous"];
+  const best = Math.max(...labels.map((label) => counts[label]));
+  const leaders = labels.filter((label) => counts[label] === best);
+  let recorded = state.recorded;
+  if (leaders.length === 1) recorded = leaders[0];
+  else if (recorded === null) recorded = raw;
+  return { label: recorded ?? raw, state: { window, recorded } };
+}
+
 export const CHECK_WEIGHT: Record<CheckLabel, number> = {
   on_task: 1,
   ambiguous: 0.5,

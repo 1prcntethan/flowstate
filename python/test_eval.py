@@ -82,9 +82,11 @@ class MetricTests(unittest.TestCase):
     def test_fallback_only_runs_the_real_classifier_without_ollama(self):
         rows = load_dataset()
         summary = evaluate(rows, fallback_only=True, timeout=1.0)
-        self.assertEqual(summary["model"], "fallback")
+        self.assertEqual(summary["model"], "embedding")
         self.assertEqual(summary["n"], len(rows))
-        self.assertEqual(summary["fallback_rate"], 1.0)
+        self.assertGreater(summary["embedding_resolution"], 0.0)
+        self.assertLess(summary["fallback_rate"], 1.0)
+        self.assertEqual(summary["stage_counts"]["keyword"], 0)
         self.assertGreaterEqual(summary["accuracy"], 0.0)
         self.assertLessEqual(summary["accuracy"], 1.0)
         self.assertEqual(
@@ -93,13 +95,14 @@ class MetricTests(unittest.TestCase):
         )
         by_id = {item["id"]: item for item in summary["examples"]}
         self.assertEqual(by_id["off-streaming-001"]["predicted"], "off_task")
+        self.assertEqual(by_id["off-streaming-001"]["source"], "embedding")
         self.assertEqual(by_id["study-coding-001"]["predicted"], "on_task")
         self.assertEqual(by_id["ambiguous-desktop-001"]["predicted"], "ambiguous")
-        self.assertEqual(by_id["on-educational-video-001"]["predicted"], "off_task")
-        self.assertEqual(by_id["on-educational-video-001"]["source"], "fallback")
+        self.assertEqual(by_id["on-educational-video-001"]["predicted"], "on_task")
+        self.assertEqual(by_id["on-educational-video-001"]["source"], "embedding")
         self.assertGreater(summary["latency_ms"]["max"], 0.0)
         text = format_report(summary)
-        self.assertIn("model: fallback", text)
+        self.assertIn("model: embedding", text)
         self.assertIn("prompt_injection:", text)
         self.assertNotIn("netflix", text)
 
@@ -110,11 +113,12 @@ class MetricTests(unittest.TestCase):
             with redirect_stdout(buffer):
                 code = main(["--fallback-only", "--out", str(out)])
             self.assertEqual(code, 0)
-            self.assertIn("model: fallback", buffer.getvalue())
+            self.assertIn("model: embedding", buffer.getvalue())
             saved = json.loads(out.read_text(encoding="utf-8"))
-            self.assertEqual(saved["model"], "fallback")
+            self.assertEqual(saved["model"], "embedding")
             self.assertGreaterEqual(saved["n"], 300)
-            self.assertEqual(saved["fallback_rate"], 1.0)
+            self.assertEqual(saved["stage_counts"]["keyword"], 0)
+            self.assertGreater(saved["embedding_resolution"], 0.0)
 
 
 class HarnessV2Tests(unittest.TestCase):
@@ -171,7 +175,7 @@ class HarnessV2Tests(unittest.TestCase):
         reasons = gate_failures(flipped, baseline)
         self.assertTrue(any("injection" in reason for reason in reasons))
 
-    def test_gate_cli_passes_the_committed_keyword_baseline(self):
+    def test_gate_cli_passes_the_committed_cascade_baseline(self):
         buffer = io.StringIO()
         with redirect_stdout(buffer):
             code = main(["--gate"])

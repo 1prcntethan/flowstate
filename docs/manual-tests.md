@@ -21,7 +21,7 @@ python3 python/eval/run_eval.py --fallback-only --split test
 python3 python/eval/run_eval.py --gate
 ```
 
-`--gate` scores only the held-out test split and exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`. The committed baseline is still the keyword fallback. It is replaced when the embedding cascade is measured.
+`--gate` scores only the held-out test split with the embedding cascade and no text LLM. An abstain is ambiguous. It exits non-zero if accuracy drops more than 2 points, the false off-task rate rises more than 1 point, embedding resolution drops more than 10 points, or injection flips get worse than `python/eval/baseline.json`.
 
 ## C3 private dataset CLI
 
@@ -96,3 +96,12 @@ Screen checks and break-overtime checks each wait for a new draw from 60 to 150 
 2. Keep waiting. The first capture should appear sometime between 60 and 150 seconds, not on a 10 second mark.
 3. Note the gap to the next capture. It should also fall between 60 and 150 seconds, and it does not have to equal the first gap.
 4. Take a break with a limit. During the allotted break, no new capture is added. After the limit, the next row is an ambiguous break-overtime check, again 60 to 150 seconds later, and the one after that uses a new gap.
+
+## C10 cascade
+
+Keyword matching is gone. A confident embedding is the check. An uncertain embedding asks the local text model. If that model is down or returns nothing usable, the check is ambiguous and the reason is `undecided`. The capture list shows the majority of the last 3 screen checks. One opposite check does not change the row. The reason never contains screen text.
+
+1. With the embedding weights present and Ollama stopped, start a tracked session on an obvious study screen. The log line is `classified` with `source` `embedding` or `fallback`. It must not contain screen text.
+2. Open a clearly off-task page. After a check, the capture can stay on the previous label until two of the last three raw checks agree.
+3. Start Ollama with `llama3.2:1b` and repeat an uncertain screen, such as a desktop. A check the embedding does not commit can show `source` `ollama`. If the model cannot choose, the label is ambiguous.
+4. `python3 python/eval/run_eval.py --gate` prints `gate: pass` and does not print screen text.

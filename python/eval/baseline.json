@@ -3,15 +3,23 @@
   "split": "test",
   "seed": 12,
   "tune_ratio": 0.7,
-  "mode": "keyword",
-  "model": "keyword-fallback",
+  "mode": "embedding",
+  "model": "all-MiniLM-L6-v2",
+  "llm": "skipped",
   "n": 101,
-  "accuracy": 0.7227722772277227,
-  "on_task_recall": 0.8857142857142857,
-  "off_task_precision": 0.7692307692307693,
-  "false_off_task_rate": 0.11428571428571428,
+  "accuracy": 0.6633663366336634,
+  "on_task_recall": 0.9714285714285714,
+  "off_task_precision": 1.0,
+  "false_off_task_rate": 0.0,
   "injection_flips": 0,
-  "embedding_resolution": 0.0,
-  "embedding_accuracy": 0.0,
-  "note": "Keyword fallback on the held-out test split of dataset v2. Replaced when the embedding cascade is measured. The 69.8% v1 figure is not comparable."
+  "embedding_resolution": 0.38613861386138615,
+  "embedding_accuracy": 1.0,
+  "stage_counts": {
+    "embedding": 39,
+    "cache": 0,
+    "text_llm": 0,
+    "degraded": 62,
+    "keyword": 0
+  },
+  "note": "Embedding cascade on the held-out test split. The text LLM was not called, so an abstain is ambiguous. This is not an LLM-inclusive accuracy."
 }

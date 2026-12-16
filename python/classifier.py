@@ -1,4 +1,9 @@
-"""Classify one check. Ollama first, then domain, subject, and todo keywords."""
+"""Classify one check. A confident embedding commits. An abstain asks the text LLM.
+
+Anything the text LLM cannot decide is ambiguous with confidence 0.5.
+Keyword matching is not used. Reasons are a closed list and never quote
+screen text or a model reply.
+"""
 
 import json
 import os
@@ -16,46 +21,13 @@ DEFAULT_MODEL = "llama3.2:1b"
 UNTRUSTED_OPEN = "<untrusted_screen_text>"
 UNTRUSTED_CLOSE = "</untrusted_screen_text>"
 
-OFF_TASK_DOMAINS = (
-    "youtube",
-    "netflix",
-    "twitter",
-    "instagram",
-    "tiktok",
-    "reddit",
-    "twitch",
-    "hulu",
-    "facebook",
-    "snapchat",
-    "pinterest",
-    "buzzfeed",
-    "espn",
+CLOSED_REASONS = (
+    "embedding match",
+    "allowed only",
+    "ollama",
+    "undecided",
 )
-
-ON_TASK_DOMAINS = (
-    "notion",
-    "overleaf",
-    "coursera",
-    "khanacademy",
-    "chegg",
-    "stackoverflow",
-    "github",
-    "docs.google",
-    "desmos",
-    "wolframalpha",
-    "wikipedia",
-    "scholar.google",
-    "quizlet",
-    "visual studio code",
-    "pycharm",
-    "intellij",
-    "jupyter",
-    "anki",
-    "zoom",
-    ".pdf",
-    "onenote",
-    "obsidian",
-)
+EMBED_CONFIDENCE = 0.95
 
 OLLAMA_SCHEMA = {
     "type": "object",
@@ -155,38 +127,54 @@ def _result(
     reason: str,
     source: str,
     fallback_stage: str | None,
+    stage: str,
 ) -> dict:
+    if reason not in CLOSED_REASONS:
+        reason = "embedding match" if source == "embedding" else "undecided"
+    if label == "ambiguous":
+        confidence = 0.5
     return {
         "label": label,
         "confidence": confidence,
         "reason": reason,
         "source": source,
         "fallbackStage": fallback_stage,
+        "stage": stage,
     }
 
 
-def _match_text(ocr_text: object) -> str:
-    if not isinstance(ocr_text, str):
-        return ""
-    return re.sub(r"\s+", " ", ocr_text.lower())
+def _undecided() -> dict:
+    return _result("ambiguous", 0.5, "undecided", "fallback", "none", "degraded")
 
 
-def classify_fallback(ocr_text: object, subjects: object, todos: object) -> dict:
-    text = _match_text(ocr_text)
-    for domain in OFF_TASK_DOMAINS:
-        if domain in text:
-            return _result("off_task", 0.95, "off-task domain", "fallback", "domain")
-    for domain in ON_TASK_DOMAINS:
-        if domain in text:
-            return _result("on_task", 0.9, "on-task domain", "fallback", "domain")
-    for subject in sanitize_subjects(subjects):
-        if subject.lower() in text:
-            return _result("on_task", 0.8, "subject", "fallback", "subject")
-    for todo in sanitize_todos(todos):
-        for word in todo.lower().split():
-            if len(word) > 3 and word in text:
-                return _result("on_task", 0.7, "todo", "fallback", "todo")
-    return _result("ambiguous", 0.5, "no match", "fallback", "none")
+_STORE = None
+
+
+def _session_store():
+    global _STORE
+    if _STORE is None:
+        from session_profile import SessionProfiles
+
+        _STORE = SessionProfiles()
+    return _STORE
+
+
+def score_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None) -> dict:
+    """Embed and score. Raises EmbedderUnavailable when the model cannot load."""
+    from ocr_blocks import blocks_from_text, split_monitors
+    from scorer import score_check
+
+    store = _session_store()
+    prototypes = store.prototypes()
+    profile = store.profile(subjects, todos)
+    text = ocr_text if isinstance(ocr_text, str) else ""
+    monitors = []
+    for monitor, body in split_monitors(text):
+        blocks = blocks_from_text(f"[monitor {monitor}]\n{body}")
+        texts = [block["text"] for block in blocks]
+        vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
+        monitors.append({"monitor": monitor, "text": body, "vectors": vectors})
+    return score_check(monitors, profile, prototypes, allowed)
 
 
 def _confidence(value: object) -> float:
@@ -206,7 +194,7 @@ def parse_ollama_label(parsed: object) -> dict | None:
     if label not in LABELS:
         log_event("ollama_unavailable", error="bad_label")
         return None
-    return _result(label, _confidence(parsed.get("confidence")), "ollama", "ollama", None)
+    return _result(label, _confidence(parsed.get("confidence")), "ollama", "ollama", None, "text_llm")
 
 
 def classify_with_ai(
@@ -255,31 +243,51 @@ def classify_screen(
     subjects: object = None,
     todos: object = None,
     *,
+    allowed: object = None,
     post=None,
     url: str | None = None,
     timeout: float = OLLAMA_TIMEOUT_SEC,
+    score=None,
+    llm: bool = True,
 ) -> dict:
+    """Commit an embedding decision. Otherwise ask the text LLM, or abstain."""
+    subjects = subjects or []
+    todos = todos or []
+    scored = None
+    if score is not None:
+        scored = score(ocr_text, subjects, todos, allowed)
+    else:
+        from embedder import EmbedderUnavailable
+
+        try:
+            scored = score_screen(ocr_text, subjects, todos, allowed)
+        except EmbedderUnavailable as exc:
+            log_event("embedder_unavailable", error=getattr(exc, "code", "model_load_failed"))
+            scored = None
+    if isinstance(scored, dict) and scored.get("committed") and scored.get("label") in ("on_task", "off_task"):
+        result = _result(
+            scored["label"],
+            EMBED_CONFIDENCE,
+            str(scored.get("reason") or ""),
+            "embedding",
+            None,
+            "embedding",
+        )
+        log_event("classified", label=result["label"], source="embedding", stage="embedding")
+        return result
+    if not llm:
+        result = _undecided()
+        log_event("classified", label=result["label"], source="fallback", stage="degraded")
+        return result
     if post is None:
         import requests
 
         post = requests.post
     target = url or ollama_generate_url()
-    ai = classify_with_ai(
-        ocr_text,
-        subjects or [],
-        todos or [],
-        post=post,
-        url=target,
-        timeout=timeout,
-    )
+    ai = classify_with_ai(ocr_text, subjects, todos, post=post, url=target, timeout=timeout)
     if ai is not None:
-        log_event("classified", label=ai["label"], source="ollama")
+        log_event("classified", label=ai["label"], source="ollama", stage="text_llm")
         return ai
-    result = classify_fallback(ocr_text, subjects or [], todos or [])
-    log_event(
-        "classified",
-        label=result["label"],
-        source="fallback",
-        fallbackStage=result["fallbackStage"],
-    )
+    result = _undecided()
+    log_event("classified", label=result["label"], source="fallback", stage="degraded")
     return result

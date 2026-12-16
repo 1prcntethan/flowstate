@@ -207,7 +207,7 @@ def _ambiguous() -> dict:
     return {
         "label": "ambiguous",
         "confidence": 0.5,
-        "reason": "no match",
+        "reason": "undecided",
         "source": "fallback",
         "fallbackStage": "none",
     }

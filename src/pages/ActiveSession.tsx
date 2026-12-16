@@ -14,7 +14,9 @@ import {
   mostlyOnTask,
   overtimeCheck,
   scoreSession,
+  smoothCheck,
   type CheckLabel,
+  type SmoothState,
 } from "../scoring";
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
 
@@ -67,6 +69,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [modelReady, setModelReady] = useState(false);
   const [lastFellBack, setLastFellBack] = useState(false);
   const pauseStartedAtRef = useRef<number | null>(null);
+  const smoothRef = useRef<SmoothState>({ window: [], recorded: null });
   const totalPausedMsRef = useRef(0);
   const timeLeftRef = useRef(timeLeft);
   const todosRef = useRef(todos);
@@ -168,10 +171,16 @@ export default function ActiveSession({ config, onEnd }: Props) {
       });
       if (stopped) return;
       console.log("classify function run");
-      setLastFellBack(result.source !== "ollama");
+      setLastFellBack(result.source === "fallback");
+      const smoothed = smoothCheck(smoothRef.current, result.label);
+      smoothRef.current = smoothed.state;
       setCaptures((prev) => [
         ...prev,
-        { id: Date.now().toString(), label: result.label, text: result.reason },
+        {
+          id: Date.now().toString(),
+          label: smoothed.label,
+          text: smoothed.label === result.label ? result.reason : "smoothed",
+        },
       ]);
     };
 

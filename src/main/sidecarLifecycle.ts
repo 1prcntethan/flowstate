@@ -4,7 +4,7 @@ export type ClassifyResult = {
   label: "on_task" | "off_task" | "ambiguous";
   confidence: number;
   reason: string;
-  source: "ollama" | "fallback";
+  source: "ollama" | "embedding" | "fallback";
   fallbackStage: "domain" | "subject" | "todo" | "none" | null;
 };
 
@@ -227,22 +227,26 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
       : 0.5;
   const reason =
     typeof record.reason === "string" && record.reason.length <= 80 ? record.reason : "no match";
-  const source = record.source === "ollama" ? "ollama" : "fallback";
+  const source =
+    record.source === "ollama" || record.source === "embedding" || record.source === "fallback"
+      ? record.source
+      : "fallback";
   const stage = record.fallbackStage;
   const fallbackStage =
     stage === "domain" || stage === "subject" || stage === "todo" || stage === "none"
       ? stage
-      : source === "ollama"
-        ? null
-        : "none";
-  return { label, confidence, reason, source, fallbackStage };
+      : source === "fallback"
+        ? "none"
+        : null;
+  const safeReason = reason === "no match" ? "undecided" : reason;
+  return { label, confidence, reason: safeReason, source, fallbackStage };
 }
 
 export function unreachableClassify(): ClassifyResult {
   return {
     label: "ambiguous",
     confidence: 0.5,
-    reason: "python unreachable",
+    reason: "undecided",
     source: "fallback",
     fallbackStage: "none",
   };

@@ -76,6 +76,16 @@ describe("sidecar ready line and auth", () => {
       }),
     ).toMatchObject({ source: "fallback", fallbackStage: "domain", label: "off_task" });
     expect(unreachableClassify().source).toBe("fallback");
+    expect(unreachableClassify().reason).toBe("undecided");
+    expect(
+      normalizeClassifyResult({
+        label: "off_task",
+        confidence: 0.95,
+        reason: "embedding match",
+        source: "embedding",
+        fallbackStage: null,
+      }),
+    ).toMatchObject({ source: "embedding", fallbackStage: null, label: "off_task" });
   });
 });
 
