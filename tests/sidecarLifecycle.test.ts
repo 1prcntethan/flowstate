@@ -45,6 +45,17 @@ describe("sidecar ready line and auth", () => {
       subjects: ["Math"],
       todos: [{ text: "chapter 2" }],
     });
+    const away = classifyRequest(43210, token, {
+      subjects: ["Math"],
+      todos: [{ text: "chapter 2" }],
+      away: true,
+    });
+    expect(JSON.parse(away.body)).toEqual({
+      subjects: ["Math"],
+      todos: [{ text: "chapter 2" }],
+      away: true,
+    });
+    expect(away.body).not.toContain("ocr");
 
     const ready = safeSidecarLine(
       '{"event":"ready","host":"127.0.0.1","port":43210}',

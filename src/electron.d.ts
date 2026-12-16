@@ -3,6 +3,7 @@ declare interface Window {
     classify: (payload: {
       subjects: string[];
       todos: { text: string }[];
+      away?: boolean;
     }) => Promise<{
       label: "on_task" | "off_task" | "ambiguous";
       confidence: number;

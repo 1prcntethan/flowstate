@@ -42,11 +42,66 @@ export const CHECK_INTERVAL_MAX_MS = 150_000;
 /** Model-ready badge only. This is not a screen check. */
 export const MODEL_READY_POLL_MS = 10_000;
 
-/** Idle above this is an away check. It is recorded before any screen reuse. */
-export const AWAY_IDLE_SEC = 120;
+/** No keyboard or mouse for this long opens the "Still studying?" prompt. */
+export const AFK_IDLE_SEC = 5 * 60;
 
-export function screenCheckAction(idleSecs: number): "away" | "classify" {
-  return idleSecs > AWAY_IDLE_SEC ? "away" : "classify";
+/** How long the prompt stays up before unanswered checks count as off task. */
+export const AFK_PROMPT_MS = 60_000;
+
+/** Idle is sampled on this cadence so the prompt can close at 60 seconds. */
+export const AFK_POLL_MS = 1_000;
+
+export type AfkPhase = "active" | "prompt" | "away";
+
+export type AfkState = {
+  phase: AfkPhase;
+  promptStartedAtMs: number | null;
+  /** After an answer, ignore a stale idle reading until input is visible. */
+  suppressUntilActive: boolean;
+};
+
+export const initialAfkState: AfkState = {
+  phase: "active",
+  promptStartedAtMs: null,
+  suppressUntilActive: false,
+};
+
+/**
+ * Away checks are off task and are not sent for classification, so a cached
+ * screen label cannot be reused. A classify call that does carry away:true
+ * is also refused by the sidecar shortcut.
+ */
+export function afkCheckAction(state: AfkState): "classify" | "off_task" {
+  return state.phase === "away" ? "off_task" : "classify";
+}
+
+export function answerAfkPrompt(state: AfkState): AfkState {
+  if (state.phase !== "prompt") return state;
+  return { phase: "active", promptStartedAtMs: null, suppressUntilActive: true };
+}
+
+export function stepAfk(state: AfkState, nowMs: number, idleSec: number): AfkState {
+  if (state.suppressUntilActive) {
+    if (idleSec < AFK_IDLE_SEC) return initialAfkState;
+    return state.phase === "active" ? state : { ...state, phase: "active", promptStartedAtMs: null };
+  }
+  if (state.phase === "active") {
+    if (idleSec >= AFK_IDLE_SEC) {
+      return { phase: "prompt", promptStartedAtMs: nowMs, suppressUntilActive: false };
+    }
+    return state;
+  }
+  if (state.phase === "prompt") {
+    const started = state.promptStartedAtMs ?? nowMs;
+    if (idleSec < AFK_IDLE_SEC) return initialAfkState;
+    if (nowMs - started >= AFK_PROMPT_MS) {
+      return { phase: "away", promptStartedAtMs: null, suppressUntilActive: false };
+    }
+    if (state.promptStartedAtMs === started) return state;
+    return { phase: "prompt", promptStartedAtMs: started, suppressUntilActive: false };
+  }
+  if (idleSec < AFK_IDLE_SEC) return initialAfkState;
+  return state;
 }
 
 const CHECK_INTERVAL_STEP_MS = 1_000;
