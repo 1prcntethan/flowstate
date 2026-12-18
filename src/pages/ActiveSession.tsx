@@ -25,6 +25,7 @@ import {
   type SmoothState,
 } from "../scoring";
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
+import { isSkipped } from "../checkFlight";
 import {
   checkSummary,
   fallbackAccuracyCopy,
@@ -90,6 +91,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const todosRef = useRef(todos);
   const sessionIdRef = useRef(crypto.randomUUID());
   const endedRef = useRef(false);
+  const checkInFlightRef = useRef(false);
+  const checkInterval = config.checkInterval;
   timeLeftRef.current = timeLeft;
   todosRef.current = todos;
 
@@ -233,7 +236,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           .filter((t) => t.text.length > 0),
         allowed,
       });
-      if (stopped) return;
+      if (stopped || isSkipped(result)) return;
       console.log("classify function run");
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
@@ -255,8 +258,15 @@ export default function ActiveSession({ config, onEnd }: Props) {
       if (stopped) return;
       timer = setTimeout(() => {
         schedule();
-        void run();
-      }, nextCheckDelayMs());
+        if (checkInFlightRef.current) {
+          console.log(JSON.stringify({ event: "check_skipped" }));
+          return;
+        }
+        checkInFlightRef.current = true;
+        void run().finally(() => {
+          checkInFlightRef.current = false;
+        });
+      }, nextCheckDelayMs(Math.random, checkInterval));
     };
     schedule();
 
@@ -264,7 +274,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [trackingPaused, onBreak]);
+  }, [trackingPaused, onBreak, checkInterval]);
 
   useEffect(() => {
     if (!config.trackingEnabled || onBreak || trackingPaused) {
@@ -352,14 +362,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
           },
         ]);
         schedule();
-      }, nextCheckDelayMs());
+      }, nextCheckDelayMs(Math.random, checkInterval));
     };
     schedule();
     return () => {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [breakOvertime]);
+  }, [breakOvertime, checkInterval]);
 
   const handleScroll = () => {
     if (!scrollRef.current) return;

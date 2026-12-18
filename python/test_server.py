@@ -2,6 +2,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
@@ -352,6 +353,49 @@ class AuthAndPortTests(unittest.TestCase):
         self.assertNotIn(secret, out + err)
         self.assertNotIn("Discord", out + err)
         self.assertNotIn("worksheet", out + err)
+
+    def test_a_second_classify_is_busy_and_not_a_label(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def classify(text, subjects, todos, allowed=None):
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {
+                "label": "ambiguous",
+                "confidence": 0.5,
+                "reason": "undecided",
+                "source": "fallback",
+                "fallbackStage": "none",
+                "stage": "degraded",
+            }
+
+        app = server.create_app(
+            token="secret",
+            capture=lambda: [],
+            ocr=lambda _images: {"text": "UNIQUE_BUSY_OCR", "block_count": 0, "word_count": 0},
+            classify=classify,
+        )
+        headers = {"Authorization": "Bearer secret"}
+        codes: list[int] = []
+
+        def post():
+            response = app.test_client().post("/classify", headers=headers, json={"subjects": [], "todos": []})
+            codes.append(response.status_code)
+            if response.status_code == 429:
+                self.assertEqual(response.get_json(), {"error": "busy"})
+                self.assertNotIn("UNIQUE_BUSY_OCR", json.dumps(response.get_json()))
+
+        first = threading.Thread(target=post)
+        first.start()
+        self.assertTrue(started.wait(2))
+        second = threading.Thread(target=post)
+        second.start()
+        self.assertTrue(second.join(2) is None or not second.is_alive())
+        release.set()
+        first.join(2)
+        second.join(1)
+        self.assertCountEqual(codes, [200, 429])
 
     def test_python_pin_is_311_or_312(self):
         self.assertTrue(server.python_is_supported((3, 12)))

@@ -71,6 +71,8 @@ describe("focus weights and curve", () => {
     expect(CHECK_INTERVAL_MAX_MS).toBe(150_000);
     expect(nextCheckDelayMs(() => 0)).toBe(60_000);
     expect(nextCheckDelayMs(() => 0.999999)).toBe(150_000);
+    expect(nextCheckDelayMs(() => 0, { minMs: 5_000, maxMs: 5_000 })).toBe(5_000);
+    expect(nextCheckDelayMs(() => 0.999999, { minMs: 5_000, maxMs: 8_000 })).toBe(8_000);
     expect(MODEL_READY_POLL_MS).toBe(10_000);
     const fromOvertime = scoreSession([overtime], 0);
     const fromAmbiguous = scoreSession([{ label: "ambiguous" }], 0);

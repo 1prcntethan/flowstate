@@ -1,3 +1,4 @@
+import type { CheckInterval } from "./scoring";
 import type { TodoItem } from "./todos";
 
 export type { TodoItem };
@@ -10,6 +11,8 @@ export type SessionConfig = {
   breakMode: BreakMode
   todos: TodoItem[]
   trackingEnabled: boolean
+  /** Omitted draws use the default 60–150 second range. */
+  checkInterval?: CheckInterval
 }
 
 export type User = {
