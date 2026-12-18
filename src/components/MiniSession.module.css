@@ -33,7 +33,8 @@
   font-family: var(--heading-text, serif);
   font-size: 44px;
   font-weight: bold;
-  color: white;
+  color: var(--orange-cream);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: 0.02em;
   margin-top: 15px;
@@ -52,7 +53,7 @@
 }
 
 .dotOn  { background: var(--status-green); }
-.dotOff { background: var(--status-red); }
+.dotOff { background: var(--status-red-text); }
 
 /* Buttons must opt out of dragging */
 .right {
@@ -66,19 +67,19 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--orange-cream-10);
   border: none;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--orange-cream-60);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s, color 0.15s;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .iconBtn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: white;
+  background: var(--orange-cream-20);
+  color: var(--orange-cream);
 }
 
 .iconBtnActive {
@@ -91,8 +92,8 @@
 }
 
 .iconBtnEnd:hover {
-  background: rgba(224, 85, 85, 0.2);
-  color: var(--status-red);
+  background: var(--status-red-background);
+  color: var(--status-red-text);
 }
 
 .iconBtnDisabled {

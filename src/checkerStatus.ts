@@ -11,6 +11,12 @@ export function normalizeStage(stage: unknown, source: unknown): CheckStage {
   return "degraded";
 }
 
+export function captureDotKind(label: CheckLabel): "on" | "off" | "ambiguous" {
+  if (label === "off_task") return "off";
+  if (label === "ambiguous") return "ambiguous";
+  return "on";
+}
+
 export function labelTitle(label: CheckLabel): string {
   if (label === "on_task") return "On task";
   if (label === "off_task") return "Off task";

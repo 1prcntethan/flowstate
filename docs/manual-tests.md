@@ -233,3 +233,12 @@ Ollama is not part of the app. A machine with no Ollama install still classifies
 1. On a machine where `ollama` is not on `PATH` and `resources/ollama` does not exist, install Flowstate and start it. The app opens without a model-download banner for a text model.
 2. Run `python3 python/models/fetch_models.py` if `resources/models/` is empty. The log names those two files and no other download.
 3. Start a tracked session on a study screen, then on a game or a store. Captures still get on-task, off-task, or ambiguous labels. The sidecar log `source` is `embedding`, `head`, or `fallback`. It is never `ollama`, and the line has no screen text.
+
+## Visual polish
+
+Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.
+
+1. Open the dashboard. Stat cards, the heatmap, and a recent session have a soft edge, not a bright cream outline. Hover Start session. It does not jump larger.
+2. Open a new session. Hover a duration chip and the tracking toggle. They do not scale. Tab to Start. A pink ring shows.
+3. Start a 25 minute tracked session. The countdown is cream, and the "remaining" label is readable. The checker line is a small pill. After an ambiguous check, that row's dot is amber, not green. An off-task row uses a light red dot.
+4. Open Settings. The break choice sits in a pill track, and the selected choice is a filled pill. Turn on reduced motion in the OS. The checker dot and the end-session dialog do not animate.

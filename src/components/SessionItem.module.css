@@ -2,7 +2,9 @@
 .sessionItem {
   display: flex;
   flex-direction: row;
-  border: 1px solid var(--orange-cream-50);
+  border: 1px solid var(--orange-cream-20);
+  background: var(--card-surface);
+  box-shadow: inset 0 1px 0 var(--card-highlight);
   font-size: 18px;
   padding: 12px 16px;
   border-radius: 12px;
@@ -64,7 +66,7 @@
 .sessionGreen {
   color: var(--status-green);
   font-size: 26px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }
@@ -72,15 +74,15 @@
 .sessionAmber {
   color: var(--status-amber);
   font-size: 26px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }
 
 .sessionRed {
-  color: var(--status-red);
+  color: var(--status-red-text);
   font-size: 26px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }

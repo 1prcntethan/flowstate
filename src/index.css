@@ -1,5 +1,5 @@
 body {
-  font-family: Verdana;
+  font-family: var(--body-text), "Segoe UI", sans-serif;
   margin: 0px 0px;
   background-color: var(--dark-purple);
   color: white;
@@ -31,7 +31,10 @@ body {
   --heading-text: 'Fustat';
   --status-green: #4FAF7C;
   --status-red:   #8F1313;
+  --status-red-text: #E38C8C;
   --status-amber: #D6A85F;
+  --card-surface: rgba(243, 229, 216, 0.03);
+  --card-highlight: rgba(243, 229, 216, 0.06);
 }
 
 
@@ -48,6 +51,22 @@ body {
 
 .page {
   animation: fadeIn 0.18s ease-out;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body::-webkit-scrollbar {
