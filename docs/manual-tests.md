@@ -10,6 +10,40 @@ python3 python/eval/run_eval.py --fallback-only
 
 The report is the embedding cascade on dataset v2. Screen text is not printed.
 
+## Soak and resource numbers
+
+The soak draws synthetic screens. It does not read the real desktop. The printed line is `soak` with timings, RSS, CPU, label counts, and target flags. It must not contain screen text. `baseline.json` stays as it is, because realistic and unseen accuracy still miss their bars.
+
+On macOS or Linux, from the repo folder, after the MiniLM files are fetched:
+
+```bash
+python3 python/eval/bench_resources.py
+```
+
+That stands in for 30 minutes of checks at a 15 second interval (120 checks) and does not wait between them.
+
+On a Windows PC, from the repo folder in PowerShell or Command Prompt:
+
+```bat
+python python/eval/bench_resources.py
+```
+
+A longer simulated run, two hours at one check a minute, still without waiting:
+
+```bat
+python python/eval/bench_resources.py --minutes 120 --interval-seconds 60
+```
+
+To wait the full interval on that PC (this one takes about two hours of real time):
+
+```bat
+python python/eval/bench_resources.py --minutes 120 --interval-seconds 60 --pause-ms 60000
+```
+
+The live app still draws 60–150 seconds when a session does not pass its own interval. CPU on this report is the check work divided by the simulated session when `--pause-ms` is 0, and divided by the real elapsed time when a pause is set. macOS and Linux include Tesseract's CPU. Windows reports this process only. RSS is the sidecar process. The V1 bars are embed plus score p95 at most 150 ms, whole check p95 at most 8 s, RSS at most 400 MB, average CPU at most 15%, and RSS growth at most 10%.
+
+On the Linux box used for this change, the default command finished 120 checks in about 6 seconds of wall time (30 full checks and 90 cache hits). Embed plus score p95 was 7.0 ms, whole check p95 was 211 ms, peak RSS was 145 MB, RSS moved from 142 MB to 145 MB (about 2%), and average CPU against the simulated 30 minutes was 0.7%. All five resource bars passed. That growth is across those 120 checks, not a two-hour wait. `baseline.json` was not changed.
+
 ## Check timing
 
 Checks stay on the random 60–150 second draw unless a session passes a different range. A check that is still running causes the next tick to be skipped, and that skip is not added to the capture list. A check that does not finish within 20 seconds is recorded as ambiguous. Two checks cannot run at once.
