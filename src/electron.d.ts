@@ -12,14 +12,17 @@ declare interface Window {
       todos: { text: string }[];
       allowed?: string[];
       away?: boolean;
-    }) => Promise<{
-      label: "on_task" | "off_task" | "ambiguous";
-      confidence: number;
-      reason: string;
-      source: "embedding" | "fallback" | "head";
-      fallbackStage: "domain" | "subject" | "todo" | "none" | null;
-      stage: "embedding" | "head" | "cache" | "degraded";
-    }>;
+    }) => Promise<
+      | { skipped: true }
+      | {
+          label: "on_task" | "off_task" | "ambiguous";
+          confidence: number;
+          reason: string;
+          source: "embedding" | "fallback" | "head";
+          fallbackStage: "domain" | "subject" | "todo" | "none" | null;
+          stage: "embedding" | "head" | "cache" | "degraded";
+        }
+    >;
     getSidecarStatus: () => Promise<{
       state: "stopped" | "starting" | "ready" | "restarting" | "error";
       error: string | null;

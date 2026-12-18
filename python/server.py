@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import sys
+import threading
 
 from flask import Flask, jsonify, request
 
@@ -238,6 +239,7 @@ def create_app(
     timeout = OCR_TIMEOUT_SEC if ocr_timeout is None else ocr_timeout
     cache = memory if memory is not None else ScreenCache()
     holder = {"id": None, "subjects": [], "todos": [], "allowed": []}
+    classify_lock = threading.Lock()
 
     def session_profiles():
         if profiles is not None:
@@ -328,6 +330,15 @@ def create_app(
 
     @app.post("/classify")
     def classify_route():
+        if not classify_lock.acquire(blocking=False):
+            log_event("classify_busy")
+            return jsonify({"error": "busy"}), 429
+        try:
+            return _classify_body()
+        finally:
+            classify_lock.release()
+
+    def _classify_body():
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
             payload = {}

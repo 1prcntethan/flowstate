@@ -106,11 +106,24 @@ export function stepAfk(state: AfkState, nowMs: number, idleSec: number): AfkSta
 
 const CHECK_INTERVAL_STEP_MS = 1_000;
 
-/** Uniform over 60, 61, …, 150 seconds. `random` returns a value in [0, 1). */
-export function nextCheckDelayMs(random: () => number = Math.random): number {
-  const steps = (CHECK_INTERVAL_MAX_MS - CHECK_INTERVAL_MIN_MS) / CHECK_INTERVAL_STEP_MS + 1;
+export type CheckInterval = { minMs: number; maxMs: number };
+
+/** Classify may wait on an 8 second OCR cap plus the embedding. */
+export const CLASSIFY_TIMEOUT_MS = 20_000;
+
+/** Session start and end do not capture the screen. */
+export const SESSION_TIMEOUT_MS = 8_000;
+
+/** Uniform over the inclusive second range. The default is 60, 61, …, 150 seconds. */
+export function nextCheckDelayMs(
+  random: () => number = Math.random,
+  interval: CheckInterval = { minMs: CHECK_INTERVAL_MIN_MS, maxMs: CHECK_INTERVAL_MAX_MS },
+): number {
+  const minMs = interval.minMs;
+  const maxMs = Math.max(minMs, interval.maxMs);
+  const steps = Math.round((maxMs - minMs) / CHECK_INTERVAL_STEP_MS) + 1;
   const index = Math.min(steps - 1, Math.max(0, Math.floor(random() * steps)));
-  return CHECK_INTERVAL_MIN_MS + index * CHECK_INTERVAL_STEP_MS;
+  return minMs + index * CHECK_INTERVAL_STEP_MS;
 }
 
 export const POINT_SCALE = 10;

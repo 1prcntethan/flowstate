@@ -68,7 +68,7 @@ The package job does not need a `.env` file. `npm run lint` exits 0 with the cur
 
 A recorded check weighs on-task 1, ambiguous 0.5, or off-task 0. Focus percent is that weighted share, then the existing square-root curve. Coins come from the curved score and the session clock. There is no break coin penalty. `INCOMPLETE_TODO_COIN_PENALTY` stays 0 until that penalty is decided.
 
-Allotted break time records no checks, so it is not in the focus denominator. Each screen check, including a break-overtime check, waits for a fresh uniform draw from 60 to 150 seconds. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
+Allotted break time records no checks, so it is not in the focus denominator. Each screen check, including a break-overtime check, waits for a fresh uniform draw from 60 to 150 seconds. That range is the default interval. A tick that arrives while a check is still running is skipped and is not recorded. The classify request gives up after 20 seconds and the label stays ambiguous. The session clock keeps running during a break and the session ends at zero, including mid-break. Coins are then calculated from the score as usual. Zero recorded checks is no data: no score, no coins, and no streak change.
 
 ## Architecture
 

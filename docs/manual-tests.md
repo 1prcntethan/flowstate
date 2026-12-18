@@ -10,6 +10,14 @@ python3 python/eval/run_eval.py --fallback-only
 
 The report is the embedding cascade on dataset v2. Screen text is not printed.
 
+## Check timing
+
+Checks stay on the random 60–150 second draw unless a session passes a different range. A check that is still running causes the next tick to be skipped, and that skip is not added to the capture list. A check that does not finish within 20 seconds is recorded as ambiguous. Two checks cannot run at once.
+
+1. Start a tracked session. Captures arrive tens of seconds apart, not in a burst.
+2. If a check is slow, the sidecar log can say `classify_busy` or the app log can say `check_skipped`. The capture list does not gain a row for that skip.
+3. A check that cannot finish stays ambiguous. It is not marked off task.
+
 ## Session start and end
 
 Starting a session sends the subject, the todos, and the allowed list to the checker on this computer. Ending the session drops that snapshot and the unchanged-screen cache. The lists are not written to a log. There is no text-model topic expansion.

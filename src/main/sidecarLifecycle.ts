@@ -35,6 +35,7 @@ const SAFE_EVENTS = new Set([
   "ocr",
   "session_start",
   "session_end",
+  "classify_busy",
 ]);
 
 const CLASSIFY_REASONS = new Set([
