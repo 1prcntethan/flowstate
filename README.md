@@ -122,6 +122,8 @@ python3 python/eval/run_eval.py --gate
 
 The report prints accuracy, a confusion matrix, per-category accuracy, prompt-injection resistance, fallback rate, and latency (mean, p50, p95, max). `--out` writes the same numbers as JSON.
 
+`python3 python/eval/bench_resources.py` soaks synthetic screens (no desktop capture) for a simulated 30 minutes at a 15 second interval and prints timings, RSS, and CPU. It does not edit `baseline.json`. A longer run is `--minutes 120 --interval-seconds 60`. Add `--pause-ms` only when the wait should be real.
+
 Packaging stays on Electron Forge (`forge.config.ts`). This phase does not switch to electron-builder.
 
 ## Not in this phase
