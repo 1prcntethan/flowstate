@@ -211,6 +211,7 @@ def _ambiguous() -> dict:
         "reason": "undecided",
         "source": "fallback",
         "fallbackStage": "none",
+        "stage": "degraded",
     }
 
 
@@ -249,7 +250,9 @@ def create_app(
 
     @app.get("/health")
     def health():
-        return jsonify({"status": "ok"})
+        from embedder import probe_embedder
+
+        return jsonify({"status": "ok", "embedder": probe_embedder()})
 
     @app.post("/classify")
     def classify_route():

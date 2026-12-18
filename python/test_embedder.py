@@ -1,10 +1,11 @@
+import hashlib
 import os
 import socket
 import tempfile
 import unittest
 from pathlib import Path
 
-from embedder import BATCH_SIZE, DIM, Embedder, EmbedderUnavailable, default_model_dir
+from embedder import BATCH_SIZE, DIM, Embedder, EmbedderUnavailable, default_model_dir, probe_files
 
 SECRET = "UNIQUE_EMBED_SENTINEL"
 
@@ -112,6 +113,20 @@ class EmbedderTests(unittest.TestCase):
         self.assertNotIn("huggingface", source)
         self.assertNotIn("requests", source)
         self.assertIn('HF_HUB_OFFLINE', source)
+
+
+class ProbeTests(unittest.TestCase):
+    def test_missing_checksum_and_ready(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            digest = hashlib.sha256(b"ok").hexdigest()
+            spec = [{"path": "model_quantized.onnx", "sha256": digest, "size": 2}]
+            self.assertEqual(probe_files(root, spec), "missing")
+            target = root / "model_quantized.onnx"
+            target.write_bytes(b"no")
+            self.assertEqual(probe_files(root, spec), "checksum")
+            target.write_bytes(b"ok")
+            self.assertEqual(probe_files(root, spec), "ready")
 
 
 if __name__ == "__main__":

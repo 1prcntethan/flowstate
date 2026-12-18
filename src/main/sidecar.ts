@@ -4,9 +4,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { killProcessTree } from "./processTree";
+import type { EmbedderState } from "../checkerStatus";
 import {
   SidecarSupervisor,
   healthRequest,
+  parseHealthBody,
   packagedSidecarCandidates,
   parseReadyLine,
   pythonLaunchCandidates,
@@ -207,19 +209,19 @@ async function launch(): Promise<void> {
 
 async function confirmHealth(gen: number, port: number): Promise<void> {
   const request = healthRequest(port, token);
-  let ok = false;
+  let health: { ok: boolean; embedder: EmbedderState } = { ok: false, embedder: "unknown" };
   try {
     const response = await fetch(request.url, {
       headers: request.headers,
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
     });
-    ok = response.ok;
+    health = response.ok ? parseHealthBody(await response.json()) : health;
   } catch {
-    ok = false;
+    health = { ok: false, embedder: "unknown" };
   }
   if (gen !== generation || ignoreExit.has(gen)) return;
-  if (ok) {
-    supervisor.markReady(port);
+  if (health.ok) {
+    supervisor.markReady(port, health.embedder);
     publish();
     return;
   }

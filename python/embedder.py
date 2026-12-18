@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,6 +37,53 @@ def default_model_dir() -> Path:
     if not isinstance(name, str) or not name:
         raise EmbedderUnavailable("bad_manifest")
     return root / name
+
+
+def probe_files(directory: Path, files: object) -> str:
+    """'ready', 'missing', or 'checksum'. File contents are not returned."""
+    if not isinstance(files, list) or not files:
+        return "missing"
+    for item in files:
+        if not isinstance(item, dict):
+            return "missing"
+        name = item.get("path")
+        digest = item.get("sha256")
+        size = item.get("size")
+        if not isinstance(name, str) or not name or Path(name).name != name:
+            return "missing"
+        path = directory / name
+        if not path.is_file():
+            return "missing"
+        if not isinstance(size, int) or isinstance(size, bool) or path.stat().st_size != size:
+            return "checksum"
+        if not isinstance(digest, str) or _sha256(path) != digest:
+            return "checksum"
+    return "ready"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+_PROBE: str | None = None
+
+
+def probe_embedder() -> str:
+    """Cached check of the pinned files. The first call hashes them once."""
+    global _PROBE
+    if _PROBE is not None:
+        return _PROBE
+    try:
+        manifest = json.loads(_MANIFEST.read_text(encoding="utf-8"))
+        files = manifest.get("files") if isinstance(manifest, dict) else None
+        _PROBE = probe_files(default_model_dir(), files)
+    except Exception:
+        _PROBE = "missing"
+    return _PROBE
 
 
 class Embedder:

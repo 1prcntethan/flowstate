@@ -239,6 +239,13 @@
   font-size: 12px;
 }
 
+.checkerLine {
+  font-size: 12px;
+  color: var(--orange-cream-70);
+  font-family: var(--body-text, sans-serif);
+  margin-top: 4px;
+}
+
 /* ── Collapse-away elements ── */
 .colHide {
   opacity: 0;

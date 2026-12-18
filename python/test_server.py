@@ -203,7 +203,9 @@ class AuthAndPortTests(unittest.TestCase):
 
         (health, classified), out, err = _run(call)
         self.assertEqual(health.status_code, 200)
-        self.assertEqual(health.get_json(), {"status": "ok"})
+        health_body = health.get_json()
+        self.assertEqual(health_body["status"], "ok")
+        self.assertIn(health_body["embedder"], ("ready", "missing", "checksum"))
         self.assertTrue(img.closed)
         body = classified.get_json()
         self.assertEqual(classified.status_code, 200)
@@ -212,6 +214,7 @@ class AuthAndPortTests(unittest.TestCase):
         self.assertEqual(body["reason"], "undecided")
         self.assertEqual(body["source"], "fallback")
         self.assertEqual(body["fallbackStage"], "none")
+        self.assertEqual(body["stage"], "degraded")
         self.assertNotIn(SECRET_OCR, json.dumps(body))
         self.assertNotIn(SECRET_MODEL, json.dumps(body))
         self.assertNotIn(SECRET_OCR, out + err)

@@ -7,6 +7,7 @@ import {
   classifyRequest,
   healthRequest,
   normalizeClassifyResult,
+  parseHealthBody,
   parseReadyLine,
   pythonLaunchCandidates,
   resolveSidecarLaunch,
@@ -110,6 +111,7 @@ describe("sidecar ready line and auth", () => {
       }),
     ).toMatchObject({ source: "head", reason: "head", label: "off_task" });
     expect(unreachableClassify().source).toBe("fallback");
+    expect(unreachableClassify().stage).toBe("degraded");
     expect(unreachableClassify().reason).toBe("undecided");
     expect(
       normalizeClassifyResult({
@@ -119,7 +121,33 @@ describe("sidecar ready line and auth", () => {
         source: "embedding",
         fallbackStage: null,
       }),
-    ).toMatchObject({ source: "embedding", fallbackStage: null, label: "off_task" });
+    ).toMatchObject({ source: "embedding", fallbackStage: null, label: "off_task", stage: "embedding" });
+  });
+
+  it("keeps every checker stage and drops screen text", () => {
+    expect(normalizeClassifyResult({ label: "on_task", confidence: 0.9, reason: "embedding match", source: "embedding", stage: "embedding" })).toMatchObject({
+      stage: "embedding",
+      label: "on_task",
+    });
+    expect(normalizeClassifyResult({ label: "off_task", confidence: 0.9, reason: "head", source: "head", stage: "head" }).stage).toBe("head");
+    expect(normalizeClassifyResult({ label: "on_task", confidence: 0.9, reason: "embedding match", source: "embedding", stage: "cache" }).stage).toBe("cache");
+    expect(normalizeClassifyResult({ label: "ambiguous", confidence: 0.5, reason: "undecided", source: "fallback", stage: "degraded" })).toMatchObject({
+      stage: "degraded",
+      label: "ambiguous",
+    });
+    expect(normalizeClassifyResult({ label: "off_task", confidence: 0.9, reason: "head", source: "head" }).stage).toBe("head");
+    expect(normalizeClassifyResult(null)).toMatchObject({
+      label: "ambiguous",
+      reason: "undecided",
+      stage: "degraded",
+      source: "fallback",
+    });
+    expect(normalizeClassifyResult({ label: "on_task", reason: "the page text must not pass", stage: "notes" }).reason).toBe("undecided");
+    expect(normalizeClassifyResult({ label: "off_task", confidence: 4, reason: "head", source: "head", stage: "head" }).confidence).toBe(0.5);
+    expect(parseHealthBody({ status: "ok", embedder: "checksum" })).toEqual({ ok: true, embedder: "checksum" });
+    expect(parseHealthBody({ status: "ok" })).toEqual({ ok: true, embedder: "unknown" });
+    expect(parseHealthBody({ status: "down", embedder: "ready" })).toEqual({ ok: false, embedder: "unknown" });
+    expect(parseHealthBody("ok")).toEqual({ ok: false, embedder: "unknown" });
   });
 });
 
