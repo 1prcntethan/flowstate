@@ -88,6 +88,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const totalPausedMsRef = useRef(0);
   const timeLeftRef = useRef(timeLeft);
   const todosRef = useRef(todos);
+  const sessionIdRef = useRef(crypto.randomUUID());
+  const endedRef = useRef(false);
   timeLeftRef.current = timeLeft;
   todosRef.current = todos;
 
@@ -124,6 +126,33 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
   const breakBtnDisabled =
     !breakAvailable || !breakConfig || config.breakMode === "pomodoro";
+
+  useEffect(() => {
+    const sessionId = sessionIdRef.current;
+    let cancel = false;
+    const run = async () => {
+      const allowed = await window.electronAPI.getAllowedApps();
+      if (cancel || endedRef.current) return;
+      await window.electronAPI.startSession({
+        sessionId,
+        subjects: [config.subject],
+        todos: todosRef.current
+          .map((todo) => ({ text: todoTextForClassifier(todo.text) }))
+          .filter((todo) => todo.text.length > 0),
+        allowed,
+      });
+      if (cancel || endedRef.current) {
+        await window.electronAPI.endSession(sessionId);
+      }
+    };
+    void run();
+    return () => {
+      cancel = true;
+      if (endedRef.current) return;
+      endedRef.current = true;
+      void window.electronAPI.endSession(sessionId);
+    };
+  }, [config.subject]);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -383,6 +412,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
   };
 
   const handleEnd = async () => {
+    if (!endedRef.current) {
+      endedRef.current = true;
+      await window.electronAPI.endSession(sessionIdRef.current).catch(() => undefined);
+    }
     await handleExpand();
     const ordered = withOrder(todos);
     onEnd({

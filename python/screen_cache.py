@@ -103,3 +103,10 @@ class ScreenCache:
         self._context = _context(subjects, todos, allowed)
         self._result = _public_result(result)
         self._reuses = 0
+
+    def clear(self) -> None:
+        """Drop the reused label. Called when a session starts or ends."""
+        self._prints = None
+        self._context = None
+        self._result = None
+        self._reuses = 0

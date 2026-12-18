@@ -2,7 +2,7 @@ import { ipcMain, systemPreferences, shell } from "electron";
 import { store } from "./store";
 import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
-import { getSystemIdleTime, classifySession } from "./tracker";
+import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
 import { signUp, confirmSignUp, signIn, getSession, signOut } from "./auth";
 import { normalizeAllowedApps } from "../allowedApps";
 import {
@@ -29,6 +29,21 @@ export function registerIpc() {
   ipcMain.handle("window:expand", () => {
     setExpandWindow();
   });
+
+  ipcMain.handle(
+    "session:start",
+    (
+      _,
+      payload: {
+        sessionId: string;
+        subjects: string[];
+        todos: { text: string }[];
+        allowed?: string[];
+      },
+    ) => startTrackedSession(payload),
+  );
+
+  ipcMain.handle("session:end", (_, sessionId: string) => endTrackedSession(sessionId));
 
   ipcMain.handle(
     "session:classify",

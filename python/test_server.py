@@ -7,6 +7,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import server
 from classifier import classify_screen
+from screen_cache import ScreenCache
 
 SECRET_OCR = "UNIQUE_OCR_SENTINEL"
 SECRET_MODEL = "SECRET_MODEL_REPLY"
@@ -295,6 +296,62 @@ class AuthAndPortTests(unittest.TestCase):
                 os.environ.pop("FLOWSTATE_SIDECAR_TOKEN", None)
             else:
                 os.environ["FLOWSTATE_SIDECAR_TOKEN"] = token
+
+    def test_session_start_snapshots_context_and_end_clears_it(self):
+        class Profiles:
+            def __init__(self):
+                self.calls = []
+
+            def profile(self, subjects, todos, expansions=None):
+                self.calls.append(("warm", list(subjects), list(todos)))
+
+            def clear(self):
+                self.calls.append(("clear",))
+
+        profiles = Profiles()
+        cache = ScreenCache()
+        cache.remember(
+            [b"a" * 256],
+            ["Old"],
+            [{"text": "old"}],
+            {"label": "on_task", "confidence": 0.9, "reason": "embedding match", "source": "embedding", "fallbackStage": None, "stage": "embedding"},
+            ["Spotify"],
+        )
+        app = server.create_app(token="secret", memory=cache, profiles=profiles)
+        client = app.test_client()
+        headers = {"Authorization": "Bearer secret"}
+        secret = "UNIQUE_SESSION_SUBJECT"
+
+        def call():
+            started = client.post(
+                "/session/start",
+                headers=headers,
+                json={
+                    "sessionId": "session-1",
+                    "subjects": [secret],
+                    "todos": [{"text": "worksheet"}],
+                    "allowed": ["Discord"],
+                },
+            )
+            wrong = client.post("/session/end", headers=headers, json={"sessionId": "other"})
+            ended = client.post("/session/end", headers=headers, json={"sessionId": "session-1"})
+            bad = client.post("/session/start", headers=headers, json={"sessionId": " "})
+            return started, wrong, ended, bad
+
+        (started, wrong, ended, bad), out, err = _run(call)
+        self.assertEqual(started.status_code, 200)
+        self.assertEqual(started.get_json(), {"ok": True, "expansion": "off"})
+        self.assertEqual(
+            profiles.calls,
+            [("clear",), ("warm", [secret], [{"text": "worksheet"}]), ("clear",)],
+        )
+        self.assertEqual(wrong.status_code, 409)
+        self.assertEqual(ended.get_json(), {"ok": True})
+        self.assertEqual(bad.status_code, 400)
+        self.assertIsNone(cache.reuse([b"a" * 256], ["Old"], [{"text": "old"}], False, ["Spotify"]))
+        self.assertNotIn(secret, out + err)
+        self.assertNotIn("Discord", out + err)
+        self.assertNotIn("worksheet", out + err)
 
     def test_python_pin_is_311_or_312(self):
         self.assertTrue(server.python_is_supported((3, 12)))

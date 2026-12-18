@@ -33,6 +33,8 @@ const SAFE_EVENTS = new Set([
   "capture_failed",
   "error",
   "ocr",
+  "session_start",
+  "session_end",
 ]);
 
 const CLASSIFY_REASONS = new Set([
@@ -180,6 +182,70 @@ export function healthRequest(port: number, token: string): {
   };
 }
 
+export type SessionStart = {
+  sessionId: string;
+  subjects: string[];
+  todos: { text: string }[];
+  allowed?: string[];
+};
+
+export function sessionStartRequest(
+  port: number,
+  token: string,
+  payload: SessionStart,
+): {
+  url: string;
+  method: "POST";
+  headers: { Authorization: string; "Content-Type": string };
+  body: string;
+} {
+  return {
+    url: `http://127.0.0.1:${port}/session/start`,
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      sessionId: payload.sessionId,
+      subjects: payload.subjects,
+      todos: payload.todos,
+      allowed: payload.allowed ?? [],
+    }),
+  };
+}
+
+export function sessionEndRequest(
+  port: number,
+  token: string,
+  sessionId: string,
+): {
+  url: string;
+  method: "POST";
+  headers: { Authorization: string; "Content-Type": string };
+  body: string;
+} {
+  return {
+    url: `http://127.0.0.1:${port}/session/end`,
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ sessionId }),
+  };
+}
+
+export function normalizeSessionStart(body: unknown): { ok: boolean; expansion: "off" } {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return { ok: record.ok === true, expansion: "off" };
+}
+
+export function normalizeSessionEnd(body: unknown): { ok: boolean } {
+  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  return { ok: record.ok === true };
+}
+
 export function classifyRequest(
   port: number,
   token: string,
@@ -220,7 +286,7 @@ export function safeSidecarLine(line: string, token: string): string | null {
   const record = parsed as Record<string, unknown>;
   if (typeof record.event !== "string" || !SAFE_EVENTS.has(record.event)) return null;
   const safe: Record<string, string | number | null> = { event: record.event };
-  for (const key of ["label", "source", "stage", "fallbackStage", "error", "host", "port", "python", "blocks", "words"]) {
+  for (const key of ["label", "source", "stage", "fallbackStage", "error", "host", "port", "python", "blocks", "words", "expansion"]) {
     const value = record[key];
     if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
     else if (value === null) safe[key] = null;
