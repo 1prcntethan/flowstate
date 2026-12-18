@@ -25,6 +25,12 @@ import {
   type SmoothState,
 } from "../scoring";
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
+import {
+  checkSummary,
+  fallbackAccuracyCopy,
+  type EmbedderState,
+} from "../checkerStatus";
+import bannerStyles from "../components/ModelStatusBanner.module.css";
 
 type CaptureLabel = CheckLabel;
 
@@ -72,6 +78,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [isMiniMode, setIsMiniMode] = useState(false);
   const [captures, setCaptures] = useState<CaptureEntry[]>([]);
+  const [checkerLine, setCheckerLine] = useState("Waiting for the first check");
+  const [fallbackCheck, setFallbackCheck] = useState(false);
+  const [embedder, setEmbedder] = useState<EmbedderState>("unknown");
   const pauseStartedAtRef = useRef<number | null>(null);
   const smoothRef = useRef<SmoothState>({ window: [], recorded: null });
   const afkRef = useRef<AfkState>(initialAfkState);
@@ -117,6 +126,17 @@ export default function ActiveSession({ config, onEnd }: Props) {
     !breakAvailable || !breakConfig || config.breakMode === "pomodoro";
 
   useEffect(() => {
+    const api = window.electronAPI;
+    let stop = () => undefined as void;
+    api
+      .getSidecarStatus()
+      .then((status) => setEmbedder(status.embedder))
+      .catch(() => undefined);
+    stop = api.onSidecarStatus((status) => setEmbedder(status.embedder));
+    return () => stop();
+  }, []);
+
+  useEffect(() => {
     // Screen capture stays off for the whole break. Allotted time records
     // nothing; overtime inserts ambiguous checks in the effect below.
     // Each check waits a fresh 60–150s draw. The draw is not logged.
@@ -133,12 +153,15 @@ export default function ActiveSession({ config, onEnd }: Props) {
         const cumulativePaused = totalPausedMsRef.current + pausedFor;
         const escalated = cumulativePaused > PAUSE_GRACE_MS; // one-time budget for the whole session
         console.log("tracking paused");
+        const pausedLine = escalated ? "Off task · Tracking paused" : "Ambiguous · Tracking paused";
+        setCheckerLine(pausedLine);
+        setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
           {
             id: Date.now().toString(),
             label: escalated ? "off_task" : "ambiguous",
-            text: escalated ? "Tracking paused (extended)" : "Tracking paused",
+            text: pausedLine,
           },
         ]);
         return;
@@ -153,12 +176,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
       // here and classify is not called, so a cached label cannot be reused.
       if (afkCheckAction(afk) === "off_task") {
         console.log("away");
+        setCheckerLine("Off task · Away");
+        setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
           {
             id: Date.now().toString(),
             label: "off_task",
-            text: "Away",
+            text: "Off task · Away",
           },
         ]);
         return;
@@ -183,12 +208,16 @@ export default function ActiveSession({ config, onEnd }: Props) {
       console.log("classify function run");
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
+      const usedFallback = smoothed.label === result.label && result.stage === "degraded";
+      const line = checkSummary(smoothed.label, result.stage, smoothed.label !== result.label);
+      setCheckerLine(line);
+      setFallbackCheck(usedFallback);
       setCaptures((prev) => [
         ...prev,
         {
           id: Date.now().toString(),
           label: smoothed.label,
-          text: smoothed.label === result.label ? result.reason : "smoothed",
+          text: line,
         },
       ]);
     };
@@ -283,6 +312,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
       if (stopped) return;
       timer = setTimeout(() => {
         const check = overtimeCheck();
+        setCheckerLine("Ambiguous · Break overtime");
+        setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
           {
@@ -524,6 +555,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           Studying {config.subject || "—"} ·{" "}
           <span className={styles.pointsEarned}>+{pointsEarned} points</span>
         </span>
+        <span className={styles.checkerLine}>{checkerLine}</span>
 
         {/* Full focus bar — collapses away */}
         <div
@@ -565,6 +597,15 @@ export default function ActiveSession({ config, onEnd }: Props) {
         onScroll={handleScroll}
         className={`${styles.scrollContent} ${scrolled ? styles.scrollContentCollapsed : ""}`}
       >
+        {fallbackCheck && embedder !== "missing" && embedder !== "checksum" && (
+          <div className={bannerStyles.wrap}>
+            <section className={bannerStyles.card}>
+              <div className={bannerStyles.title}>Reduced accuracy</div>
+              <div className={bannerStyles.sub}>{fallbackAccuracyCopy()}</div>
+            </section>
+          </div>
+        )}
+
         {/* ── Tasks + Captures ── */}
         <div className={styles.columns}>
           <div className={styles.column}>

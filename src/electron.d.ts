@@ -11,22 +11,26 @@ declare interface Window {
       reason: string;
       source: "embedding" | "fallback" | "head";
       fallbackStage: "domain" | "subject" | "todo" | "none" | null;
+      stage: "embedding" | "head" | "cache" | "degraded";
     }>;
     getSidecarStatus: () => Promise<{
       state: "stopped" | "starting" | "ready" | "restarting" | "error";
       error: string | null;
       port: number | null;
+      embedder: "ready" | "missing" | "checksum" | "unknown";
     }>;
     retrySidecar: () => Promise<{
       state: "stopped" | "starting" | "ready" | "restarting" | "error";
       error: string | null;
       port: number | null;
+      embedder: "ready" | "missing" | "checksum" | "unknown";
     }>;
     onSidecarStatus: (
       callback: (status: {
         state: "stopped" | "starting" | "ready" | "restarting" | "error";
         error: string | null;
         port: number | null;
+        embedder: "ready" | "missing" | "checksum" | "unknown";
       }) => void,
     ) => () => void;
     setMiniMode: () => Promise<void>;

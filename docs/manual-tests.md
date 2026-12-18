@@ -10,6 +10,15 @@ python3 python/eval/run_eval.py --fallback-only
 
 The report is the embedding cascade on dataset v2. Screen text is not printed.
 
+## Checker status
+
+The session shows the last check as a label and a stage: Embedding, Head, Cached, or Reduced. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.
+
+1. Start a tracked session with the model installed. After a check, the line under the subject reads On task, Off task, or Ambiguous, plus Embedding, Head, or Cached. The capture row uses the same words.
+2. Leave the screen still. The next checks can read Cached.
+3. Move `resources/models` aside and restart. A banner says the embedding model is missing and checks stay ambiguous. Put the folder back. A file whose hash does not match shows the hash banner instead.
+4. With the model in place, a check that cannot score (the capture service returns the fallback) shows Reduced and a banner that the check used the fallback path. That label is ambiguous.
+
 ## CI eval gate and repo guards
 
 The Ubuntu Python job runs `python python/eval/run_eval.py --gate` after the head is trained, and `python python/eval/repo_guard.py` before that. The gate scores the held-out v2 split and exits non-zero when accuracy drops more than 2 points, false off-task rises more than 1 point, embedding resolution drops more than 10 points, an injection flips, or the dataset fails validation. The guard exits non-zero when git tracks a file under `python/eval/private/`, `python/eval/out/`, `resources/models/`, or `resources/ollama/`, or a file ending in `.onnx`, `.gguf`, `.safetensors`, `.private.jsonl`, or a `.bin` larger than 5 MB. It prints paths only.

@@ -1,4 +1,9 @@
 import path from "node:path";
+import {
+  normalizeStage,
+  type CheckStage,
+  type EmbedderState,
+} from "../checkerStatus";
 
 export type ClassifyResult = {
   label: "on_task" | "off_task" | "ambiguous";
@@ -6,12 +11,14 @@ export type ClassifyResult = {
   reason: string;
   source: "embedding" | "fallback" | "head";
   fallbackStage: "domain" | "subject" | "todo" | "none" | null;
+  stage: CheckStage;
 };
 
 export type SidecarStatus = {
   state: "stopped" | "starting" | "ready" | "restarting" | "error";
   error: string | null;
   port: number | null;
+  embedder: EmbedderState;
 };
 
 export type PythonCandidate = {
@@ -213,7 +220,7 @@ export function safeSidecarLine(line: string, token: string): string | null {
   const record = parsed as Record<string, unknown>;
   if (typeof record.event !== "string" || !SAFE_EVENTS.has(record.event)) return null;
   const safe: Record<string, string | number | null> = { event: record.event };
-  for (const key of ["label", "source", "fallbackStage", "error", "host", "port", "python", "blocks", "words"]) {
+  for (const key of ["label", "source", "stage", "fallbackStage", "error", "host", "port", "python", "blocks", "words"]) {
     const value = record[key];
     if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
     else if (value === null) safe[key] = null;
@@ -240,15 +247,33 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
     record.source === "embedding" || record.source === "fallback" || record.source === "head"
       ? record.source
       : "fallback";
-  const stage = record.fallbackStage;
+  const fallbackRaw = record.fallbackStage;
   const fallbackStage =
-    stage === "domain" || stage === "subject" || stage === "todo" || stage === "none"
-      ? stage
+    fallbackRaw === "domain" || fallbackRaw === "subject" || fallbackRaw === "todo" || fallbackRaw === "none"
+      ? fallbackRaw
       : source === "fallback"
         ? "none"
         : null;
   const safeReason = reason === "no match" ? "undecided" : reason;
-  return { label, confidence, reason: safeReason, source, fallbackStage };
+  return {
+    label,
+    confidence,
+    reason: safeReason,
+    source,
+    fallbackStage,
+    stage: normalizeStage(record.stage, source),
+  };
+}
+
+export function parseHealthBody(body: unknown): { ok: boolean; embedder: EmbedderState } {
+  if (!body || typeof body !== "object") return { ok: false, embedder: "unknown" };
+  const record = body as Record<string, unknown>;
+  if (record.status !== "ok") return { ok: false, embedder: "unknown" };
+  const embedder =
+    record.embedder === "ready" || record.embedder === "missing" || record.embedder === "checksum"
+      ? record.embedder
+      : "unknown";
+  return { ok: true, embedder };
 }
 
 export function unreachableClassify(): ClassifyResult {
@@ -258,12 +283,13 @@ export function unreachableClassify(): ClassifyResult {
     reason: "undecided",
     source: "fallback",
     fallbackStage: "none",
+    stage: "degraded",
   };
 }
 
 export class SidecarSupervisor {
   crashes = 0;
-  status: SidecarStatus = { state: "stopped", error: null, port: null };
+  status: SidecarStatus = { state: "stopped", error: null, port: null, embedder: "unknown" };
   private quitting = false;
 
   markQuitting(): void {
@@ -275,22 +301,23 @@ export class SidecarSupervisor {
       state: this.crashes > 0 ? "restarting" : "starting",
       error: null,
       port: null,
+      embedder: "unknown",
     };
   }
 
-  markReady(port: number): void {
-    this.status = { state: "ready", error: null, port };
+  markReady(port: number, embedder: EmbedderState = "unknown"): void {
+    this.status = { state: "ready", error: null, port, embedder };
   }
 
   markError(error: string): void {
-    this.status = { state: "error", error, port: null };
+    this.status = { state: "error", error, port: null, embedder: "unknown" };
   }
 
   unexpectedExit(): "restart" | "fail" | "ignore" {
     if (this.quitting) return "ignore";
     if (this.crashes === 0) {
       this.crashes = 1;
-      this.status = { state: "restarting", error: null, port: null };
+      this.status = { state: "restarting", error: null, port: null, embedder: "unknown" };
       return "restart";
     }
     this.crashes += 1;
@@ -298,6 +325,7 @@ export class SidecarSupervisor {
       state: "error",
       error: "Screen checks stopped. Restart Flowstate to try again.",
       port: null,
+      embedder: "unknown",
     };
     return "fail";
   }
@@ -305,6 +333,6 @@ export class SidecarSupervisor {
   resetForManualRetry(): void {
     this.quitting = false;
     this.crashes = 0;
-    this.status = { state: "starting", error: null, port: null };
+    this.status = { state: "starting", error: null, port: null, embedder: "unknown" };
   }
 }
