@@ -208,7 +208,7 @@
   font-family: var(--body-text);
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .chipAdd {
@@ -282,7 +282,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-}riot
+}
 
 .subRow {
   display: flex;
@@ -306,20 +306,27 @@
 /* ── Segmented control ── */
 .segmented {
   display: flex;
-  gap: 18px;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--orange-cream-10);
+  border: 1px solid var(--orange-cream-20);
 }
 
 .segment {
   background: transparent;
   border: none;
+  border-radius: 999px;
   font-family: var(--body-text);
   font-size: 15px;
-  color: var(--orange-cream-40);
+  color: var(--orange-cream-60);
   cursor: pointer;
-  padding: 0;
+  padding: 4px 12px;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .segmentActive {
+  background: var(--pink-20);
   color: var(--orange-cream);
 }
 
@@ -404,7 +411,7 @@
 }
 
 .actionRed {
-  color: var(--status-red);
+  color: var(--status-red-text);
 }
 
 .actionRow:hover {
@@ -499,12 +506,12 @@
   background: transparent;
   border: 1px solid rgba(224, 85, 85, 0.3);
   border-radius: 8px;
-  color: #E38C8C;
+  color: var(--status-red-text);
   font-size: 13px;
   padding: 9px 16px;
   cursor: pointer;
   margin-top: 12px;
-  transition: all 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   font-family: var(--body-text);
 }
 

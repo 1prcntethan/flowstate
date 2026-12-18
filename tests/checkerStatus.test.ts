@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  captureDotKind,
   checkSummary,
   fallbackAccuracyCopy,
   normalizeStage,
@@ -30,5 +31,11 @@ describe("checker status copy", () => {
     expect(reducedAccuracyCopy("unknown")).toBeNull();
     expect(fallbackAccuracyCopy()).toMatch(/fallback/);
     expect(fallbackAccuracyCopy()).not.toMatch(/screen/i);
+  });
+
+  it("picks an amber dot for an ambiguous capture", () => {
+    expect(captureDotKind("on_task")).toBe("on");
+    expect(captureDotKind("off_task")).toBe("off");
+    expect(captureDotKind("ambiguous")).toBe("ambiguous");
   });
 });

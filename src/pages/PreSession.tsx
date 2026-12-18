@@ -297,7 +297,7 @@ export default function PreSession({
         <div className={styles.field}>
           <div className={styles.toggleRow}>
             <div className={styles.toggleLeft}>
-              <img className={styles.trackingEye} src="TrackingEye.svg" />
+              <img className={styles.trackingEye} src="TrackingEye.svg" alt="" />
               <div className={styles.toggleText}>
                 <span className={styles.toggleTitle}>Track my screen</span>
                 <span className={styles.toggleDesc}>

@@ -111,11 +111,11 @@ textarea:focus-visible {
   max-width: 450px;
   justify-self: center;
   justify-content: center;
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .primaryBtn:hover {
-  transform: scale(1.05);
+  box-shadow: 0 6px 16px rgba(206, 108, 129, 0.28);
 }
 
 .primaryBtn:disabled {

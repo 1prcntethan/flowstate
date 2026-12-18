@@ -92,7 +92,7 @@
 }
 
 .pointsNeg {
-  color: var(--status-red);
+  color: var(--status-red-text);
 }
 
 /* ── Stat cards ── */
@@ -311,7 +311,7 @@
 .sessionGreen {
   color: var(--status-green);
   font-size: 80px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }
@@ -319,15 +319,15 @@
 .sessionAmber {
   color: var(--status-amber);
   font-size: 80px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }
 
 .sessionRed {
-  color: var(--status-red);
+  color: var(--status-red-text);
   font-size: 80px;
-  font-family: var(--display-text);
+  font-family: var(--heading-text);
   letter-spacing: 0.05em;
   font-weight: 500;
 }

@@ -46,7 +46,7 @@
   border: 1px solid var(--status-red);
   border-radius: 10px;
   padding: 10px 18px;
-  color: var(--status-red);
+  color: var(--status-red-text);
   font-size: 14px;
   font-family: var(--body-text, sans-serif);
   text-align: center;
@@ -129,11 +129,11 @@
   font-family: var(--body-text, sans-serif);
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.resumeBtn:hover { 
-  transform: scale(1.02);
+.resumeBtn:hover {
+  box-shadow: 0 6px 16px rgba(206, 108, 129, 0.28);
 }
 
 .resumeBtnOvertime {
@@ -151,7 +151,7 @@
 .endBtn {
   background: none;
   border: none;
-  color: var(--status-red);
+  color: var(--status-red-text);
   font-size: 13px;
   font-family: var(--body-text, sans-serif);
   cursor: pointer;

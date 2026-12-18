@@ -61,7 +61,7 @@
   padding: 5px 20px;
   cursor: pointer;
   font-family: var(--body-text);
-  transition: all 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .headerBtn:hover {
@@ -71,7 +71,7 @@
 .headerBtnActive {
   background: var(--pink-20);
   border-color: var(--pink-40);
-  color: var(--pink, --pink);
+  color: var(--pink);
 }
 
 /* ── Scroll container ── */
@@ -106,7 +106,7 @@
   padding: 50px 20px 10px;
   gap: 8px;
   border-color: var(--dark-purple);
-  transition: all 0.3s ease;
+  transition: padding 0.3s ease, gap 0.3s ease, align-items 0.3s ease;
 }
 
 .timerBlockCollapsed {
@@ -143,8 +143,9 @@
 .timerDisplay {
   font-family: var(--heading-text, serif);
   font-size: 64px;
-  color: white;
+  color: var(--orange-cream);
   font-weight: bold;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: 0.05em;
   transition: none;
@@ -159,7 +160,7 @@
 
 .timerLabel {
   font-size: 14px;
-  color: var(--orange-cream-20);
+  color: var(--orange-cream-60);
   font-family: var(--body-text, sans-serif);
   letter-spacing: 0.04em;
 }
@@ -178,7 +179,7 @@
 .statusBadge {
   max-height: 60px;
   overflow: hidden;
-  transition: all 0.2s ease;
+  transition: opacity 0.2s ease, max-height 0.2s ease;
 }
 
 /* ── Inline bar (only shown when collapsed) ── */
@@ -218,8 +219,8 @@
 }
 .statusOff {
   background: var(--captures-statusOff);
-  color: var(--status-red);
-  border: 1px solid var(--status-red);
+  color: var(--status-red-text);
+  border: 1px solid var(--status-red-text);
 }
 
 .statusDot {
@@ -231,7 +232,7 @@
 
 .sessionSubtitle {
   font-size: 14px;
-  color: var(--orange-cream-20);
+  color: var(--orange-cream-60);
   font-family: var(--body-text, sans-serif);
   transition: font-size 0.25s;
 }
@@ -240,10 +241,48 @@
 }
 
 .checkerLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--orange-cream-10);
+  border: 1px solid var(--orange-cream-20);
   font-size: 12px;
   color: var(--orange-cream-70);
   font-family: var(--body-text, sans-serif);
-  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkerDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-amber);
+  flex-shrink: 0;
+}
+
+.checkerDotOn {
+  background: var(--status-green);
+}
+
+.checkerDotOff {
+  background: var(--status-red-text);
+}
+
+.checkerDotAmbiguous {
+  background: var(--status-amber);
+}
+
+.checkerDotLive {
+  animation: checkerPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes checkerPulse {
+  0%,
+  100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 /* ── Collapse-away elements ── */
@@ -290,7 +329,7 @@
 
 .focusLabel {
   font-size: 14px;
-  color: var(--orange-cream-20);
+  color: var(--orange-cream-60);
   font-family: var(--body-text, sans-serif);
 }
 
@@ -310,6 +349,7 @@
 .focusBarFill {
   height: 100%;
   border-radius: 8px;
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 40%, transparent);
   transition: width 0.6s ease;
 }
 
@@ -317,7 +357,7 @@
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: var(--orange-cream-30);
+  color: var(--orange-cream-60);
   margin-top: 4px;
   font-family: var(--body-text, sans-serif);
 }
@@ -350,7 +390,7 @@
 
 .emptyState {
   font-size: 12px;
-  color: var(--orange-cream-20);
+  color: var(--orange-cream-60);
   font-family: var(--body-text, sans-serif);
   font-style: italic;
 }
@@ -361,12 +401,12 @@
   align-items: center;
   gap: 10px;
   background: transparent;
-  border: 1px solid var(--orange-cream-50);
+  border: 1px solid var(--orange-cream-20);
   border-radius: 12px;
   padding: 12px 12px;
   cursor: pointer;
   text-align: left;
-  transition: all 0.12s;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
   width: 100%;
   height: 45px;
 }
@@ -385,9 +425,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--orange-cream-30);
   flex-shrink: 0;
-  transition:
-    all 0.15s,
-    border-color 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .taskCircleDone {
@@ -444,7 +482,7 @@
   background: var(--status-green);
 }
 .captureDotOff {
-  background: var(--status-red);
+  background: var(--status-red-text);
 }
 
 .captureText {
@@ -485,11 +523,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s;
-  backdrop-filter: blur(4px);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .backToTop:hover {
-  background: var(--orange-cream-0);
+  background: var(--orange-cream-20);
 }
 
 /* ── bottom bar ── */
@@ -516,23 +553,35 @@
   font-family: var(--body-text, sans-serif);
   padding: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
 
 .breakBtn:hover {
   background: var(--orange-cream-20);
 }
 
+.breakBtnDisabled,
+.breakBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.breakBtnDisabled:hover,
+.breakBtn:disabled:hover {
+  background: transparent;
+}
+
 .endBtn {
   background: var(--pink-10);
   border: 1px solid var(--pink-20);
   border-radius: 10px;
-  color: var(--pink, --pink);
+  color: var(--pink);
   font-size: 13px;
   font-family: var(--body-text, sans-serif);
   padding: 11px 20px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .endBtn:hover {

@@ -28,6 +28,7 @@ import {
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
 import { isSkipped } from "../checkFlight";
 import {
+  captureDotKind,
   checkSummary,
   fallbackAccuracyCopy,
   type EmbedderState,
@@ -62,10 +63,10 @@ function getGrade(pct: number): string {
   return "F";
 }
 
-function getGradeColor(grade: string): string {
+function getGradeColor(grade: string, surface: "ink" | "fill"): string {
   if (grade === "S" || grade === "A") return "var(--status-green)";
   if (grade === "B" || grade === "C") return "var(--status-amber)";
-  return "var(--status-red)";
+  return surface === "fill" ? "var(--status-red)" : "var(--status-red-text)";
 }
 
 export default function ActiveSession({ config, onEnd }: Props) {
@@ -392,6 +393,16 @@ export default function ActiveSession({ config, onEnd }: Props) {
     taskStatus === null ? "No checks yet" : taskStatus ? "On task" : "Off task";
   const statusClass =
     taskStatus === null ? "" : taskStatus ? styles.statusOn : styles.statusOff;
+  const latestLabel: CheckLabel | null = captures.length
+    ? captures[captures.length - 1].label
+    : null;
+  const checkerKind = latestLabel ? captureDotKind(latestLabel) : "ambiguous";
+  const checkerDotClass =
+    checkerKind === "on"
+      ? styles.checkerDotOn
+      : checkerKind === "off"
+        ? styles.checkerDotOff
+        : styles.checkerDotAmbiguous;
 
   const toggleTodoDone = (id: string) => {
     setTodos((prev) => toggleTodo(prev, id, new Date().toISOString()));
@@ -525,7 +536,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     <div className="page">
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <img src="/logo512.svg" className={styles.pageLogo} />
+          <img src="/logo512.svg" className={styles.pageLogo} alt="" />
           {/* Badge slides in when collapsed */}
           <div
             className={`${styles.headerBadge} ${scrolled ? styles.headerBadgeVisible : ""} ${statusClass}`}
@@ -568,7 +579,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
               <div
                 className={styles.focusBarFill}
                 style={{
-                  background: grade ? getGradeColor(grade) : "var(--orange-cream-20)",
+                  background: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
+                  color: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
                   width: `${scored.noData ? 0 : curvedScore}%`,
                 }}
               />
@@ -576,7 +588,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           </div>
           <span
             className={`${styles.inlineGrade} ${scrolled ? styles.inlineGradeVisible : ""}`}
-            style={{ color: grade ? getGradeColor(grade) : "var(--orange-cream-20)" }}
+            style={{ color: grade ? getGradeColor(grade, "ink") : "var(--orange-cream-60)" }}
           >
             {scored.noData ? "No checks yet" : `On track for ${grade}`}
           </span>
@@ -602,7 +614,12 @@ export default function ActiveSession({ config, onEnd }: Props) {
           Studying {config.subject || "—"} ·{" "}
           <span className={styles.pointsEarned}>+{pointsEarned} points</span>
         </span>
-        <span className={styles.checkerLine}>{checkerLine}</span>
+        <span className={styles.checkerLine}>
+          <span
+            className={`${styles.checkerDot} ${checkerDotClass} ${trackingPaused ? "" : styles.checkerDotLive}`}
+          />
+          {checkerLine}
+        </span>
 
         {/* Full focus bar — collapses away */}
         <div
@@ -612,7 +629,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             <span className={styles.focusLabel}>Focus score</span>
             <span
               className={styles.gradeLabel}
-              style={{ color: grade ? getGradeColor(grade) : "var(--orange-cream-20)" }}
+              style={{ color: grade ? getGradeColor(grade, "ink") : "var(--orange-cream-60)" }}
             >
               {scored.noData
                 ? "No checks yet"
@@ -625,7 +642,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
             <div
               className={styles.focusBarFill}
               style={{
-                background: grade ? getGradeColor(grade) : "var(--orange-cream-20)",
+                background: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
+                color: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
                 width: `${scored.noData ? 0 : curvedScore}%`,
               }}
             />
@@ -685,7 +703,13 @@ export default function ActiveSession({ config, onEnd }: Props) {
                 }`}
               >
                 <span
-                  className={`${styles.captureDot} ${c.label === "off_task" ? styles.captureDotOff : styles.captureDotOn}`}
+                  className={`${styles.captureDot} ${
+                    captureDotKind(c.label) === "off"
+                      ? styles.captureDotOff
+                      : captureDotKind(c.label) === "ambiguous"
+                        ? styles.captureDotAmbiguous
+                        : styles.captureDotOn
+                  }`}
                 />
                 <span className={styles.captureText}>{c.text}</span>
               </div>
