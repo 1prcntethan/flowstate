@@ -114,6 +114,24 @@ export const CLASSIFY_TIMEOUT_MS = 20_000;
 /** Session start and end do not capture the screen. */
 export const SESSION_TIMEOUT_MS = 8_000;
 
+const SHORT_SESSION_INTERVAL: CheckInterval = { minMs: 40_000, maxMs: 80_000 };
+const MEDIUM_SESSION_INTERVAL: CheckInterval = { minMs: 50_000, maxMs: 115_000 };
+const LONG_SESSION_INTERVAL: CheckInterval = {
+  minMs: CHECK_INTERVAL_MIN_MS,
+  maxMs: CHECK_INTERVAL_MAX_MS,
+};
+
+/**
+ * On-task and break-overtime draws follow the planned session length.
+ * A non-positive or non-finite length keeps the 60–150 second range.
+ */
+export function checkIntervalForDuration(durationMinutes: number): CheckInterval {
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return LONG_SESSION_INTERVAL;
+  if (durationMinutes <= 30) return SHORT_SESSION_INTERVAL;
+  if (durationMinutes < 60) return MEDIUM_SESSION_INTERVAL;
+  return LONG_SESSION_INTERVAL;
+}
+
 /** Uniform over the inclusive second range. The default is 60, 61, …, 150 seconds. */
 export function nextCheckDelayMs(
   random: () => number = Math.random,

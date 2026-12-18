@@ -11,7 +11,7 @@ export type SessionConfig = {
   breakMode: BreakMode
   todos: TodoItem[]
   trackingEnabled: boolean
-  /** Omitted draws use the default 60–150 second range. */
+  /** Omitted draws follow the session length. An explicit range replaces that. */
   checkInterval?: CheckInterval
 }
 
