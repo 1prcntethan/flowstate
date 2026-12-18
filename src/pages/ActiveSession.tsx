@@ -9,6 +9,7 @@ import MiniSession from "../components/MiniSession";
 import {
   SESSION_CLOCK_PAUSES_ON_BREAK,
   AFK_POLL_MS,
+  checkIntervalForDuration,
   nextCheckDelayMs,
   afkCheckAction,
   answerAfkPrompt,
@@ -92,7 +93,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const sessionIdRef = useRef(crypto.randomUUID());
   const endedRef = useRef(false);
   const checkInFlightRef = useRef(false);
-  const checkInterval = config.checkInterval;
+  const checkInterval = useMemo(
+    () => config.checkInterval ?? checkIntervalForDuration(config.durationMinutes),
+    [config.durationMinutes, config.checkInterval?.minMs, config.checkInterval?.maxMs],
+  );
   timeLeftRef.current = timeLeft;
   todosRef.current = todos;
 
@@ -343,7 +347,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
   }, [timeLeft]);
 
   useEffect(() => {
-    // allotted break records nothing; overtime uses a fresh 60–150s draw each check
+    // allotted break records nothing; overtime draws again from the session interval
     if (!breakOvertime) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;

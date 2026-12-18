@@ -46,11 +46,13 @@ On the Linux box used for this change, the default command finished 120 checks i
 
 ## Check timing
 
-Checks stay on the random 60–150 second draw unless a session passes a different range. A check that is still running causes the next tick to be skipped, and that skip is not added to the capture list. A check that does not finish within 20 seconds is recorded as ambiguous. Two checks cannot run at once.
+The gap between on-task checks follows the planned session length, unless the session passes its own range. 30 minutes or less draws 40 to 80 seconds. 31 to 59 minutes, including the 45 minute preset, draws 50 to 115 seconds. 60 minutes or longer draws 60 to 150 seconds. Break overtime uses that same range. A check that is still running causes the next tick to be skipped, and that skip is not added to the capture list. A check that does not finish within 20 seconds is recorded as ambiguous. Two checks cannot run at once.
 
-1. Start a tracked session. Captures arrive tens of seconds apart, not in a burst.
-2. If a check is slow, the sidecar log can say `classify_busy` or the app log can say `check_skipped`. The capture list does not gain a row for that skip.
-3. A check that cannot finish stays ambiguous. It is not marked off task.
+1. Start a tracked session of 25 or 30 minutes. The first capture appears between 40 and 80 seconds, and the next gap stays in that range.
+2. Start a tracked session of 45 minutes. Captures arrive 50 to 115 seconds apart.
+3. Start a tracked session of 60 or 90 minutes. Captures arrive 60 to 150 seconds apart.
+4. If a check is slow, the sidecar log can say `classify_busy` or the app log can say `check_skipped`. The capture list does not gain a row for that skip.
+5. A check that cannot finish stays ambiguous. It is not marked off task.
 
 ## Session start and end
 
@@ -153,12 +155,12 @@ The first command prints `calibrate` for the tune split, including a Pareto list
 
 ## Randomized check interval
 
-Screen checks and break-overtime checks each wait for a new draw from 60 to 150 seconds. The gap is not 10 seconds, and two gaps in a row do not have to match. The model-ready line can still refresh about every 10 seconds. The draw is not printed.
+Screen checks and break-overtime checks each wait for a new draw from the session-length range: 40 to 80 seconds at 30 minutes or less, 50 to 115 seconds at 31 to 59 minutes, and 60 to 150 seconds at 60 minutes or longer. The gap is not 10 seconds, and two gaps in a row do not have to match. The model-ready line can still refresh about every 10 seconds. The draw is not printed.
 
-1. Start a tracked session. Wait 30 seconds. The capture list should still be empty.
+1. Start a tracked 60 minute session. Wait 30 seconds. The capture list should still be empty.
 2. Keep waiting. The first capture should appear sometime between 60 and 150 seconds, not on a 10 second mark.
 3. Note the gap to the next capture. It should also fall between 60 and 150 seconds, and it does not have to equal the first gap.
-4. Take a break with a limit. During the allotted break, no new capture is added. After the limit, the next row is an ambiguous break-overtime check, again 60 to 150 seconds later, and the one after that uses a new gap.
+4. Take a break with a limit. During the allotted break, no new capture is added. After the limit, the next row is an ambiguous break-overtime check, again 60 to 150 seconds later, and the one after that uses a new gap. A 45 minute session uses 50 to 115 seconds for that overtime gap. A session of 30 minutes or less uses 40 to 80 seconds.
 
 ## C10 cascade
 

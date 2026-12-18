@@ -17,6 +17,7 @@ import {
   afkCheckAction,
   answerAfkPrompt,
   initialAfkState,
+  checkIntervalForDuration,
   nextCheckDelayMs,
   overtimeCheck,
   stepAfk,
@@ -77,6 +78,35 @@ describe("focus weights and curve", () => {
     const fromOvertime = scoreSession([overtime], 0);
     const fromAmbiguous = scoreSession([{ label: "ambiguous" }], 0);
     expect(fromOvertime).toEqual(fromAmbiguous);
+  });
+
+  it("scales the check interval with session length", () => {
+    expect(checkIntervalForDuration(20)).toEqual({ minMs: 40_000, maxMs: 80_000 });
+    expect(checkIntervalForDuration(30)).toEqual({ minMs: 40_000, maxMs: 80_000 });
+    expect(checkIntervalForDuration(0.5)).toEqual({ minMs: 40_000, maxMs: 80_000 });
+    expect(checkIntervalForDuration(31)).toEqual({ minMs: 50_000, maxMs: 115_000 });
+    expect(checkIntervalForDuration(45)).toEqual({ minMs: 50_000, maxMs: 115_000 });
+    expect(checkIntervalForDuration(59)).toEqual({ minMs: 50_000, maxMs: 115_000 });
+    expect(checkIntervalForDuration(60)).toEqual({ minMs: 60_000, maxMs: 150_000 });
+    expect(checkIntervalForDuration(90)).toEqual({ minMs: 60_000, maxMs: 150_000 });
+    expect(checkIntervalForDuration(0)).toEqual({ minMs: 60_000, maxMs: 150_000 });
+    expect(checkIntervalForDuration(-1)).toEqual({ minMs: 60_000, maxMs: 150_000 });
+    expect(checkIntervalForDuration(Number.NaN)).toEqual({ minMs: 60_000, maxMs: 150_000 });
+    expect(checkIntervalForDuration(Number.POSITIVE_INFINITY)).toEqual({
+      minMs: 60_000,
+      maxMs: 150_000,
+    });
+    const short = checkIntervalForDuration(20);
+    const medium = checkIntervalForDuration(45);
+    const long = checkIntervalForDuration(90);
+    expect(nextCheckDelayMs(() => 0, short)).toBe(40_000);
+    expect(nextCheckDelayMs(() => 0.999999, short)).toBe(80_000);
+    expect(nextCheckDelayMs(() => 0, medium)).toBe(50_000);
+    expect(nextCheckDelayMs(() => 0.999999, medium)).toBe(115_000);
+    expect(nextCheckDelayMs(() => 0, long)).toBe(60_000);
+    expect(nextCheckDelayMs(() => 0.999999, long)).toBe(150_000);
+    expect(nextCheckDelayMs(() => 0)).toBe(60_000);
+    expect(nextCheckDelayMs(() => 0.999999)).toBe(150_000);
   });
 
   it("mixes weights before the square-root curve", () => {
