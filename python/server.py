@@ -215,6 +215,15 @@ def _ambiguous() -> dict:
     }
 
 
+def _session_id(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > 80:
+        return None
+    return cleaned
+
+
 def create_app(
     token: str,
     capture=None,
@@ -222,11 +231,37 @@ def create_app(
     classify=None,
     ocr_timeout: float | None = None,
     memory: ScreenCache | None = None,
+    profiles=None,
 ) -> Flask:
     app = Flask(__name__)
     app.config["SIDECAR_TOKEN"] = token or ""
     timeout = OCR_TIMEOUT_SEC if ocr_timeout is None else ocr_timeout
     cache = memory if memory is not None else ScreenCache()
+    holder = {"id": None, "subjects": [], "todos": [], "allowed": []}
+
+    def session_profiles():
+        if profiles is not None:
+            return profiles
+        from classifier import _session_store
+
+        return _session_store()
+
+    def remember_session(session_id: str, subjects: list, todos: list, allowed: list) -> None:
+        holder["id"] = session_id
+        holder["subjects"] = subjects
+        holder["todos"] = todos
+        holder["allowed"] = allowed
+
+    def forget_session() -> None:
+        holder["id"] = None
+        holder["subjects"] = []
+        holder["todos"] = []
+        holder["allowed"] = []
+        cache.clear()
+        try:
+            session_profiles().clear()
+        except Exception:
+            log_event("session_end", error="profile_clear_failed")
 
     def do_capture():
         return (capture or take_screenshot)()
@@ -247,6 +282,43 @@ def create_app(
         if not tokens_match(app.config["SIDECAR_TOKEN"], presented_token(request.headers.get("Authorization"))):
             return jsonify({"error": "unauthorized"}), 401
         return None
+
+    @app.post("/session/start")
+    def session_start():
+        from classifier import sanitize_allowed, sanitize_subjects, sanitize_todos
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            payload = {}
+        session_id = _session_id(payload.get("sessionId"))
+        if session_id is None:
+            return jsonify({"ok": False, "expansion": "off"}), 400
+        subjects = sanitize_subjects(payload.get("subjects"))
+        todos = [{"text": text} for text in sanitize_todos(payload.get("todos"))]
+        allowed = sanitize_allowed(payload.get("allowed"))
+        forget_session()
+        remember_session(session_id, subjects, todos, allowed)
+        try:
+            session_profiles().profile(subjects, todos)
+        except Exception as exc:
+            log_event("session_start", expansion="off", error=type(exc).__name__)
+        else:
+            log_event("session_start", expansion="off")
+        return jsonify({"ok": True, "expansion": "off"})
+
+    @app.post("/session/end")
+    def session_end():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            payload = {}
+        session_id = _session_id(payload.get("sessionId"))
+        if session_id is None:
+            return jsonify({"ok": False}), 400
+        if holder["id"] is not None and session_id != holder["id"]:
+            return jsonify({"ok": False}), 409
+        forget_session()
+        log_event("session_end")
+        return jsonify({"ok": True})
 
     @app.get("/health")
     def health():

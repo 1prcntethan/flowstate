@@ -7,7 +7,11 @@ import {
   classifyRequest,
   healthRequest,
   normalizeClassifyResult,
+  normalizeSessionEnd,
+  normalizeSessionStart,
   parseHealthBody,
+  sessionEndRequest,
+  sessionStartRequest,
   parseReadyLine,
   pythonLaunchCandidates,
   resolveSidecarLaunch,
@@ -148,6 +152,30 @@ describe("sidecar ready line and auth", () => {
     expect(parseHealthBody({ status: "ok" })).toEqual({ ok: true, embedder: "unknown" });
     expect(parseHealthBody({ status: "down", embedder: "ready" })).toEqual({ ok: false, embedder: "unknown" });
     expect(parseHealthBody("ok")).toEqual({ ok: false, embedder: "unknown" });
+  });
+
+  it("starts a session with the lists and ends it without expansion", () => {
+    const start = sessionStartRequest(9, "token", {
+      sessionId: "session-1",
+      subjects: ["Math"],
+      todos: [{ text: "worksheet" }],
+      allowed: ["Discord"],
+    });
+    expect(start.url).toBe("http://127.0.0.1:9/session/start");
+    expect(JSON.parse(start.body)).toEqual({
+      sessionId: "session-1",
+      subjects: ["Math"],
+      todos: [{ text: "worksheet" }],
+      allowed: ["Discord"],
+    });
+    expect(sessionEndRequest(9, "token", "session-1").url).toBe("http://127.0.0.1:9/session/end");
+    expect(normalizeSessionStart({ ok: true, expansion: "ready" })).toEqual({ ok: true, expansion: "off" });
+    expect(normalizeSessionStart({ ok: false })).toEqual({ ok: false, expansion: "off" });
+    expect(normalizeSessionEnd({ ok: true })).toEqual({ ok: true });
+    expect(normalizeSessionEnd(null)).toEqual({ ok: false });
+    const logged = safeSidecarLine('{"event":"session_start","expansion":"off","subjects":["Math"]}', "token");
+    expect(logged).toContain("session_start");
+    expect(logged).not.toContain("Math");
   });
 });
 

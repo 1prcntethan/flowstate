@@ -147,6 +147,10 @@ class SessionProfiles:
         self._prototypes = PrototypeSet(categories, self._embedder.embed(texts))
         return self._prototypes
 
+    def clear(self) -> None:
+        """Drop session topic vectors. The shared distraction prototypes stay."""
+        self._profiles.clear()
+
     def _weights(self, topic_count: int, expansion_count: int, dtype):
         import numpy as np
 

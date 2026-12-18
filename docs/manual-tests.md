@@ -10,6 +10,14 @@ python3 python/eval/run_eval.py --fallback-only
 
 The report is the embedding cascade on dataset v2. Screen text is not printed.
 
+## Session start and end
+
+Starting a session sends the subject, the todos, and the allowed list to the checker on this computer. Ending the session drops that snapshot and the unchanged-screen cache. The lists are not written to a log. There is no text-model topic expansion.
+
+1. Start a tracked session. The sidecar log has `session_start` with `expansion` `off`. The line has no subject, todo, or app name.
+2. Leave the screen still so a check is cached, then end the session and start another. The first check of the new session is a full check, not a reused label from the previous one.
+3. Change the allowed list in Settings during a session. The next check still uses the new list. Ending the session drops it.
+
 ## Checker status
 
 The session shows the last check as a label and a stage: Embedding, Head, Cached, or Reduced. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.

@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("electronAPI", {
   classify: (payload: any) => ipcRenderer.invoke("session:classify", payload),
+  startSession: (payload: {
+    sessionId: string;
+    subjects: string[];
+    todos: { text: string }[];
+    allowed?: string[];
+  }) => ipcRenderer.invoke("session:start", payload),
+  endSession: (sessionId: string) => ipcRenderer.invoke("session:end", sessionId),
   setMiniMode: () => ipcRenderer.invoke("window:mini"),
   setExpandMode: () => ipcRenderer.invoke("window:expand"),
   signUp: (email: string, password: string) =>

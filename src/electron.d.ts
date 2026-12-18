@@ -1,5 +1,12 @@
 declare interface Window {
   electronAPI: {
+    startSession: (payload: {
+      sessionId: string;
+      subjects: string[];
+      todos: { text: string }[];
+      allowed?: string[];
+    }) => Promise<{ ok: boolean; expansion: "off" }>;
+    endSession: (sessionId: string) => Promise<{ ok: boolean }>;
     classify: (payload: {
       subjects: string[];
       todos: { text: string }[];
