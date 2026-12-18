@@ -10,6 +10,14 @@ python3 python/eval/run_eval.py --fallback-only
 
 The report is the embedding cascade on dataset v2. Screen text is not printed.
 
+## CI eval gate and repo guards
+
+The Ubuntu Python job runs `python python/eval/run_eval.py --gate` after the head is trained, and `python python/eval/repo_guard.py` before that. The gate scores the held-out v2 split and exits non-zero when accuracy drops more than 2 points, false off-task rises more than 1 point, embedding resolution drops more than 10 points, an injection flips, or the dataset fails validation. The guard exits non-zero when git tracks a file under `python/eval/private/`, `python/eval/out/`, `resources/models/`, or `resources/ollama/`, or a file ending in `.onnx`, `.gguf`, `.safetensors`, `.private.jsonl`, or a `.bin` larger than 5 MB. It prints paths only.
+
+1. `python3 python/eval/repo_guard.py` prints `repo_guard: pass`.
+2. `python3 python/eval/run_eval.py --gate` prints `gate: pass` and does not print screen text.
+3. The unit tests cover a worsened gate and a tracked weight file. Do not push a branch that adds a weight file to watch CI go red.
+
 ## C2 eval harness
 
 ```bash
