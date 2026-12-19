@@ -75,6 +75,8 @@ typings/
 
 # Serverless directories
 .serverless/
+.aws-sam/
+backend/samconfig.toml
 
 # FuseBox cache
 .fusebox/

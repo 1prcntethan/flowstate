@@ -1,0 +1,156 @@
+import type { TodoRecord } from "./profile";
+
+export const RESERVED_USERNAMES = new Set(["admin", "flowstate", "support", "me", "system", "mod", "root"]);
+const USERNAME = /^[a-z0-9_.]{3,20}$/;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const WEEK_KEY = /^\d{4}-W\d{2}$/;
+
+export function normalizeUsername(raw: unknown): { ok: true; username: string } | { ok: false; error: string } {
+  if (typeof raw !== "string") return { ok: false, error: "Username must be a string" };
+  const username = raw.trim().toLowerCase();
+  if (!USERNAME.test(username)) {
+    return { ok: false, error: "Username must be 3-20 characters: lowercase letters, numbers, underscore, or dot" };
+  }
+  if (RESERVED_USERNAMES.has(username)) return { ok: false, error: "Username is reserved" };
+  return { ok: true, username };
+}
+
+export function normalizeSubjects(raw: unknown): { ok: true; subjects: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw)) return { ok: false, error: "Subjects must be an array" };
+  if (raw.length > 30) return { ok: false, error: "At most 30 subjects" };
+  const subjects: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string") return { ok: false, error: "Each subject must be a string" };
+    const subject = item.trim();
+    if (!subject) return { ok: false, error: "Subjects must be non-empty" };
+    if (subject.length > 60) return { ok: false, error: "Each subject must be at most 60 characters" };
+    if (seen.has(subject)) return { ok: false, error: "Subjects must be unique" };
+    seen.add(subject);
+    subjects.push(subject);
+  }
+  return { ok: true, subjects };
+}
+
+export function normalizeTodos(raw: unknown): { ok: true; todos: TodoRecord[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw)) return { ok: false, error: "Todos must be an array" };
+  if (raw.length > 50) return { ok: false, error: "At most 50 todos" };
+  const todos: TodoRecord[] = [];
+  let active = 0;
+  for (const [index, item] of raw.entries()) {
+    if (!item || typeof item !== "object") return { ok: false, error: "Each todo must be an object" };
+    const row = item as Record<string, unknown>;
+    if (typeof row.text !== "string") return { ok: false, error: "Each todo needs text" };
+    const text = row.text.trim();
+    if (text.length < 1 || text.length > 100) {
+      return { ok: false, error: "Each todo must be 1-100 characters" };
+    }
+    const done = row.done === true;
+    if (!done) active += 1;
+    const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : `todo-${index + 1}`;
+    const order = typeof row.order === "number" && Number.isFinite(row.order) ? row.order : index;
+    const todo: TodoRecord = { id, text, done, order };
+    if (typeof row.completedAt === "string" && row.completedAt) todo.completedAt = row.completedAt;
+    todos.push(todo);
+  }
+  if (active > 10) return { ok: false, error: "At most 10 active todos" };
+  return { ok: true, todos };
+}
+
+export function isDayKey(value: string): boolean {
+  if (!DAY_KEY.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+export function isWeekKey(value: string): boolean {
+  if (!WEEK_KEY.test(value)) return false;
+  const week = Number(value.slice(6));
+  return week >= 1 && week <= 53;
+}
+
+export type SessionInput = {
+  durationMinutes: number;
+  subject: string;
+  onTaskPercent: number;
+  coinsDelta: number;
+  newStreak: number;
+  todayKey: string;
+  weekKey: string;
+  completedTodosCount?: number;
+  startedAt?: string;
+  endedAt?: string;
+};
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function optionalIso(value: unknown): string | undefined | null {
+  if (value == null) return undefined;
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return null;
+  return new Date(value).toISOString();
+}
+
+export function normalizeSession(raw: unknown): { ok: true; session: SessionInput } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") return { ok: false, error: "Session body must be an object" };
+  const body = raw as Record<string, unknown>;
+  if (!finiteNumber(body.durationMinutes) || body.durationMinutes <= 0 || body.durationMinutes > 1440) {
+    return { ok: false, error: "durationMinutes must be between 0 and 1440" };
+  }
+  if (typeof body.subject !== "string" || !body.subject.trim() || body.subject.trim().length > 60) {
+    return { ok: false, error: "subject must be 1-60 characters" };
+  }
+  if (!finiteNumber(body.onTaskPercent) || body.onTaskPercent < 0 || body.onTaskPercent > 100) {
+    return { ok: false, error: "onTaskPercent must be between 0 and 100" };
+  }
+  if (!finiteNumber(body.coinsDelta)) return { ok: false, error: "coinsDelta must be a number" };
+  if (!finiteNumber(body.newStreak) || !Number.isInteger(body.newStreak) || body.newStreak < 0) {
+    return { ok: false, error: "newStreak must be an integer of at least 0" };
+  }
+  if (typeof body.todayKey !== "string" || !isDayKey(body.todayKey)) {
+    return { ok: false, error: "todayKey must be YYYY-MM-DD" };
+  }
+  if (typeof body.weekKey !== "string" || !isWeekKey(body.weekKey)) {
+    return { ok: false, error: "weekKey must be YYYY-Www" };
+  }
+  const session: SessionInput = {
+    durationMinutes: body.durationMinutes,
+    subject: body.subject.trim(),
+    onTaskPercent: body.onTaskPercent,
+    coinsDelta: body.coinsDelta,
+    newStreak: body.newStreak,
+    todayKey: body.todayKey,
+    weekKey: body.weekKey,
+  };
+  if (body.completedTodosCount != null) {
+    if (!finiteNumber(body.completedTodosCount) || !Number.isInteger(body.completedTodosCount) || body.completedTodosCount < 0) {
+      return { ok: false, error: "completedTodosCount must be an integer of at least 0" };
+    }
+    session.completedTodosCount = body.completedTodosCount;
+  }
+  const startedAt = optionalIso(body.startedAt);
+  const endedAt = optionalIso(body.endedAt);
+  if (startedAt === null || endedAt === null) return { ok: false, error: "startedAt and endedAt must be ISO timestamps" };
+  if (startedAt && endedAt && endedAt < startedAt) return { ok: false, error: "endedAt must be after startedAt" };
+  if (startedAt) session.startedAt = startedAt;
+  if (endedAt) session.endedAt = endedAt;
+  return { ok: true, session };
+}
+
+export function applySession(profile: {
+  coins: number;
+  todayKey: string;
+  todayMinutes: number;
+  weekKey: string;
+  weekMinutes: number;
+}, session: SessionInput): { ok: true; coins: number; todayMinutes: number; weekMinutes: number } | { ok: false; error: string } {
+  const coins = profile.coins + session.coinsDelta;
+  if (coins < 0) return { ok: false, error: "coinsDelta would make coins negative" };
+  return {
+    ok: true,
+    coins,
+    todayMinutes: profile.todayKey === session.todayKey ? profile.todayMinutes + session.durationMinutes : session.durationMinutes,
+    weekMinutes: profile.weekKey === session.weekKey ? profile.weekMinutes + session.durationMinutes : session.durationMinutes,
+  };
+}
