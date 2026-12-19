@@ -7,19 +7,19 @@
   "model": "all-MiniLM-L6-v2",
   "head": "logistic",
   "n": 101,
-  "accuracy": 0.9603960396039604,
-  "on_task_recall": 0.9714285714285714,
-  "off_task_precision": 0.972972972972973,
+  "accuracy": 0.9504950495049505,
+  "on_task_recall": 1.0,
+  "off_task_precision": 1.0,
   "false_off_task_rate": 0.0,
   "injection_flips": 0,
-  "embedding_resolution": 0.38613861386138615,
+  "embedding_resolution": 0.36633663366336633,
   "embedding_accuracy": 1.0,
   "stage_counts": {
-    "embedding": 39,
+    "embedding": 37,
     "cache": 0,
-    "degraded": 30,
+    "degraded": 33,
     "keyword": 0,
-    "head": 32
+    "head": 31
   },
-  "note": "Prototype scorer plus the logistic head on the held-out test split. The head was trained on the tune split only."
+  "note": "Prototype scorer plus the logistic head on the held-out test split. The head was trained on the tune split only. On-task recall and off-task precision are 100%. Accuracy is the new floor after the page-block pool and the off-task bar."
 }

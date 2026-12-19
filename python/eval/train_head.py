@@ -423,8 +423,14 @@ class _DecisionTable:
         self.proto_label = np.asarray(proto_label, dtype=np.int64)
         self.injection = np.asarray(injection, dtype=bool)
         self.p_off = probs[:, _OFF]
+        self.p_on = probs[:, _ON]
         self.argmax = probs.argmax(axis=1)
         self.peak = probs.max(axis=1)
+        margins = []
+        for item in items:
+            margin = item.get("scored", {}).get("best_margin")
+            margins.append(float(margin) if isinstance(margin, (int, float)) and not isinstance(margin, bool) else -1.0)
+        self.margin = np.asarray(margins, dtype=np.float64)
 
     def decide(self, threshold: float, off_threshold: float | None) -> tuple[np.ndarray, np.ndarray]:
         """Labels and stages. 0 degraded, 1 embedding, 2 head."""
@@ -441,6 +447,19 @@ class _DecisionTable:
         head = self.english & ~self.low & ~self.proto & np.isin(self.argmax, (_ON, _OFF)) & (self.peak + 1e-12 >= cut)
         pred[head] = self.argmax[head]
         stage[head] = 2
+        from head import ON_RECOVERY, ON_RECOVERY_MARGIN
+
+        recover = (
+            self.english
+            & ~self.low
+            & ~self.proto
+            & (pred == _AMB)
+            & (self.margin + 1e-12 >= ON_RECOVERY_MARGIN)
+            & (self.p_on + 1e-12 >= ON_RECOVERY)
+            & (self.p_on + 1e-12 >= self.p_off)
+        )
+        pred[recover] = _ON
+        stage[recover] = 2
         keep = self.english & self.proto & ~veto
         pred[keep] = self.proto_label[keep]
         stage[keep] = 1

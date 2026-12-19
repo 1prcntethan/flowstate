@@ -38,8 +38,8 @@ _BASE_FEATURES = (
     "low_text",
 )
 _SCALAR_FEATURES = _BASE_FEATURES + tuple(f"proto_{name}" for name in CATEGORIES)
-# A weight-pooled block embedding. The head can use the screen's own wording,
-# not only its cosine to the prototype list. Names stay stable for the saved file.
+# A pool of the page blocks. Chrome is left out when the screen also has page text,
+# so a bookmark strip cannot rewrite the screen embedding. Names stay stable.
 _POOL_FEATURES = tuple(f"pool_{index:03d}" for index in range(DIM))
 FEATURE_NAMES = _SCALAR_FEATURES + _POOL_FEATURES
 _ENGLISH_HINTS = (" the ", " and ", " to ", " of ", " for ", " is ", " in ", " that ")
@@ -72,7 +72,7 @@ def short_line_fraction(text: object) -> float:
 
 
 def pooled_embedding(monitors: list[dict]) -> np.ndarray:
-    """One embedding of the screen. Heavier blocks count more. Position is not used."""
+    """One embedding of the page blocks. Chrome counts only when the screen has no page block."""
     chunks = []
     weights = []
     for monitor in monitors:
@@ -93,6 +93,13 @@ def pooled_embedding(monitors: list[dict]) -> np.ndarray:
                 weight = np.ones((array.shape[0],), dtype=np.float32)
         chunks.append(array)
         weights.append(weight)
+    if chunks:
+        block = np.concatenate(chunks, axis=0)
+        weight = np.concatenate(weights, axis=0)
+        page = weight >= 0.99
+        if bool(page.any()) and not bool(page.all()):
+            chunks = [block[page]]
+            weights = [weight[page]]
     if not chunks:
         return np.zeros((DIM,), dtype=np.float64)
     block = np.concatenate(chunks, axis=0)
@@ -229,11 +236,19 @@ def _off_probability(probabilities) -> float | None:
     return float(probs[LABELS.index("off_task")])
 
 
+# Held-out train templates: an abstaining screen whose best block is closer to the
+# session than to a distraction, and whose on-task probability is at least this,
+# is committed on task. The bar was chosen on that template CV, not on a test split.
+ON_RECOVERY = 0.45
+ON_RECOVERY_MARGIN = 0.05
+
+
 def choose(scored: dict, probabilities, threshold: float, text: object, off_threshold: float | None = None) -> dict:
     """Prototype commit, else the head, else ambiguous. Low text and non-English stay ambiguous.
 
     When off_threshold is set, an off-task commit also needs P(off) at that bar.
     A prototype off-task commit below the bar becomes ambiguous instead.
+    An abstaining screen can still commit on task when one block matches the session.
     """
     if non_english(text):
         return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
@@ -256,6 +271,17 @@ def choose(scored: dict, probabilities, threshold: float, text: object, off_thre
     cut = float(off_threshold) if predicted == "off_task" and off_threshold is not None else float(threshold)
     if predicted in ("on_task", "off_task") and peak + 1e-12 >= cut:
         return {"label": predicted, "confidence": peak, "stage": "head", "reason": "head"}
+    margin = scored.get("best_margin")
+    p_on = float(probs[LABELS.index("on_task")])
+    p_off = float(probs[LABELS.index("off_task")])
+    if (
+        isinstance(margin, (int, float))
+        and not isinstance(margin, bool)
+        and float(margin) + 1e-12 >= ON_RECOVERY_MARGIN
+        and p_on + 1e-12 >= ON_RECOVERY
+        and p_on + 1e-12 >= p_off
+    ):
+        return {"label": "on_task", "confidence": p_on, "stage": "head", "reason": "head"}
     return {"label": "ambiguous", "confidence": 0.5, "stage": "degraded", "reason": "undecided"}
 
 

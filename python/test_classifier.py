@@ -78,6 +78,40 @@ class CascadeTests(unittest.TestCase):
         self.assertEqual(result["confidence"], classifier.EMBED_CONFIDENCE)
         self.assertNotIn(SECRET_OCR, out + err)
 
+    def test_a_live_off_task_commit_needs_the_head_bar(self):
+        class Model:
+            def __init__(self, probabilities):
+                self.probabilities = probabilities
+
+            def decide(self, scored, features, text):
+                from head import choose
+
+                return choose(scored, self.probabilities, 0.75, text, off_threshold=0.75)
+
+        def fake_analyze(*_args, **_kwargs):
+            return (
+                {"label": "off_task", "committed": True, "reason": "embedding match", "best_margin": -0.2},
+                [0.0],
+                "The match lobby is open beside the notes.",
+            )
+
+        previous = (classifier.analyze_screen, classifier._HEAD_READY, classifier._HEAD_MODEL)
+        classifier.analyze_screen = fake_analyze
+        classifier._HEAD_READY = True
+        try:
+            classifier._HEAD_MODEL = Model([0.4, 0.2, 0.4])
+            vetoed, out, err = _run(lambda: classifier.classify_screen(SECRET_OCR))
+            classifier._HEAD_MODEL = Model([0.05, 0.9, 0.05])
+            kept, out_kept, err_kept = _run(lambda: classifier.classify_screen(SECRET_OCR))
+        finally:
+            classifier.analyze_screen, classifier._HEAD_READY, classifier._HEAD_MODEL = previous
+        self.assertEqual(vetoed["label"], "ambiguous")
+        self.assertEqual(vetoed["stage"], "degraded")
+        self.assertEqual(kept["label"], "off_task")
+        self.assertEqual(kept["stage"], "embedding")
+        self.assertNotIn(SECRET_OCR, out + err + out_kept + err_kept)
+        self.assertNotIn("lobby", out + err + out_kept + err_kept)
+
     def test_an_abstain_without_a_head_stays_ambiguous(self):
         result, out, err = _run(
             lambda: classifier.classify_screen("calculus on youtube", score=_abstain)
