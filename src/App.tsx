@@ -5,6 +5,7 @@ import PreSession from "./pages/PreSession";
 import ActiveSession from "./pages/ActiveSession";
 import SessionEnd from "./pages/SessionEnd";
 import Settings from "./pages/Settings";
+import History from "./pages/History";
 import { SessionConfig } from "./types";
 import { useTheme } from "./useTheme";
 import type { User, TodoItem } from "./types";
@@ -18,7 +19,8 @@ export type Page =
   | "presession"
   | "session"
   | "sessionend"
-  | "settings";
+  | "settings"
+  | "history";
 
 // Shape passed from ActiveSession → SessionEnd
 export type SessionResult = {
@@ -120,6 +122,8 @@ export default function App() {
         streak={user.streak}
       />
     );
+  } else if (page === "history") {
+    content = <History nav={nav} user={user} />;
   } else if (page === "settings") {
     content = (
       <Settings

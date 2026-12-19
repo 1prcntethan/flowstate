@@ -111,6 +111,34 @@ export async function getRecentSessions(userId: string, length: number) {
   }
 }
 
+export async function getSessions(userId: string) {
+  try {
+    const sessions: unknown[] = [];
+    let startKey: Record<string, unknown> | undefined;
+    do {
+      const res = await db.send(
+        new QueryCommand({
+          TableName: "flowstate-sessions",
+          KeyConditionExpression: "userId = :u",
+          ExpressionAttributeValues: { ":u": normalizeEmail(userId) },
+          ScanIndexForward: false,
+          ExclusiveStartKey: startKey,
+        }),
+      );
+      sessions.push(...(res.Items ?? []));
+      startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (startKey);
+    return { ok: true, sessions };
+  } catch (err: any) {
+    console.error("[db] getSessions failed:", err);
+    return {
+      ok: false,
+      error: err.message ?? String(err),
+      sessions: [] as unknown[],
+    };
+  }
+}
+
 export async function getTodaySessions(userId: string) {
   const { start, end } = todaySessionIdRange(new Date());
   try {

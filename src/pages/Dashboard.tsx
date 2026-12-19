@@ -80,7 +80,7 @@ export default function Dashboard({ nav, user }: Props) {
         streak={user.streak}
         userName={user.name}
       />
-      <NavBarBottom nav={nav} />
+      <NavBarBottom nav={nav} current="dashboard" />
       <div className={styles.dashboardContent}>
         <button
           className={styles.startSessionButton}

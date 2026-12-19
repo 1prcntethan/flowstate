@@ -11,6 +11,7 @@ import {
   updateUserStats,
   saveSession,
   getRecentSessions,
+  getSessions,
   getTodaySessions,
   updateUserSubjects,
 } from "./apiClient";
@@ -125,6 +126,8 @@ export function registerIpc() {
     "db:getRecentSessions",
     (_, userId: string, length: number) => getRecentSessions(userId, length),
   );
+
+  ipcMain.handle("db:getSessions", (_, userId: string) => getSessions(userId));
 
   ipcMain.handle("db:getTodaySessions", (_, userId: string) =>
     getTodaySessions(userId),
