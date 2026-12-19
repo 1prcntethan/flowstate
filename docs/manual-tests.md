@@ -261,6 +261,15 @@ History reads the same saved sessions as the dashboard. It shows the date and ti
 3. Finish a session on a different subject. The subject pills include All and each subject. Choosing one subject hides the other sessions and updates the summary.
 4. Use the bottom bar to move between Dashboard, History, and Settings. The current tab is highlighted. Collection is not in the bar. Leaderboard stays dimmed, and clicking it leaves the current page. The page does not show screen text or an app name.
 
+## Phase 4 core API
+
+This pull request adds the backend only. The desktop app still uses the existing local session store. Do not deploy from a machine that would print secrets into the repo.
+
+1. `cd backend && npm ci && npm run typecheck && npm test`. The tests cover missing JWT `sub`, username rules, todo caps, session day and week rollover, and rejection of screenshot, OCR, and focused-app fields.
+2. `sam validate --template backend/template.yaml --region us-west-1` succeeds. `backend/template.yaml` defines the `dev`/`prod` stage, the Cognito user pool and public desktop client, the HTTP API JWT authorizer, and the five on-demand encrypted tables.
+3. On a Mac, follow `backend/README.md`: `sam build && sam deploy --guided` in `us-west-1`. The stack outputs include `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, and the table names.
+4. In the AWS Console, region `us-west-1`, confirm the user pool signs in with email, the app client has no secret, every API route uses the JWT authorizer, and each table has encryption enabled. A profile or session item must not contain an email, screenshot, OCR text, or focused app name.
+
 ## Visual polish
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.

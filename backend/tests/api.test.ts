@@ -1,0 +1,311 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { handleGetMe } from "../src/handlers/getMe";
+import { handleGetSessions } from "../src/handlers/getSessions";
+import { handlePostSession } from "../src/handlers/postSession";
+import { handleSetSubjects } from "../src/handlers/setSubjects";
+import { handleSetTodos } from "../src/handlers/setTodos";
+import { handleSetUsername } from "../src/handlers/setUsername";
+import type { ApiEvent } from "../src/auth";
+import { MemoryStore } from "./memoryStore";
+
+process.env.USERS_TABLE = "users";
+process.env.USERNAMES_TABLE = "usernames";
+process.env.SESSIONS_TABLE = "sessions";
+
+const SUB = "user-sub-1";
+
+function event(partial: Partial<ApiEvent> & { sub?: string | null } = {}): ApiEvent {
+  const sub = partial.sub === undefined ? SUB : partial.sub;
+  return {
+    body: partial.body,
+    queryStringParameters: partial.queryStringParameters,
+    requestContext: sub
+      ? { authorizer: { jwt: { claims: { sub } } } }
+      : { authorizer: { jwt: { claims: {} } } },
+  };
+}
+
+function body(statusBody: { statusCode: number; body: string }) {
+  return JSON.parse(statusBody.body) as Record<string, unknown>;
+}
+
+describe("auth", () => {
+  it("returns 401 when the JWT sub is missing", async () => {
+    const store = new MemoryStore();
+    const missing = event({ sub: null, body: JSON.stringify({ userId: "attacker" }) });
+    expect((await handleGetMe(missing, store)).statusCode).toBe(401);
+    expect((await handleSetUsername(missing, store)).statusCode).toBe(401);
+    expect((await handleSetSubjects(missing, store)).statusCode).toBe(401);
+    expect((await handleSetTodos(missing, store)).statusCode).toBe(401);
+    expect((await handlePostSession(missing, store)).statusCode).toBe(401);
+    expect((await handleGetSessions(missing, store)).statusCode).toBe(401);
+  });
+});
+
+describe("GET /me", () => {
+  let store: MemoryStore;
+  beforeEach(() => {
+    store = new MemoryStore();
+  });
+
+  it("lazily creates a profile and never returns email", async () => {
+    const result = await handleGetMe(event(), store);
+    expect(result.statusCode).toBe(200);
+    const profile = body(result);
+    expect(profile).toMatchObject({
+      userId: SUB,
+      username: null,
+      subjects: [],
+      coins: 0,
+      streak: 0,
+      todos: [],
+      todayMinutes: 0,
+      weekMinutes: 0,
+      followerCount: 0,
+      followingCount: 0,
+    });
+    expect(JSON.stringify(profile)).not.toContain("@");
+    expect(profile.email).toBeUndefined();
+  });
+
+  it("ignores a userId in the body or query and uses the JWT sub", async () => {
+    const result = await handleGetMe(
+      event({
+        body: JSON.stringify({ userId: "attacker" }),
+        queryStringParameters: { userId: "attacker" },
+      }),
+      store,
+    );
+    expect(result.statusCode).toBe(200);
+    expect(body(result).userId).toBe(SUB);
+  });
+
+  it("returns zero for stale today and week minutes", async () => {
+    await store.put("users", {
+      userId: SUB,
+      username: "ethan",
+      subjects: [],
+      coins: 4,
+      streak: 2,
+      todos: [],
+      todayKey: "2026-12-18",
+      todayMinutes: 40,
+      weekKey: "2026-W50",
+      weekMinutes: 90,
+      lastStudiedAt: "2026-12-18T12:00:00.000Z",
+      followerCount: 0,
+      followingCount: 0,
+    });
+    const result = await handleGetMe(
+      event({ queryStringParameters: { todayKey: "2026-12-19", weekKey: "2026-W51" } }),
+      store,
+    );
+    expect(body(result)).toMatchObject({ todayMinutes: 0, weekMinutes: 0, todayKey: "2026-12-18" });
+  });
+});
+
+describe("POST /me/username", () => {
+  it("rejects invalid and reserved names", async () => {
+    const store = new MemoryStore();
+    for (const username of ["ab", "Admin!", "admin", "flowstate", "support", "me", "system", "mod", "root"]) {
+      const result = await handleSetUsername(event({ body: JSON.stringify({ username }) }), store);
+      expect(result.statusCode).toBe(400);
+    }
+  });
+
+  it("claims a username and returns 409 when it is taken", async () => {
+    const store = new MemoryStore();
+    const first = await handleSetUsername(event({ body: JSON.stringify({ username: "Ethan.P" }) }), store);
+    expect(first.statusCode).toBe(200);
+    expect(body(first).username).toBe("ethan.p");
+
+    const other = await handleSetUsername(
+      event({ sub: "user-sub-2", body: JSON.stringify({ username: "ethan.p" }) }),
+      store,
+    );
+    expect(other.statusCode).toBe(409);
+  });
+
+  it("releases the previous username when the caller changes it", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "first_name" }) }), store);
+    const changed = await handleSetUsername(event({ body: JSON.stringify({ username: "second_name" }) }), store);
+    expect(changed.statusCode).toBe(200);
+    const taken = await handleSetUsername(
+      event({ sub: "user-sub-2", body: JSON.stringify({ username: "first_name" }) }),
+      store,
+    );
+    expect(taken.statusCode).toBe(200);
+  });
+});
+
+describe("PUT /me/subjects and /me/todos", () => {
+  it("stores unique subjects and rejects duplicates", async () => {
+    const store = new MemoryStore();
+    const saved = await handleSetSubjects(event({ body: JSON.stringify({ subjects: [" Calculus ", "History"] }) }), store);
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).subjects).toEqual(["Calculus", "History"]);
+    const duplicate = await handleSetSubjects(event({ body: JSON.stringify({ subjects: ["Math", "Math"] }) }), store);
+    expect(duplicate.statusCode).toBe(400);
+  });
+
+  it("rejects more than 10 active todos and text over 100 characters", async () => {
+    const store = new MemoryStore();
+    const active = Array.from({ length: 11 }, (_, index) => ({ text: `Task ${index}`, done: false }));
+    const tooMany = await handleSetTodos(event({ body: JSON.stringify({ todos: active }) }), store);
+    expect(tooMany.statusCode).toBe(400);
+    expect(String(body(tooMany).error)).toContain("10 active");
+
+    const long = await handleSetTodos(
+      event({ body: JSON.stringify({ todos: [{ text: "x".repeat(101), done: false }] }) }),
+      store,
+    );
+    expect(long.statusCode).toBe(400);
+    expect(String(body(long).error)).toContain("100");
+
+    const ok = await handleSetTodos(
+      event({
+        body: JSON.stringify({
+          todos: [
+            ...Array.from({ length: 10 }, (_, index) => ({ text: `Open ${index}`, done: false })),
+            { text: "Done task", done: true },
+          ],
+        }),
+      }),
+      store,
+    );
+    expect(ok.statusCode).toBe(200);
+  });
+});
+
+describe("sessions", () => {
+  const session = {
+    durationMinutes: 30,
+    subject: "Calculus",
+    onTaskPercent: 91,
+    coinsDelta: 12,
+    newStreak: 3,
+    todayKey: "2026-12-19",
+    weekKey: "2026-W51",
+    endedAt: "2026-12-19T18:00:00.000Z",
+  };
+
+  it("adds minutes on the same day and resets them after a rollover", async () => {
+    const store = new MemoryStore();
+    const first = await handlePostSession(event({ body: JSON.stringify(session) }), store);
+    expect(first.statusCode).toBe(200);
+    expect(body(first).profile).toMatchObject({ coins: 12, streak: 3, todayMinutes: 30, weekMinutes: 30 });
+
+    const second = await handlePostSession(
+      event({ body: JSON.stringify({ ...session, durationMinutes: 15, coinsDelta: 4, endedAt: "2026-12-19T19:00:00.000Z" }) }),
+      store,
+    );
+    expect(body(second).profile).toMatchObject({ coins: 16, todayMinutes: 45, weekMinutes: 45 });
+
+    const nextDay = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          durationMinutes: 20,
+          todayKey: "2026-12-20",
+          weekKey: "2026-W51",
+          endedAt: "2026-12-20T18:00:00.000Z",
+        }),
+      }),
+      store,
+    );
+    expect(body(nextDay).profile).toMatchObject({ todayKey: "2026-12-20", todayMinutes: 20, weekMinutes: 65 });
+
+    const nextWeek = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          durationMinutes: 10,
+          todayKey: "2026-12-21",
+          weekKey: "2026-W52",
+          endedAt: "2026-12-21T18:00:00.000Z",
+        }),
+      }),
+      store,
+    );
+    expect(body(nextWeek).profile).toMatchObject({ weekKey: "2026-W52", weekMinutes: 10, todayMinutes: 10 });
+  });
+
+  it("lists today and all sessions for the caller only", async () => {
+    const store = new MemoryStore();
+    await handlePostSession(event({ body: JSON.stringify(session) }), store);
+    await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          todayKey: "2026-12-18",
+          endedAt: "2026-12-18T18:00:00.000Z",
+        }),
+      }),
+      store,
+    );
+    await handlePostSession(
+      event({ sub: "user-sub-2", body: JSON.stringify({ ...session, endedAt: "2026-12-19T20:00:00.000Z" }) }),
+      store,
+    );
+
+    const today = await handleGetSessions(
+      event({ queryStringParameters: { range: "today", todayKey: "2026-12-19" } }),
+      store,
+    );
+    const todaySessions = body(today).sessions as Array<Record<string, unknown>>;
+    expect(todaySessions).toHaveLength(1);
+    expect(todaySessions[0].todayKey).toBe("2026-12-19");
+    expect(todaySessions[0].userId).toBeUndefined();
+
+    const ranged = await handleGetSessions(
+      event({
+        queryStringParameters: {
+          range: "today",
+          todayStart: "2026-12-19T00:00:00.000Z",
+          todayEnd: "2026-12-19T23:59:59.999Z",
+        },
+      }),
+      store,
+    );
+    expect((body(ranged).sessions as unknown[]).length).toBe(1);
+
+    const all = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(all).sessions as unknown[]).length).toBe(2);
+
+    const page = await handleGetSessions(event({ queryStringParameters: { range: "all", limit: "1" } }), store);
+    const pageBody = body(page);
+    expect((pageBody.sessions as unknown[]).length).toBe(1);
+    expect(typeof pageBody.nextToken).toBe("string");
+    const next = await handleGetSessions(
+      event({ queryStringParameters: { range: "all", limit: "1", nextToken: String(pageBody.nextToken) } }),
+      store,
+    );
+    expect((body(next).sessions as unknown[]).length).toBe(1);
+  });
+});
+
+describe("privacy", () => {
+  it("rejects forbidden screen fields on every write route", async () => {
+    const store = new MemoryStore();
+    const fields = ["screenshot", "image", "ocrText", "rawOcr", "screenText", "focusedApp", "windowTitle"];
+    for (const field of fields) {
+      const payload = JSON.stringify({ username: "ethan", subjects: ["Math"], todos: [], [field]: "secret" });
+      expect((await handleSetUsername(event({ body: payload }), store)).statusCode).toBe(400);
+      expect((await handleSetSubjects(event({ body: payload }), store)).statusCode).toBe(400);
+      expect((await handleSetTodos(event({ body: payload }), store)).statusCode).toBe(400);
+      expect((await handlePostSession(event({ body: payload }), store)).statusCode).toBe(400);
+    }
+    const nested = await handleSetTodos(
+      event({ body: JSON.stringify({ todos: [{ text: "Read", done: false, ocrText: "page" }] }) }),
+      store,
+    );
+    expect(nested.statusCode).toBe(400);
+    expect(String(body(nested).error)).toContain("ocrText");
+    const query = await handleGetSessions(
+      event({ queryStringParameters: { range: "all", focusedApp: "Notes" } }),
+      store,
+    );
+    expect(query.statusCode).toBe(400);
+  });
+});
