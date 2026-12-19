@@ -10,7 +10,9 @@ import threading
 
 from flask import Flask, jsonify, request
 
+from allowed_apps import foreground_matches_allowed
 from classifier import classify_screen, sanitize_allowed
+from foreground import foreground_app_name
 from ocr_blocks import OCR_TIMEOUT_SEC, ocr_images
 from safe_log import log_event
 from screen_cache import ScreenCache, screen_fingerprints
@@ -273,11 +275,17 @@ def create_app(
             return ocr(images)
         return ocr_images(images if isinstance(images, list) else [images])
 
-    def do_classify(text: str, subjects, todos, allowed=None) -> dict:
+    def do_classify(text: str, subjects, todos, allowed=None, foreground_app=None) -> dict:
         fn = classify or classify_screen
         if classify is None:
-            return classify_screen(text, subjects, todos, allowed=allowed)
+            return classify_screen(text, subjects, todos, allowed=allowed, foreground_app=foreground_app)
         return fn(text, subjects, todos, allowed)
+
+    def focused_app() -> str | None:
+        try:
+            return foreground_app_name()
+        except Exception:
+            return None
 
     @app.before_request
     def require_token():
@@ -347,10 +355,12 @@ def create_app(
         allowed = sanitize_allowed(payload.get("allowed") if isinstance(payload.get("allowed"), list) else [])
         away = payload.get("away") is True
         images = None
+        focused = focused_app()
+        matched = foreground_matches_allowed(focused, allowed)
         try:
             images = do_capture()
             prints = screen_fingerprints(images)
-            cached = cache.reuse(prints, subjects, todos, away, allowed)
+            cached = cache.reuse(prints, subjects, todos, away, allowed, matched)
             if cached is not None:
                 result = cached
             else:
@@ -366,8 +376,8 @@ def create_app(
                             blocks=int(ocr_result.get("block_count") or 0),
                             words=int(ocr_result.get("word_count") or 0),
                         )
-                    result = do_classify(ocr_result_text(ocr_result), subjects, todos, allowed)
-                    cache.remember(prints, subjects, todos, result, allowed)
+                    result = do_classify(ocr_result_text(ocr_result), subjects, todos, allowed, focused)
+                    cache.remember(prints, subjects, todos, result, allowed, matched)
         except Exception as exc:
             log_event("capture_failed", error=type(exc).__name__)
             result = _ambiguous()

@@ -116,7 +116,13 @@ def _session_store():
     return _STORE
 
 
-def _embed_monitors(ocr_text: object, subjects: object, todos: object, allowed: object = None):
+def _embed_monitors(
+    ocr_text: object,
+    subjects: object,
+    todos: object,
+    allowed: object = None,
+    foreground_app: object = None,
+):
     """One embed of the screen blocks. The text is not logged."""
     from allowed_apps import blocks_for_scoring
     from ocr_blocks import split_monitors
@@ -127,7 +133,7 @@ def _embed_monitors(ocr_text: object, subjects: object, todos: object, allowed: 
     text = ocr_text if isinstance(ocr_text, str) else ""
     monitors = []
     for monitor, body in split_monitors(text):
-        blocks = blocks_for_scoring(f"[monitor {monitor}]\n{body}", allowed)
+        blocks = blocks_for_scoring(f"[monitor {monitor}]\n{body}", allowed, foreground_app)
         texts = [block["text"] for block in blocks]
         weights = [float(block.get("weight", 1.0)) for block in blocks]
         vectors = store._embedder.embed(texts) if texts else store._embedder.embed([])
@@ -135,24 +141,36 @@ def _embed_monitors(ocr_text: object, subjects: object, todos: object, allowed: 
     return monitors, profile, prototypes, text
 
 
-def score_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None) -> dict:
+def score_screen(
+    ocr_text: object,
+    subjects: object,
+    todos: object,
+    allowed: object = None,
+    foreground_app: object = None,
+) -> dict:
     """Embed and score. Raises EmbedderUnavailable when the model cannot load."""
     from scorer import score_check
 
     allowed = sanitize_allowed(allowed)
-    monitors, profile, prototypes, _text = _embed_monitors(ocr_text, subjects, todos, allowed)
-    return score_check(monitors, profile, prototypes, allowed)
+    monitors, profile, prototypes, _text = _embed_monitors(ocr_text, subjects, todos, allowed, foreground_app)
+    return score_check(monitors, profile, prototypes, allowed, foreground_app=foreground_app)
 
 
-def analyze_screen(ocr_text: object, subjects: object, todos: object, allowed: object = None):
+def analyze_screen(
+    ocr_text: object,
+    subjects: object,
+    todos: object,
+    allowed: object = None,
+    foreground_app: object = None,
+):
     """Score plus the head's feature row. Features are not returned to the client."""
     from head import featurize
     from scorer import score_check
 
     allowed = sanitize_allowed(allowed)
-    monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos, allowed)
-    scored = score_check(monitors, profile, prototypes, allowed)
-    features = featurize(monitors, profile, prototypes, allowed)
+    monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos, allowed, foreground_app)
+    scored = score_check(monitors, profile, prototypes, allowed, foreground_app=foreground_app)
+    features = featurize(monitors, profile, prototypes, allowed, foreground_app=foreground_app)
     return scored, features, text
 
 
@@ -224,6 +242,7 @@ def classify_screen(
     todos: object = None,
     *,
     allowed: object = None,
+    foreground_app: object = None,
     score=None,
     head=None,
 ) -> dict:
@@ -231,6 +250,8 @@ def classify_screen(
     subjects = subjects or []
     todos = todos or []
     allowed = sanitize_allowed(allowed)
+    if not isinstance(foreground_app, str):
+        foreground_app = None
     features = None
     text = ocr_text if isinstance(ocr_text, str) else ""
     if score is not None:
@@ -239,7 +260,7 @@ def classify_screen(
         from embedder import EmbedderUnavailable
 
         try:
-            scored, features, text = analyze_screen(ocr_text, subjects, todos, allowed)
+            scored, features, text = analyze_screen(ocr_text, subjects, todos, allowed, foreground_app)
         except EmbedderUnavailable as exc:
             log_event("embedder_unavailable", error=getattr(exc, "code", "model_load_failed"))
             scored = None

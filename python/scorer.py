@@ -128,17 +128,34 @@ def decide(topic: float, distraction: float, words: int, domain: int, thresholds
     return _result(label, "embedding match", True)
 
 
-def prepare_monitors(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> list[dict]:
+def prepare_monitors(
+    monitors: list[dict],
+    profile,
+    prototypes,
+    allowed: object = None,
+    thresholds: dict | None = None,
+    foreground_app: object = None,
+) -> list[dict]:
     """Per-monitor cosines and counts. Screen text is not copied into the result."""
     settings = thresholds if thresholds is not None else load_thresholds()
-    return [_prepare(item, profile, prototypes, settings, _allowed_terms(allowed)) for item in monitors]
+    terms = _allowed_terms(allowed)
+    focused = _foreground_allowed(foreground_app, allowed)
+    return [_prepare(item, profile, prototypes, settings, terms, focused) for item in monitors]
 
 
-def score_check(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> dict:
+def score_check(
+    monitors: list[dict],
+    profile,
+    prototypes,
+    allowed: object = None,
+    thresholds: dict | None = None,
+    foreground_app: object = None,
+) -> dict:
     settings = thresholds if thresholds is not None else load_thresholds()
     allowed_terms = _allowed_terms(allowed)
-    prepared = [_prepare(item, profile, prototypes, settings, allowed_terms) for item in monitors]
-    return _decide_prepared(prepared, settings)
+    focused = _foreground_allowed(foreground_app, allowed)
+    prepared = [_prepare(item, profile, prototypes, settings, allowed_terms, focused) for item in monitors]
+    return _decide_prepared(prepared, settings, focused)
 
 
 def score_frozen(monitors: list[dict], thresholds: dict) -> dict:
@@ -162,9 +179,12 @@ def score_frozen(monitors: list[dict], thresholds: dict) -> dict:
     return _decide_prepared(prepared, thresholds)
 
 
-def _decide_prepared(prepared: list[dict], settings: dict) -> dict:
+def _decide_prepared(prepared: list[dict], settings: dict, foreground_allowed: bool = False) -> dict:
     words = sum(item["words"] for item in prepared)
-    if words < int(settings["low_text_words"]):
+    # Sparse OCR cannot name the app. A focused allowed app with nothing clearly
+    # about the session uses the allowed-only rule instead of staying low text.
+    sparse_allowed = foreground_allowed and not any(_clear_study(item, settings) for item in prepared)
+    if words < int(settings["low_text_words"]) and not sparse_allowed:
         return _result("ambiguous", "low text", False)
     remaining = [item for item in prepared if not _allowed_only(item, settings)]
     if not remaining:
@@ -206,7 +226,20 @@ def _allowed_terms(allowed: object) -> list[str]:
     return [item.strip() for item in allowed if isinstance(item, str) and item.strip()]
 
 
-def _prepare(monitor: dict, profile, prototypes, thresholds: dict, allowed_terms: list[str]) -> dict:
+def _foreground_allowed(foreground_app: object, allowed: object) -> bool:
+    from allowed_apps import foreground_matches_allowed
+
+    return foreground_matches_allowed(foreground_app, allowed)
+
+
+def _prepare(
+    monitor: dict,
+    profile,
+    prototypes,
+    thresholds: dict,
+    allowed_terms: list[str],
+    foreground_allowed: bool = False,
+) -> dict:
     text = monitor.get("text") if isinstance(monitor.get("text"), str) else ""
     vectors = monitor.get("vectors")
     if vectors is None:
@@ -222,7 +255,9 @@ def _prepare(monitor: dict, profile, prototypes, thresholds: dict, allowed_terms
     distraction = top_mean(distraction_values, int(thresholds["top_k"]))
     lines = int(thresholds["allowed_header_lines"])
     header = "\n".join(text.splitlines()[:lines])
-    header_allowed = bool(allowed_terms) and any(contains_term(header, term) for term in allowed_terms)
+    header_allowed = bool(allowed_terms) and (
+        foreground_allowed or any(contains_term(header, term) for term in allowed_terms)
+    )
     return {
         "words": alpha_count(text),
         "header_allowed": header_allowed,
