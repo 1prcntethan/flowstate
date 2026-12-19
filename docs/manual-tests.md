@@ -252,6 +252,15 @@ The head pools the page blocks and leaves chrome out when the page has its own t
 3. `python3 python/eval/run_eval.py --gate` passes against `python/eval/baseline.json`.
 4. Start a tracked session on a study page, then on a chat that is not about the session. The chat is on task or ambiguous, not off task. The sidecar line has no screen text.
 
+## History
+
+History reads the same saved sessions as the dashboard. It shows the date and time, subject, duration, focus score and grade, and coins. Subject pills filter the list, and the summary counts only the sessions in that filter. Collection stays hidden. Leaderboard stays visible and does not open a page.
+
+1. Open History from the bottom bar. With no saved sessions, the page says there are no sessions yet. The summary shows 0 sessions, 0h 0m, and 0% focus.
+2. Finish a tracked session, then open History. The new session is in the list with its subject, duration, grade, and coins. The summary matches that session.
+3. Finish a session on a different subject. The subject pills include All and each subject. Choosing one subject hides the other sessions and updates the summary.
+4. Use the bottom bar to move between Dashboard, History, and Settings. The current tab is highlighted. Collection is not in the bar. Leaderboard stays dimmed, and clicking it leaves the current page. The page does not show screen text or an app name.
+
 ## Visual polish
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.

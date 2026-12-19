@@ -5,6 +5,7 @@ import { addAllowedApp, allowedIssueMessage, normalizeAllowedApps } from "../all
 import { addSubject, listIssueMessage } from "../todos";
 import styles from "./Settings.module.css";
 import { useAuth } from "../auth/AuthContext";
+import NavBarBottom from "../components/NavBarBottom";
 
 type Props = {
   nav: (p: Page) => void;
@@ -504,6 +505,7 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           </div>
         </div>
       )}
+      <NavBarBottom nav={nav} current="settings" />
     </div>
   );
 }

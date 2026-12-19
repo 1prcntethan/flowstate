@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   saveSession: (payload: any) => ipcRenderer.invoke("db:saveSession", payload),
   getRecentSessions: (userId: string, length: number) =>
     ipcRenderer.invoke("db:getRecentSessions", userId, length),
+  getSessions: (userId: string) => ipcRenderer.invoke("db:getSessions", userId),
   getTodaySessions: (userId: string) =>
     ipcRenderer.invoke("db:getTodaySessions", userId),
   updateUserSubjects: (payload: any) => ipcRenderer.invoke("db:updateUserSubjects", payload),

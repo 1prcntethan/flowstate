@@ -69,6 +69,9 @@ declare interface Window {
       userId: string,
       length: number,
     ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
+    getSessions: (
+      userId: string,
+    ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
     getTodaySessions: (
       userId: string,
     ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;

@@ -106,7 +106,7 @@
 .content {
   display: flex;
   flex-direction: column;
-  padding: 20px 40px;
+  padding: 20px 40px 98px;
   gap: 32px;
   overflow-y: auto;
   overflow-x: hidden;
