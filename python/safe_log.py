@@ -23,6 +23,10 @@ _FORBIDDEN = {
     "hash",
     "ocr_hash",
     "fingerprint",
+    "app",
+    "app_name",
+    "foreground",
+    "foreground_app",
 }
 
 

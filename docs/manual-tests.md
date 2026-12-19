@@ -217,6 +217,15 @@ The app still downloads the public MiniLM int8 file. Training uses a separate CP
 3. The int8 file is written under gitignored `resources/models/flowstate-eval/`. `git status` shows no onnx file. `python/models/manifest.json` still names the public MiniLM URL.
 4. To score that file, set `FLOWSTATE_MODELS_DIR` to `resources/models/flowstate-eval` and run `python3 python/eval/train_head.py`, then `python3 python/eval/score_cascade.py` once. Do not retune on those printed splits. Unset `FLOWSTATE_MODELS_DIR` and run `python3 python/eval/train_head.py` again before starting the app, so the local head matches the MiniLM download.
 
+## Foreground app
+
+The checker reads the focused app on this computer and uses that name only for the current check. Windows uses the foreground process. macOS uses the frontmost app. Linux, a denied permission, or a failed lookup skips the name and classifies from the screen text. The sidecar log must not contain the app name, a window title, or screen text.
+
+1. On Windows, add Discord in Settings. Start a tracked session and focus Discord with nothing about the session on screen. After a check, the capture can be off task. The sidecar line has `classified` and no app name.
+2. Keep Discord on the list. Focus a study page for the session subject while Discord is not the only thing on screen. The check is on task or ambiguous. It is not off task only because Discord is allowed.
+3. On an Apple Silicon Mac, repeat those two checks with Spotify or Notion. If macOS asks for automation or accessibility permission and the lookup fails, the check still finishes and stays ambiguous when the screen text is sparse.
+4. Remove the app from the allowed list. The next check no longer treats that focused app as allowed chrome.
+
 ## Allowed apps
 
 The list is edited in Settings and stored on this computer. It starts empty. A title, URL, or tab strip that names an entry counts less toward off task when the page is about the session. A screen that is only that app, with nothing about the session, can still be off task. A mention of the name inside the page does not change that page's weight.

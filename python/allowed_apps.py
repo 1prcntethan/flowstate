@@ -17,6 +17,23 @@ ALLOWED_CHROME_WEIGHT = 0.25
 _CHROME = frozenset({"title", "url", "strip"})
 
 
+def foreground_matches_allowed(app: object, allowed: object) -> bool:
+    """True when the focused app name matches an allowed entry. Not an on-task signal."""
+    if not isinstance(app, str):
+        return False
+    name = " ".join(app.split()).strip()
+    if not name:
+        return False
+    terms = allowed_terms(allowed)
+    if not terms:
+        return False
+    folded = name.casefold()
+    for term in terms:
+        if folded == term.casefold() or contains_term(name, term) or contains_term(term, name):
+            return True
+    return False
+
+
 def allowed_terms(allowed: object) -> list[str]:
     if not isinstance(allowed, list):
         return []
@@ -87,17 +104,22 @@ def apply_allowed_weights(blocks: list[dict], allowed: object) -> list[float]:
     return [min(weight, ALLOWED_CHROME_WEIGHT) if flag else weight for weight, flag in zip(base, flags)]
 
 
-def blocks_for_scoring(text: str, allowed: object) -> list[dict]:
+def blocks_for_scoring(text: str, allowed: object, foreground_app: object = None) -> list[dict]:
     """Same blocks as the OCR splitter. Allowed chrome beside a page is peeled off and down-weighted.
 
     An empty list leaves the blocks untouched. A screen that is only the allowed app
-    keeps its weights, so it can still be called off task.
+    keeps its weights, so it can still be called off task. A focused app that matches
+    the list is treated as that allowed name, and still adds no on-task evidence.
     """
     import re
 
     from ocr_blocks import _chunk_from_lines, _weighted_chunks, blocks_from_text, limit_blocks, merge_and_split, split_monitors
 
     terms = allowed_terms(allowed)
+    if foreground_matches_allowed(foreground_app, terms):
+        focused = " ".join(str(foreground_app).split()).strip()
+        if focused and focused.casefold() not in {term.casefold() for term in terms}:
+            terms = [*terms, focused]
     if not terms or not isinstance(text, str):
         return blocks_from_text(text if isinstance(text, str) else "")
     blocks: list[dict] = []

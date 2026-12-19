@@ -151,12 +151,19 @@ def screen_cosines(monitors: list[dict], profile, prototypes) -> tuple[float, fl
     return topic, distraction
 
 
-def featurize(monitors: list[dict], profile, prototypes, allowed: object = None, thresholds: dict | None = None) -> np.ndarray:
+def featurize(
+    monitors: list[dict],
+    profile,
+    prototypes,
+    allowed: object = None,
+    thresholds: dict | None = None,
+    foreground_app: object = None,
+) -> np.ndarray:
     """One feature row. The monitor text is not copied into the vector."""
     from scorer import load_thresholds, prepare_monitors
 
     settings = thresholds if thresholds is not None else load_thresholds()
-    prepared = prepare_monitors(monitors, profile, prototypes, allowed, settings)
+    prepared = prepare_monitors(monitors, profile, prototypes, allowed, settings, foreground_app)
     peaks = _category_peaks(monitors, prototypes)
     if not prepared:
         values = {name: 0.0 for name in _SCALAR_FEATURES}
