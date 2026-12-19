@@ -64,6 +64,14 @@
     "mlp_32": {"accuracy": 0.8215, "on_task_recall": 0.8647, "false_off_task_rate": 0.0, "ambiguous_called_off": 11},
     "mlp_64": {"accuracy": 0.8336, "on_task_recall": 0.8647, "false_off_task_rate": 0.0059, "ambiguous_called_off": 5}
   },
-  "rss_mb": 144.7,
-  "realistic_gap": "Template test accuracy 88.5% vs 90%, on-task recall 78.9% vs 90%. Commit accuracy 99.0%, off-task precision 96.8%, and false off-task 1.1% meet the V1 bars. Unseen-subject accuracy 88.4% vs 90%, commit accuracy 92.9% vs 95%, on-task recall 80% vs 90%. Two unseen ambiguous chats are called off task. Family holdout accuracy is 84.4% with false off-task 0. Compared with the #73 mixed-tab head, realistic accuracy rose from 85.5% and unseen-subject accuracy rose from 80.5%. v2 test accuracy rose from 94.1% to 96.0% and false off-task stayed 0. Messy accuracy fell from 98.0% to 93.9% because three off-task screens abstain."
+  "accuracy_floor": {
+    "note": "Page-block pool, on-task recovery, prototype distraction floor 0.46, and the live off-task bar on a prototype commit. L2 and influence were chosen again by leave-one-template-out on the train templates. Operating point: influence 1.0, L2 5.0, on-task threshold 0.75, off-task threshold 0.75. Held-out splits were scored after that head was frozen. The fine-tuned MiniLM stays off.",
+    "v2_test": {"n": 101, "accuracy": 0.9505, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 22.45},
+    "messy_test": {"n": 49, "accuracy": 0.8571, "commit_accuracy": 1.0, "on_task_recall": 1.0, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 38.81},
+    "realistic_test": {"n": 165, "accuracy": 0.9576, "commit_accuracy": 1.0, "on_task_recall": 0.9222, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 31.57, "ambiguous_called_off": 0},
+    "unseen_subject": {"n": 190, "accuracy": 0.9263, "commit_accuracy": 0.9510, "on_task_recall": 0.9, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 38.71, "ambiguous_called_off": 0},
+    "family_holdout": {"n": 96, "accuracy": 0.9167, "commit_accuracy": 1.0, "on_task_recall": 0.8889, "off_task_precision": 1.0, "false_off_task_rate": 0.0, "injection_flips": 0, "p95_ms": 13.16, "ambiguous_called_off": 0}
+  },
+  "rss_mb": 144.8,
+  "realistic_gap": "Template test accuracy 95.8% and on-task recall 92.2%. Unseen-subject accuracy 92.6% and on-task recall 90.0%. No ambiguous screen is called off task on those splits. Family holdout accuracy is 91.7% and on-task recall is 88.9%. v2 test accuracy is 95.0%, within the gate of the previous 96.0% floor, with on-task recall 100% and false off-task 0. Messy accuracy is 85.7% because off-task screens the head does not support now abstain. Commit accuracy on the messy set stays 100%."
 }

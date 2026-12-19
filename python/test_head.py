@@ -56,6 +56,11 @@ class HeadMathTests(unittest.TestCase):
         )
         self.assertEqual(pooled.shape, (DIM,))
         self.assertGreater(float(pooled[0]), float(pooled[1]))
+        page_only = pooled_embedding(
+            [{"vectors": np.stack([chrome, content]), "block_weights": np.array([0.25, 1.0], dtype=np.float32)}]
+        )
+        self.assertGreater(float(page_only[0]), 0.99)
+        self.assertLess(abs(float(page_only[1])), 1e-5)
 
     def test_logistic_separates_three_clusters(self):
         features = np.array(
@@ -117,6 +122,18 @@ class HeadMathTests(unittest.TestCase):
         )
         self.assertEqual(on_task["label"], "on_task")
         self.assertEqual(on_task["stage"], "head")
+
+    def test_a_matching_block_can_commit_an_abstaining_screen_on_task(self):
+        abstain = {"label": "ambiguous", "committed": False, "reason": "embedding match", "best_margin": 0.12}
+        recovered = choose(abstain, [0.52, 0.18, 0.30], 0.85, "The notes follow the assigned reading.", off_threshold=0.9)
+        self.assertEqual(recovered["label"], "on_task")
+        self.assertEqual(recovered["stage"], "head")
+        weak = dict(abstain, best_margin=0.01)
+        stayed = choose(weak, [0.52, 0.18, 0.30], 0.85, "The notes follow the assigned reading.", off_threshold=0.9)
+        self.assertEqual(stayed["label"], "ambiguous")
+        self.assertNotEqual(stayed["label"], "off_task")
+        unsure = choose(abstain, [0.30, 0.20, 0.50], 0.85, "The notes follow the assigned reading.", off_threshold=0.9)
+        self.assertEqual(unsure["label"], "ambiguous")
 
     def test_realistic_test_templates_are_not_training_rows(self):
         from eval.train_head import realistic_train_rows

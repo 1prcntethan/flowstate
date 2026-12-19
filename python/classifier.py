@@ -1,8 +1,9 @@
-"""Classify one check. A confident prototype commit is kept.
+"""Classify one check. A confident on-task prototype commit is kept.
 
-Otherwise the trained head decides when its probability clears the threshold.
-Anything left over is ambiguous with confidence 0.5. Reasons are a closed
-list and never quote screen text.
+An off-task prototype commit is kept only when the head's off-task
+probability clears its bar. Otherwise the trained head decides when its
+probability clears the threshold. Anything left over is ambiguous with
+confidence 0.5. Reasons are a closed list and never quote screen text.
 """
 
 import re
@@ -171,7 +172,31 @@ def analyze_screen(
     monitors, profile, prototypes, text = _embed_monitors(ocr_text, subjects, todos, allowed, foreground_app)
     scored = score_check(monitors, profile, prototypes, allowed, foreground_app=foreground_app)
     features = featurize(monitors, profile, prototypes, allowed, foreground_app=foreground_app)
+    scored = dict(scored)
+    scored["best_margin"] = _best_block_margin(monitors, profile, prototypes)
     return scored, features, text
+
+
+def _best_block_margin(monitors, profile, prototypes) -> float:
+    """Best block topic-minus-distraction. The block text is not returned."""
+    from scorer import block_scores
+
+    best = None
+    for monitor in monitors:
+        vectors = monitor.get("vectors")
+        if vectors is None:
+            continue
+        topic, distraction = block_scores(
+            vectors,
+            getattr(profile, "vectors", []),
+            getattr(profile, "weights", []),
+            getattr(prototypes, "vectors", []),
+        )
+        if topic.size == 0:
+            continue
+        margin = float((topic - distraction).max())
+        best = margin if best is None else max(best, margin)
+    return 0.0 if best is None else best
 
 
 def _apply_decision(decision: dict) -> dict:
@@ -269,7 +294,11 @@ def classify_screen(
 
         if non_english(text):
             return _finish(_result("ambiguous", 0.5, "undecided", "fallback", "none", "degraded"))
-    if isinstance(scored, dict) and scored.get("committed") and scored.get("label") in ("on_task", "off_task"):
+    committed = isinstance(scored, dict) and scored.get("committed") and scored.get("label") in ("on_task", "off_task")
+    # An injected scorer has no feature row, so its commit stands. A live
+    # off-task commit still has to clear the head's off-task bar.
+    live_off = committed and score is None and head is not False and scored.get("label") == "off_task"
+    if committed and not live_off:
         result = _result(
             scored["label"],
             EMBED_CONFIDENCE,
@@ -283,4 +312,14 @@ def classify_screen(
         decision = _head_decision(head, scored if isinstance(scored, dict) else {}, features, text, ocr_text, subjects, todos, allowed)
         if decision is not None:
             return _finish(_apply_decision(decision))
+    if committed:
+        result = _result(
+            scored["label"],
+            EMBED_CONFIDENCE,
+            str(scored.get("reason") or ""),
+            "embedding",
+            None,
+            "embedding",
+        )
+        return _finish(result)
     return _finish(_undecided())

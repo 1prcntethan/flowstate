@@ -12,7 +12,7 @@ The report is the embedding cascade on dataset v2. Screen text is not printed.
 
 ## Soak and resource numbers
 
-The soak draws synthetic screens. It does not read the real desktop. The printed line is `soak` with timings, RSS, CPU, label counts, and target flags. It must not contain screen text. `baseline.json` stays as it is, because realistic and unseen accuracy still miss their bars.
+The soak draws synthetic screens. It does not read the real desktop. The printed line is `soak` with timings, RSS, CPU, label counts, and target flags. It must not contain screen text. The soak does not edit `baseline.json`.
 
 On macOS or Linux, from the repo folder, after the MiniLM files are fetched:
 
@@ -205,7 +205,7 @@ Real screens mix the task with tab titles, a long bookmarks bar, and sidebars. `
 
 1. On a machine that will regenerate the file, `pip install -r python/requirements-dev.txt` and `python3 -m playwright install chromium`. Then `python3 python/eval/gen_screens/generate.py`. The log is counts only. `git status` shows no new png.
 2. `python3 python/eval/train_head.py` fits the realistic train templates together with the dataset v2 tune split and extra synthetic main-pane screens. It does not read the realistic test templates, the unseen-subject split, the v2 test split, `dataset_messy.json`, or the family holdout. Each realistic label gets an equal share of the realistic loss. L2 and that share are chosen by leaving each train template out. The threshold is chosen afterward on the full tune split, and v2 tune accuracy must stay within four points of a v2-only fit. Off-task commits use a higher probability bar. A tab line that also names the session todo is weighted at 0.10. A bookmark strip stays at 0.25. A sentence and a video title stay at 1. The same weights are on the live OCR blocks and on the text the classifier reads back. The log is counts only.
-3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, the realistic held-out set, the unseen-subject split, and a family holdout. The family holdout uses template families and subjects that training never sees. The JSON has rates and durations, not screen text. v2 can sit a little under the previous test accuracy and still pass the gate. Do not retune on any of those printed splits.
+3. `python3 python/eval/score_cascade.py` prints v2 test, the old messy set, the realistic held-out set, the unseen-subject split, and a family holdout. The family holdout uses template families and subjects that training never sees. The JSON has rates and durations, not screen text. v2 can sit a little under the previous test accuracy and still pass the gate. Do not retune on any of those printed splits. An ambiguous chat stays ambiguous. A study page the head is only partly sure about can still be on task when one block matches the session.
 4. Start a tracked session on a study page that also has a long bookmarks bar. The check still gets a label. Open a game or a store that has a tab named after the subject. The label is off task or ambiguous. The sidecar line has no screen text.
 
 ## Fine-tuned MiniLM
@@ -242,6 +242,15 @@ Ollama is not part of the app. A machine with no Ollama install still classifies
 1. On a machine where `ollama` is not on `PATH` and `resources/ollama` does not exist, install Flowstate and start it. The app opens without a model-download banner for a text model.
 2. Run `python3 python/models/fetch_models.py` if `resources/models/` is empty. The log names those two files and no other download.
 3. Start a tracked session on a study screen, then on a game or a store. Captures still get on-task, off-task, or ambiguous labels. The sidecar log `source` is `embedding`, `head`, or `fallback`. It is never `ollama`, and the line has no screen text.
+
+## Accuracy floor
+
+The head pools the page blocks and leaves chrome out when the page has its own text. An off-task prototype commit stays off task only when the head's off-task probability clears the trained bar. Otherwise the check is ambiguous. An abstaining study screen can commit on task when one block matches the session. `python/eval/baseline.json` is the held-out v2 floor after that head. The realistic test split, the unseen-subject split, the messy set, and the family holdout are scored only after the head is frozen.
+
+1. `python3 python/eval/train_head.py` prints a legal fit. The log is counts only. `git status` shows no `cascade_head.json`.
+2. `python3 python/eval/score_cascade.py` prints the five suites. Realistic and unseen accuracy are at least 90%, on-task recall on those two splits is at least 90%, and no ambiguous screen is called off task. The JSON has no screen text.
+3. `python3 python/eval/run_eval.py --gate` passes against `python/eval/baseline.json`.
+4. Start a tracked session on a study page, then on a chat that is not about the session. The chat is on task or ambiguous, not off task. The sidecar line has no screen text.
 
 ## Visual polish
 
