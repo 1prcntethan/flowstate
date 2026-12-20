@@ -6,14 +6,23 @@ import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSess
 import { signUp, confirmSignUp, signIn, getSession, signOut } from "./auth";
 import { normalizeAllowedApps } from "../allowedApps";
 import {
-  getUserProfile,
-  createUserProfile,
-  updateUserStats,
-  saveSession,
+  claimUsername,
+  createSquad,
+  followUser,
+  getFollowingLeaderboard,
+  getPublicProfile,
   getRecentSessions,
   getSessions,
+  getSquadLeaderboard,
+  getSquads,
   getTodaySessions,
+  getUserProfile,
+  joinSquad,
+  leaveSquad,
+  saveSession,
+  unfollowUser,
   updateUserSubjects,
+  updateUserTodos,
 } from "./apiClient";
 
 export function registerIpc() {
@@ -107,33 +116,37 @@ export function registerIpc() {
 
   ipcMain.handle("auth:signOut", () => signOut());
 
-  ipcMain.handle("db:getUserProfile", (_, userId: string) =>
-    getUserProfile(userId),
-  );
+  ipcMain.handle("api:getUserProfile", () => getUserProfile());
 
-  ipcMain.handle("db:createUserProfile", (_, profile: any) =>
-    createUserProfile(profile),
-  );
+  ipcMain.handle("api:claimUsername", (_, username: string) => claimUsername(username));
 
-  ipcMain.handle(
-    "db:updateUserStats",
-    (_, payload: any) => updateUserStats(payload),
-  );
+  ipcMain.handle("api:saveSession", (_, result: Record<string, unknown>) => saveSession(result));
 
-  ipcMain.handle("db:saveSession", (_, payload: any) => saveSession(payload));
+  ipcMain.handle("api:getRecentSessions", (_, length: number) => getRecentSessions(length));
 
-  ipcMain.handle(
-    "db:getRecentSessions",
-    (_, userId: string, length: number) => getRecentSessions(userId, length),
-  );
+  ipcMain.handle("api:getSessions", () => getSessions());
 
-  ipcMain.handle("db:getSessions", (_, userId: string) => getSessions(userId));
+  ipcMain.handle("api:getTodaySessions", () => getTodaySessions());
 
-  ipcMain.handle("db:getTodaySessions", (_, userId: string) =>
-    getTodaySessions(userId),
-  );
+  ipcMain.handle("api:updateUserSubjects", (_, subjects: string[]) => updateUserSubjects(subjects));
 
-  ipcMain.handle("db:updateUserSubjects", (_, payload: any) =>
-    updateUserSubjects(payload),
-  );
+  ipcMain.handle("api:updateUserTodos", (_, todos: unknown[]) => updateUserTodos(todos));
+
+  ipcMain.handle("api:getPublicProfile", (_, username: string) => getPublicProfile(username));
+
+  ipcMain.handle("api:followUser", (_, username: string) => followUser(username));
+
+  ipcMain.handle("api:unfollowUser", (_, username: string) => unfollowUser(username));
+
+  ipcMain.handle("api:getFollowingLeaderboard", () => getFollowingLeaderboard());
+
+  ipcMain.handle("api:createSquad", (_, name: string) => createSquad(name));
+
+  ipcMain.handle("api:joinSquad", (_, inviteCode: string) => joinSquad(inviteCode));
+
+  ipcMain.handle("api:leaveSquad", (_, squadId: string) => leaveSquad(squadId));
+
+  ipcMain.handle("api:getSquads", () => getSquads());
+
+  ipcMain.handle("api:getSquadLeaderboard", (_, squadId: string) => getSquadLeaderboard(squadId));
 }

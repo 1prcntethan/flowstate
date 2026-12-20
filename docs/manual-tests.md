@@ -279,6 +279,15 @@ This pull request adds follows, public profiles, the following leaderboard, and 
 3. After deploy, `GET /users/{username}` returns public study stats only. Follow a second account, then `GET /leaderboard/following?todayKey=YYYY-MM-DD&weekKey=YYYY-Www` lists both users sorted by week minutes. Create a squad, join it from the second account, and open `GET /squads/{squadId}/leaderboard`. A non-member gets `403`.
 4. In the AWS Console, confirm the new Lambda functions exist, `flowstate-follows-dev` has `followeeId-index`, and `flowstate-groups-dev` has `userId-index` and `inviteCode-index`. Social responses and table items must not contain email, todos, screenshots, OCR text, or focused app names.
 
+## Phase 4 client swap
+
+This pull request points the desktop app at the HTTPS API. The Leaderboard tab stays disabled.
+
+1. Copy `.env.example` to `.env` and fill `FLOWSTATE_API_URL`, `FLOWSTATE_COGNITO_USER_POOL_ID`, and `FLOWSTATE_COGNITO_CLIENT_ID` from the stack outputs. Confirm `.env` has no AWS access key.
+2. `npm test` covers token refresh, Bearer headers, the single 401 retry, session privacy allowlisting, and local `todayKey` / `weekKey` formatting.
+3. Start the app, sign in, and finish profile setup with a username and subjects. Dashboard and History should load without asking the renderer for a user id. Finish a tracked session and confirm coins update and the session appears in History.
+4. Leave the app signed in past the id-token lifetime, or wait until the token is near expiry, then open Dashboard. The request should refresh and succeed. Sign out, then confirm a stale session asks you to sign in again. The Leaderboard tab stays dimmed and does not open a page.
+
 ## Visual polish
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.

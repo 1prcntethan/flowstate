@@ -19,6 +19,7 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   updateCoins: (delta: number) => Promise<void>;
+  refreshProfile: () => Promise<void>;
   updateSubjects: (update: React.SetStateAction<string[]>) => Promise<void>;
 };
 
@@ -35,13 +36,16 @@ const DEFAULT_SUBJECTS = [
 
 async function fetchUser(email: string): Promise<User> {
   const normalized = email.trim().toLowerCase();
-  const { profile } = await window.electronAPI.getUserProfile(normalized);
+  const { profile } = await window.electronAPI.getUserProfile();
+  const subjects = Array.isArray(profile?.subjects)
+    ? profile.subjects.filter((item): item is string => typeof item === "string")
+    : DEFAULT_SUBJECTS;
   return {
     id: normalized,
-    name: profile?.username ?? normalized,
-    coins: profile?.coins ?? 0,
-    streak: profile?.streak ?? 0,
-    subjects: profile?.subjects ?? DEFAULT_SUBJECTS,
+    name: typeof profile?.username === "string" && profile.username ? profile.username : normalized,
+    coins: typeof profile?.coins === "number" ? profile.coins : 0,
+    streak: typeof profile?.streak === "number" ? profile.streak : 0,
+    subjects: subjects.length > 0 ? subjects : DEFAULT_SUBJECTS,
   };
 }
 
@@ -100,18 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updateCoins = async (delta: number) => {
     if (!user) return;
-    const previousCoins = user.coins;
     setUser((prev) => (prev ? { ...prev, coins: prev.coins + delta } : prev));
+  };
 
-    const { ok } = await window.electronAPI.updateUserStats({
-      userId: user.id,
-      coinDelta: delta,
-      newStreak: user.streak,
-    });
-    if (!ok) {
-      setUser((prev) => (prev ? { ...prev, coins: previousCoins } : prev));
-      console.error("Failed to sync coins");
-    }
+  const refreshProfile = async () => {
+    if (!user) return;
+    setUser(await fetchUser(user.id));
   };
 
   const updateSubjects = async (
@@ -121,10 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = typeof update === "function" ? update(user.subjects) : update;
     setUser((prev) => (prev ? { ...prev, subjects: next } : prev)); // optimistic
 
-    const { ok } = await window.electronAPI.updateUserSubjects({
-      userId: user.id,
-      subjects: next,
-    });
+    const { ok } = await window.electronAPI.updateUserSubjects(next);
     if (!ok) {
       setUser((prev) => (prev ? { ...prev, subjects: user.subjects } : prev)); // revert
       console.error("Failed to sync subjects");
@@ -145,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         completeOnboarding,
         updateCoins,
+        refreshProfile,
         updateSubjects,
       }}
     >

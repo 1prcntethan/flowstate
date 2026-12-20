@@ -1,6 +1,6 @@
 # Flowstate
 
-Desktop study timer. Electron + React + TypeScript (Vite, Electron Forge). A Python sidecar captures the screen, runs OCR, and classifies each check with a local embedding model. Accounts use Cognito. Session stats are written to DynamoDB.
+Desktop study timer. Electron + React + TypeScript (Vite, Electron Forge). A Python sidecar captures the screen, runs OCR, and classifies each check with a local embedding model. Accounts use Cognito. Session stats go to the HTTPS API with the signed-in user's id token.
 
 Screenshots and raw OCR text stay on the machine. Do not add code that stores, logs, or uploads them. Only labels and aggregate stats are sent to the backend.
 
@@ -32,11 +32,12 @@ The first run downloads only the MiniLM embedding model and its tokenizer, about
 Create a `.env` in the repo root (it is gitignored). The app reads it from the main process via `dotenv`.
 
 ```
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
+FLOWSTATE_API_URL=
+FLOWSTATE_COGNITO_USER_POOL_ID=
+FLOWSTATE_COGNITO_CLIENT_ID=
 ```
 
-Do not commit that file. The Cognito user-pool id and app client id currently live in `src/main/auth.ts`. They are public client identifiers, not secret keys.
+Copy those three public values from the `sam deploy` outputs. See `.env.example` and `backend/README.md`. Do not commit `.env`. Do not put AWS access keys in the desktop app.
 
 ## Scripts
 
@@ -81,8 +82,8 @@ The renderer is React. `App.tsx` switches pages with `useState` (no router). The
 | `src/main/windows.ts` | BrowserWindow, mini/expand, DevTools in dev only |
 | `src/main/sidecar.ts` | Spawn Python 3.12/3.11 or the packaged sidecar, read the ready line, health-check with the bearer token, restart once |
 | `src/main/tracker.ts` | Idle time and `POST http://127.0.0.1:<port>/classify` with the bearer token |
-| `src/main/auth.ts` | Cognito sign-up/in/out and OS-encrypted tokens |
-| `src/main/apiClient.ts` | DynamoDB reads and writes (`flowstate-users`, `flowstate-sessions`) |
+| `src/main/auth.ts` | Cognito sign-up/in/out, token refresh, and OS-encrypted tokens |
+| `src/main/apiClient.ts` | Authenticated HTTPS calls to API Gateway |
 | `src/main/store.ts` | `electron-store` (onboarding flag) |
 
 Python (`python/server.py`, `python/classifier.py`) is capture → OCR → classify. Nothing else. It does not read the active window. Screenshots stay in memory and are closed after OCR.
@@ -130,7 +131,6 @@ Packaging stays on Electron Forge (`forge.config.ts`). This phase does not switc
 
 Left for later, on purpose:
 
-- Server-side coins and streaks. The client scores a session locally and does not change coins or streak when no checks were recorded. Persisting streak from local days belongs in the API, not in this app.
-- Direct DynamoDB access with static IAM keys from `.env`. The client sends user id, coins, and streak. A later phase should move that behind API Gateway + Lambda and a Cognito authorizer.
+- Leaderboard and Study Squads screens. The API client and IPC methods are in place, and the Leaderboard tab stays disabled until that UI lands.
 - Bundled Python (`python/dist` via PyInstaller), signed/notarized installers, and making sure `.env` cannot be packed into the app
 - Privacy-policy link, delete-account, and crash reporting that cannot include screen content

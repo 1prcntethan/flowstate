@@ -27,6 +27,23 @@ export function todaySessionIdRange(now: Date): { start: string; end: string } {
   };
 }
 
+/** Local midnight bounds as ISO timestamps for `GET /sessions?range=today`. */
+export function todaySessionBounds(now: Date): { todayStart: string; todayEnd: string } {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  return { todayStart: start.toISOString(), todayEnd: end.toISOString() };
+}
+
+/** ISO week key `YYYY-Www` for the local calendar date. */
+export function isoWeekKey(date: Date): string {
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
 /**
  * Consecutive local days that have a scored session.
  * Counts back from today when today is present, otherwise from yesterday,

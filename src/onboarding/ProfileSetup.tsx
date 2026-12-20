@@ -48,15 +48,10 @@ export default function ProfileSetup({ onFinish }: Props) {
     setSaveError(null);
 
     try {
-      const { ok, error } = await window.electronAPI.createUserProfile({
-        userId: user.id,
-        username,
-        subjects: selected,
-        coins: 0,
-        streak: 0,
-        createdAt: new Date().toISOString(),
-      });
-      if (!ok) throw new Error(error);
+      const claimed = await window.electronAPI.claimUsername(username);
+      if (!claimed.ok) throw new Error(claimed.error);
+      const subjectsSaved = await window.electronAPI.updateUserSubjects(selected);
+      if (!subjectsSaved.ok) throw new Error(subjectsSaved.error);
       onFinish();
     } catch (err) {
       console.error("Failed to create user profile:", err);
@@ -134,7 +129,7 @@ export default function ProfileSetup({ onFinish }: Props) {
           Pre-populates keywords in session setup. Editable later.
         </p>
 
-        {/* TODO: persist photo, username, and selected subjects once DynamoDB is wired up */}
+        {/* Photo stays local. Username and subjects are saved through the API. */}
         {saveError && <p className={styles.errorText}>{saveError}</p>}
         <button
           className={styles.finishBtn}
