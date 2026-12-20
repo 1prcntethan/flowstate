@@ -6,6 +6,7 @@ import ActiveSession from "./pages/ActiveSession";
 import SessionEnd from "./pages/SessionEnd";
 import Settings from "./pages/Settings";
 import History from "./pages/History";
+import Leaderboard from "./pages/Leaderboard";
 import { SessionConfig } from "./types";
 import { useTheme } from "./useTheme";
 import type { User, TodoItem } from "./types";
@@ -20,7 +21,8 @@ export type Page =
   | "session"
   | "sessionend"
   | "settings"
-  | "history";
+  | "history"
+  | "leaderboard";
 
 // Shape passed from ActiveSession → SessionEnd
 export type SessionResult = {
@@ -129,6 +131,8 @@ export default function App() {
     );
   } else if (page === "history") {
     content = <History nav={nav} user={user} />;
+  } else if (page === "leaderboard") {
+    content = <Leaderboard nav={nav} user={user} />;
   } else if (page === "settings") {
     content = (
       <Settings

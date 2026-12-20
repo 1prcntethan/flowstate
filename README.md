@@ -131,6 +131,5 @@ Packaging stays on Electron Forge (`forge.config.ts`). This phase does not switc
 
 Left for later, on purpose:
 
-- Leaderboard and Study Squads screens. The API client and IPC methods are in place, and the Leaderboard tab stays disabled until that UI lands.
 - Bundled Python (`python/dist` via PyInstaller), signed/notarized installers, and making sure `.env` cannot be packed into the app
 - Privacy-policy link, delete-account, and crash reporting that cannot include screen content

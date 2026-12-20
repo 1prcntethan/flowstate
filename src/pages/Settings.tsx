@@ -6,6 +6,7 @@ import { addSubject, listIssueMessage } from "../todos";
 import styles from "./Settings.module.css";
 import { useAuth } from "../auth/AuthContext";
 import NavBarBottom from "../components/NavBarBottom";
+import UsernameClaim from "../components/UsernameClaim";
 
 type Props = {
   nav: (p: Page) => void;
@@ -29,7 +30,7 @@ const NAV_SECTIONS = [
 const DEFAULT_APPS = ["Spotify", "Apple Music", "Finder"];
 
 export default function Settings({ nav, user, subjects, setSubjects }: Props) {
-  const { signOut } = useAuth();
+  const { signOut, refreshProfile } = useAuth();
   const [activeSection, setActiveSection] = useState<string>("Profile");
   const [showCollectModal, setShowCollectModal] = useState(false);
 
@@ -175,9 +176,15 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
               </svg>
             </button>
             <div className={styles.profileInfo}>
-              <span className={styles.username}>{user.name}</span>
+              <span className={styles.username}>{user.username ? `@${user.username}` : user.name}</span>
               <span className={styles.email}>{user.id}</span>
-              <button className={styles.linkBtn}>Edit username</button>
+              <UsernameClaim
+                currentUsername={user.username}
+                compact
+                onClaimed={async () => {
+                  await refreshProfile();
+                }}
+              />
             </div>
             <button className={styles.signOutBtn} onClick={() => signOut()}>
               Sign out

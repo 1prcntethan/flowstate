@@ -18,6 +18,7 @@ export type SessionConfig = {
 export type User = {
   id: string
   name: string
+  username: string | null
   coins: number
   streak: number
   subjects: string[]
