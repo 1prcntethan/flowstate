@@ -178,13 +178,15 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
             <div className={styles.profileInfo}>
               <span className={styles.username}>{user.username ? `@${user.username}` : user.name}</span>
               <span className={styles.email}>{user.id}</span>
-              <UsernameClaim
-                currentUsername={user.username}
-                compact
-                onClaimed={async () => {
-                  await refreshProfile();
-                }}
-              />
+              {!user.username && (
+                <UsernameClaim
+                  currentUsername={null}
+                  compact
+                  onClaimed={async () => {
+                    await refreshProfile();
+                  }}
+                />
+              )}
             </div>
             <button className={styles.signOutBtn} onClick={() => signOut()}>
               Sign out

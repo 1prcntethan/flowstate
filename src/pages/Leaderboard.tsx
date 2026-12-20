@@ -160,57 +160,75 @@ export default function Leaderboard({ nav, user }: Props) {
   }, [user.username]);
 
   const loadFollowing = useCallback(async () => {
-    const result = await window.electronAPI.getFollowingLeaderboard();
-    if (!result.ok) {
-      setFollowing([]);
-      setFollowingError(apiStatusMessage(result.error));
+    try {
+      const result = await window.electronAPI.getFollowingLeaderboard();
+      if (!result.ok) {
+        setFollowing([]);
+        setFollowingError(apiStatusMessage(result.error));
+        setFollowingLoaded(true);
+        return;
+      }
+      const rows = (Array.isArray(result.entries) ? result.entries : [])
+        .map(readLeaderboardEntry)
+        .filter((row): row is LeaderboardEntry => row !== null);
+      setFollowing(rows);
+      setFollowingError(null);
       setFollowingLoaded(true);
-      return;
+    } catch (error) {
+      setFollowing([]);
+      setFollowingError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+      setFollowingLoaded(true);
     }
-    const rows = (Array.isArray(result.entries) ? result.entries : [])
-      .map(readLeaderboardEntry)
-      .filter((row): row is LeaderboardEntry => row !== null);
-    setFollowing(rows);
-    setFollowingError(null);
-    setFollowingLoaded(true);
   }, []);
 
   const loadSquads = useCallback(async (preferId?: string | null) => {
-    const result = await window.electronAPI.getSquads();
-    if (!result.ok) {
-      setSquads([]);
-      setSquadsError(apiStatusMessage(result.error));
+    try {
+      const result = await window.electronAPI.getSquads();
+      if (!result.ok) {
+        setSquads([]);
+        setSquadsError(apiStatusMessage(result.error));
+        setSquadsLoaded(true);
+        return;
+      }
+      const next = (Array.isArray(result.squads) ? result.squads : [])
+        .map(readSquad)
+        .filter((squad): squad is SquadSummary => squad !== null);
+      setSquads(next);
+      setSquadsError(null);
       setSquadsLoaded(true);
-      return;
+      setSelectedSquadId((current) => {
+        const wanted = preferId ?? current;
+        if (wanted && next.some((squad) => squad.squadId === wanted)) return wanted;
+        return next[0]?.squadId ?? null;
+      });
+    } catch (error) {
+      setSquads([]);
+      setSquadsError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+      setSquadsLoaded(true);
     }
-    const next = (Array.isArray(result.squads) ? result.squads : [])
-      .map(readSquad)
-      .filter((squad): squad is SquadSummary => squad !== null);
-    setSquads(next);
-    setSquadsError(null);
-    setSquadsLoaded(true);
-    setSelectedSquadId((current) => {
-      const wanted = preferId ?? current;
-      if (wanted && next.some((squad) => squad.squadId === wanted)) return wanted;
-      return next[0]?.squadId ?? null;
-    });
   }, []);
 
   const loadSquadBoard = useCallback(async (squadId: string) => {
-    const result = await window.electronAPI.getSquadLeaderboard(squadId);
-    if (!result.ok) {
+    try {
+      const result = await window.electronAPI.getSquadLeaderboard(squadId);
+      if (!result.ok) {
+        setSquadBoard(null);
+        setSquadMembers([]);
+        setSquadBoardError(apiStatusMessage(result.error));
+        return;
+      }
+      const board = readSquadBoard(result.squad);
+      const members = (Array.isArray(result.members) ? result.members : [])
+        .map(readLeaderboardEntry)
+        .filter((row): row is LeaderboardEntry => row !== null);
+      setSquadBoard(board);
+      setSquadMembers(members);
+      setSquadBoardError(board ? null : "Could not read that squad.");
+    } catch (error) {
       setSquadBoard(null);
       setSquadMembers([]);
-      setSquadBoardError(apiStatusMessage(result.error));
-      return;
+      setSquadBoardError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
     }
-    const board = readSquadBoard(result.squad);
-    const members = (Array.isArray(result.members) ? result.members : [])
-      .map(readLeaderboardEntry)
-      .filter((row): row is LeaderboardEntry => row !== null);
-    setSquadBoard(board);
-    setSquadMembers(members);
-    setSquadBoardError(board ? null : "Could not read that squad.");
   }, []);
 
   useEffect(() => {
@@ -246,35 +264,45 @@ export default function Leaderboard({ nav, user }: Props) {
     setLookup(checked.username);
     setLookupError(null);
     setFollowError(null);
-    const result = await window.electronAPI.getPublicProfile(checked.username);
-    if (!result.ok) {
+    try {
+      const result = await window.electronAPI.getPublicProfile(checked.username);
+      if (!result.ok) {
+        setProfile(null);
+        setLookupError(apiStatusMessage(result.error));
+        return;
+      }
+      const next = readPublicProfile(result.profile);
+      if (!next) {
+        setProfile(null);
+        setLookupError("That public profile could not be read.");
+        return;
+      }
+      setProfile(next);
+    } catch (error) {
       setProfile(null);
-      setLookupError(apiStatusMessage(result.error));
-      return;
+      setLookupError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
     }
-    const next = readPublicProfile(result.profile);
-    if (!next) {
-      setProfile(null);
-      setLookupError("That public profile could not be read.");
-      return;
-    }
-    setProfile(next);
   };
 
   const toggleFollow = async () => {
     if (!profile?.username || profile.isSelf) return;
     setProfileBusy(true);
     setFollowError(null);
-    const result = profile.isFollowing
-      ? await window.electronAPI.unfollowUser(profile.username)
-      : await window.electronAPI.followUser(profile.username);
-    setProfileBusy(false);
-    if (!result.ok) {
-      setFollowError(apiStatusMessage(result.error));
-      return;
+    try {
+      const result = profile.isFollowing
+        ? await window.electronAPI.unfollowUser(profile.username)
+        : await window.electronAPI.followUser(profile.username);
+      if (!result.ok) {
+        setFollowError(apiStatusMessage(result.error));
+        return;
+      }
+      await openProfile(profile.username);
+      await loadFollowing();
+    } catch (error) {
+      setFollowError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setProfileBusy(false);
     }
-    await openProfile(profile.username);
-    await loadFollowing();
   };
 
   const createSquad = async () => {
@@ -283,16 +311,20 @@ export default function Leaderboard({ nav, user }: Props) {
       setSquadActionError(checked.error);
       return;
     }
-    const result = await window.electronAPI.createSquad(checked.name);
-    if (!result.ok) {
-      setSquadActionError(apiStatusMessage(result.error));
-      return;
+    try {
+      const result = await window.electronAPI.createSquad(checked.name);
+      if (!result.ok) {
+        setSquadActionError(apiStatusMessage(result.error));
+        return;
+      }
+      const created = readSquad(result.squad);
+      setSquadName("");
+      setCreateOpen(false);
+      setSquadActionError(null);
+      await loadSquads(created?.squadId ?? null);
+    } catch (error) {
+      setSquadActionError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
     }
-    const created = readSquad(result.squad);
-    setSquadName("");
-    setCreateOpen(false);
-    setSquadActionError(null);
-    await loadSquads(created?.squadId ?? null);
   };
 
   const joinSquad = async () => {
@@ -301,16 +333,20 @@ export default function Leaderboard({ nav, user }: Props) {
       setSquadActionError("Invite codes look like FLOW-AB23.");
       return;
     }
-    const result = await window.electronAPI.joinSquad(code);
-    if (!result.ok) {
-      setSquadActionError(apiStatusMessage(result.error));
-      return;
+    try {
+      const result = await window.electronAPI.joinSquad(code);
+      if (!result.ok) {
+        setSquadActionError(apiStatusMessage(result.error));
+        return;
+      }
+      const joined = readSquad(result.squad);
+      setInviteInput("");
+      setJoinOpen(false);
+      setSquadActionError(null);
+      await loadSquads(joined?.squadId ?? null);
+    } catch (error) {
+      setSquadActionError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
     }
-    const joined = readSquad(result.squad);
-    setInviteInput("");
-    setJoinOpen(false);
-    setSquadActionError(null);
-    await loadSquads(joined?.squadId ?? null);
   };
 
   const copyInvite = async () => {
@@ -319,7 +355,7 @@ export default function Leaderboard({ nav, user }: Props) {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setSquadActionError("Could not copy the invite code.");
     }
@@ -331,14 +367,19 @@ export default function Leaderboard({ nav, user }: Props) {
       setLeaveArmed(true);
       return;
     }
-    const result = await window.electronAPI.leaveSquad(selectedSquadId);
-    if (!result.ok) {
-      setSquadActionError(apiStatusMessage(result.error));
+    try {
+      const result = await window.electronAPI.leaveSquad(selectedSquadId);
+      if (!result.ok) {
+        setSquadActionError(apiStatusMessage(result.error));
+        setLeaveArmed(false);
+        return;
+      }
       setLeaveArmed(false);
-      return;
+      await loadSquads(null);
+    } catch (error) {
+      setSquadActionError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+      setLeaveArmed(false);
     }
-    setLeaveArmed(false);
-    await loadSquads(null);
   };
 
   return (
@@ -512,24 +553,26 @@ export default function Leaderboard({ nav, user }: Props) {
                 </div>
                 {squadBoard && (
                   <section className={styles.squadHead}>
-                    <div>
-                      <h2 className={styles.sectionTitle}>{squadBoard.name}</h2>
-                      <p className={styles.muted}>{memberCountLabel(squadBoard.memberCount)} members</p>
-                    </div>
-                    <div className={styles.squadHeadActions}>
-                      <button type="button" className={styles.secondaryBtn} onClick={() => void copyInvite()}>
-                        {copied ? "Copied" : squadBoard.inviteCode || "Copy invite"}
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.secondaryBtn}
-                        onClick={() => selectedSquadId && void loadSquadBoard(selectedSquadId)}
-                      >
-                        Refresh
-                      </button>
-                      <button type="button" className={styles.leaveBtn} onClick={() => void leaveSquad()}>
-                        {leaveArmed ? "Confirm leave" : "Leave squad"}
-                      </button>
+                    <div className={styles.squadHeadTop}>
+                      <div>
+                        <h2 className={styles.sectionTitle}>{squadBoard.name}</h2>
+                        <p className={styles.muted}>{memberCountLabel(squadBoard.memberCount)} members</p>
+                      </div>
+                      <div className={styles.squadHeadActions}>
+                        <button type="button" className={styles.secondaryBtn} onClick={() => void copyInvite()}>
+                          {copied ? "Copied" : squadBoard.inviteCode || "Copy invite"}
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.secondaryBtn}
+                          onClick={() => selectedSquadId && void loadSquadBoard(selectedSquadId)}
+                        >
+                          Refresh
+                        </button>
+                        <button type="button" className={styles.leaveBtn} onClick={() => void leaveSquad()}>
+                          {leaveArmed ? "Confirm leave" : "Leave squad"}
+                        </button>
+                      </div>
                     </div>
                   </section>
                 )}

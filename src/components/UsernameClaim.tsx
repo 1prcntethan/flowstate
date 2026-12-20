@@ -34,14 +34,19 @@ export default function UsernameClaim({ currentUsername, onClaimed, compact = fa
     }
     setSaving(true);
     setError(null);
-    const result = await window.electronAPI.claimUsername(checked.username);
-    setSaving(false);
-    if (!result.ok) {
-      setError(usernameClaimError(result.error ?? ""));
-      return;
+    try {
+      const result = await window.electronAPI.claimUsername(checked.username);
+      if (!result.ok) {
+        setError(usernameClaimError(result.error ?? ""));
+        return;
+      }
+      setValue("");
+      await onClaimed(checked.username);
+    } catch (error) {
+      setError(usernameClaimError(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setSaving(false);
     }
-    setValue("");
-    await onClaimed(checked.username);
   };
 
   return (
