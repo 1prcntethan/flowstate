@@ -1,0 +1,246 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ApiEvent } from "../src/auth";
+import { handleCreateSquad } from "../src/handlers/createSquad";
+import { handleFollowUser } from "../src/handlers/followUser";
+import { handleFollowingLeaderboard } from "../src/handlers/followingLeaderboard";
+import { handleGetUser } from "../src/handlers/getUser";
+import { handleJoinSquad } from "../src/handlers/joinSquad";
+import { handleLeaveSquad } from "../src/handlers/leaveSquad";
+import { handleListSquads } from "../src/handlers/listSquads";
+import { handleSquadLeaderboard } from "../src/handlers/squadLeaderboard";
+import { handleUnfollowUser } from "../src/handlers/unfollowUser";
+import { emptyProfile } from "../src/profile";
+import { MemoryStore } from "./memoryStore";
+
+process.env.USERS_TABLE = "users";
+process.env.USERNAMES_TABLE = "usernames";
+process.env.SESSIONS_TABLE = "sessions";
+process.env.FOLLOWS_TABLE = "follows";
+process.env.GROUPS_TABLE = "groups";
+
+const SUB = "user-sub-1";
+
+function event(partial: Partial<ApiEvent> & { sub?: string | null } = {}): ApiEvent {
+  const sub = partial.sub === undefined ? SUB : partial.sub;
+  return {
+    body: partial.body,
+    queryStringParameters: partial.queryStringParameters,
+    pathParameters: partial.pathParameters,
+    requestContext: sub ? { authorizer: { jwt: { claims: { sub } } } } : { authorizer: { jwt: { claims: {} } } },
+  };
+}
+
+function body(result: { statusCode: number; body: string }) {
+  return JSON.parse(result.body) as Record<string, unknown>;
+}
+
+async function seedUser(
+  store: MemoryStore,
+  userId: string,
+  username: string,
+  extras: Record<string, unknown> = {},
+): Promise<void> {
+  await store.put("users", {
+    ...emptyProfile(userId),
+    username,
+    email: `${username}@example.com`,
+    todos: [{ id: "t1", text: "Secret todo", done: false, order: 0 }],
+    ...extras,
+  });
+  await store.put("usernames", { username, userId });
+}
+
+describe("social auth", () => {
+  it("returns 401 on every social route when the JWT sub is missing", async () => {
+    const store = new MemoryStore();
+    const missing = event({ sub: null, pathParameters: { username: "ethan", squadId: "squad-1" }, body: "{}" });
+    expect((await handleGetUser(missing, store)).statusCode).toBe(401);
+    expect((await handleFollowUser(missing, store)).statusCode).toBe(401);
+    expect((await handleUnfollowUser(missing, store)).statusCode).toBe(401);
+    expect((await handleFollowingLeaderboard(missing, store)).statusCode).toBe(401);
+    expect((await handleCreateSquad(missing, store)).statusCode).toBe(401);
+    expect((await handleJoinSquad(missing, store)).statusCode).toBe(401);
+    expect((await handleLeaveSquad(missing, store)).statusCode).toBe(401);
+    expect((await handleListSquads(missing, store)).statusCode).toBe(401);
+    expect((await handleSquadLeaderboard(missing, store)).statusCode).toBe(401);
+  });
+});
+
+describe("public profiles and follows", () => {
+  let store: MemoryStore;
+  beforeEach(async () => {
+    store = new MemoryStore();
+    await seedUser(store, SUB, "ethan", { streak: 4, todayMinutes: 20, weekMinutes: 50, todayKey: "2026-12-19", weekKey: "2026-W51" });
+    await seedUser(store, "user-sub-2", "maya", { streak: 2, todayMinutes: 10, weekMinutes: 30, todayKey: "2026-12-19", weekKey: "2026-W51" });
+  });
+
+  it("returns a public profile without email, todos, or userId", async () => {
+    const result = await handleGetUser(event({ pathParameters: { username: "Maya" } }), store);
+    expect(result.statusCode).toBe(200);
+    const profile = body(result);
+    expect(profile).toMatchObject({
+      username: "maya",
+      streak: 2,
+      todayMinutes: 10,
+      weekMinutes: 30,
+      followerCount: 0,
+      followingCount: 0,
+      isFollowing: false,
+      isSelf: false,
+    });
+    const raw = JSON.stringify(profile);
+    expect(raw).not.toContain("@");
+    expect(raw).not.toContain("Secret todo");
+    expect(profile.email).toBeUndefined();
+    expect(profile.todos).toBeUndefined();
+    expect(profile.userId).toBeUndefined();
+  });
+
+  it("follows and unfollows idempotently and rejects self-follow", async () => {
+    const self = await handleFollowUser(event({ pathParameters: { username: "ethan" } }), store);
+    expect(self.statusCode).toBe(400);
+
+    const first = await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(first.statusCode).toBe(200);
+    const again = await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(again.statusCode).toBe(200);
+    expect((await store.get("users", { userId: SUB }))?.followingCount).toBe(1);
+    expect((await store.get("users", { userId: "user-sub-2" }))?.followerCount).toBe(1);
+
+    const profile = await handleGetUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(body(profile).isFollowing).toBe(true);
+
+    const left = await handleUnfollowUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(left.statusCode).toBe(200);
+    const leftAgain = await handleUnfollowUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(leftAgain.statusCode).toBe(200);
+    expect((await store.get("users", { userId: SUB }))?.followingCount).toBe(0);
+    expect((await store.get("users", { userId: "user-sub-2" }))?.followerCount).toBe(0);
+  });
+
+  it("rejects following more than 100 people", async () => {
+    await store.update("users", { userId: SUB }, { followingCount: 100 });
+    const result = await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(result.statusCode).toBe(400);
+    expect(String(body(result).error)).toContain("100");
+  });
+
+  it("ranks the following leaderboard and zeros stale minutes", async () => {
+    await seedUser(store, "user-sub-3", "zoe", {
+      streak: 1,
+      todayKey: "2026-12-18",
+      todayMinutes: 80,
+      weekKey: "2026-W50",
+      weekMinutes: 90,
+    });
+    await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    await handleFollowUser(event({ pathParameters: { username: "zoe" } }), store);
+
+    const result = await handleFollowingLeaderboard(
+      event({ queryStringParameters: { todayKey: "2026-12-19", weekKey: "2026-W51" } }),
+      store,
+    );
+    expect(result.statusCode).toBe(200);
+    const entries = body(result).entries as Array<Record<string, unknown>>;
+    expect(entries.map((row) => row.username)).toEqual(["ethan", "maya", "zoe"]);
+    expect(entries[2]).toMatchObject({ username: "zoe", todayMinutes: 0, weekMinutes: 0, studiedToday: false });
+    expect(entries[0].isSelf).toBe(true);
+    expect(JSON.stringify(entries)).not.toContain("@");
+    expect(JSON.stringify(entries)).not.toContain("Secret todo");
+    expect(store.batchChunks.every((size) => size <= 100)).toBe(true);
+  });
+
+  it("chunks BatchGetItem when the following list plus self exceeds 100 keys", async () => {
+    for (let index = 0; index < 100; index += 1) {
+      const userId = `follow-${index}`;
+      const username = `user${String(index).padStart(3, "0")}`;
+      await seedUser(store, userId, username, { weekMinutes: index, todayMinutes: 1 });
+      await store.put("follows", { followerId: SUB, followeeId: userId });
+    }
+    await store.update("users", { userId: SUB }, { followingCount: 100 });
+    const result = await handleFollowingLeaderboard(event(), store);
+    expect(result.statusCode).toBe(200);
+    expect((body(result).entries as unknown[]).length).toBe(101);
+    expect(store.batchChunks).toEqual([100, 1]);
+  });
+});
+
+describe("study squads", () => {
+  let store: MemoryStore;
+  beforeEach(async () => {
+    store = new MemoryStore();
+    await seedUser(store, SUB, "ethan", { weekMinutes: 40, todayMinutes: 15, todayKey: "2026-12-19", weekKey: "2026-W51" });
+    await seedUser(store, "user-sub-2", "maya", { weekMinutes: 70, todayMinutes: 5, todayKey: "2026-12-19", weekKey: "2026-W51" });
+  });
+
+  it("creates, joins, lists, and ranks a squad without leaking private fields", async () => {
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: " Night Owls " }) }), store);
+    expect(created.statusCode).toBe(200);
+    const squad = body(created);
+    expect(squad).toMatchObject({ name: "Night Owls", memberCount: 1, role: "owner" });
+    expect(String(squad.inviteCode)).toMatch(/^FLOW-[A-Z2-9]{4}$/);
+
+    const joined = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: String(squad.inviteCode).toLowerCase() }) }),
+      store,
+    );
+    expect(joined.statusCode).toBe(200);
+    expect(body(joined).memberCount).toBe(2);
+
+    const again = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: squad.inviteCode }) }),
+      store,
+    );
+    expect(again.statusCode).toBe(200);
+    expect(body(again).memberCount).toBe(2);
+
+    const listed = await handleListSquads(event(), store);
+    expect((body(listed).squads as unknown[]).length).toBe(1);
+
+    const board = await handleSquadLeaderboard(event({ pathParameters: { squadId: String(squad.squadId) } }), store);
+    expect(board.statusCode).toBe(200);
+    const members = body(board).members as Array<Record<string, unknown>>;
+    expect(members.map((row) => row.username)).toEqual(["maya", "ethan"]);
+    expect(members[1].isSelf).toBe(true);
+    const raw = JSON.stringify(body(board));
+    expect(raw).not.toContain("@");
+    expect(raw).not.toContain("Secret todo");
+    expect(members[0].userId).toBeUndefined();
+    expect(store.batchChunks.some((size) => size <= 100)).toBe(true);
+  });
+
+  it("returns 409 when a squad is full and 400 when a user already has 10 squads", async () => {
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Full Room" }) }), store);
+    const squad = body(created);
+    await store.update("groups", { groupId: squad.squadId, itemKey: "META" }, { memberCount: 20 });
+    const full = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: squad.inviteCode }) }),
+      store,
+    );
+    expect(full.statusCode).toBe(409);
+
+    for (let index = 0; index < 10; index += 1) {
+      const result = await handleCreateSquad(event({ sub: "user-sub-2", body: JSON.stringify({ name: `Squad ${index}` }) }), store);
+      expect(result.statusCode).toBe(200);
+    }
+    const capped = await handleCreateSquad(event({ sub: "user-sub-2", body: JSON.stringify({ name: "One More" }) }), store);
+    expect(capped.statusCode).toBe(400);
+  });
+
+  it("removes the squad when the last member leaves and forbids non-members", async () => {
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Solo" }) }), store);
+    const squadId = String(body(created).squadId);
+
+    const outsider = await handleSquadLeaderboard(
+      event({ sub: "user-sub-2", pathParameters: { squadId } }),
+      store,
+    );
+    expect(outsider.statusCode).toBe(403);
+
+    const left = await handleLeaveSquad(event({ pathParameters: { squadId } }), store);
+    expect(left.statusCode).toBe(200);
+    expect(await store.get("groups", { groupId: squadId, itemKey: "META" })).toBeUndefined();
+    const missing = await handleSquadLeaderboard(event({ pathParameters: { squadId } }), store);
+    expect(missing.statusCode).toBe(404);
+  });
+});

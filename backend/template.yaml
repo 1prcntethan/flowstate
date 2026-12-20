@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: FlowState Phase 4 core API. Profiles, usernames, and session summaries only.
+Description: FlowState Phase 4 API. Profiles, sessions, follows, leaderboards, and study squads.
 
 Parameters:
   Stage:
@@ -19,6 +19,8 @@ Globals:
         USERS_TABLE: !Ref UsersTable
         USERNAMES_TABLE: !Ref UsernamesTable
         SESSIONS_TABLE: !Ref SessionsTable
+        FOLLOWS_TABLE: !Ref FollowsTable
+        GROUPS_TABLE: !Ref GroupsTable
 
 Resources:
   UserPool:
@@ -322,6 +324,269 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints: [src/handlers/getSessions.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  GetUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/getUser.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt UsersTable.Arn
+                - !GetAtt UsernamesTable.Arn
+                - !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /users/{username}
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/getUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  FollowUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/followUser.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /follows/{username}
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/followUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  UnfollowUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/unfollowUser.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem]
+              Resource: !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /follows/{username}
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/unfollowUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  FollowingLeaderboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/followingLeaderboard.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:BatchGetItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /leaderboard/following
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/followingLeaderboard.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  CreateSquadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/createSquad.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:PutItem]
+              Resource: !GetAtt GroupsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !Sub "${GroupsTable.Arn}/index/userId-index"
+                - !Sub "${GroupsTable.Arn}/index/inviteCode-index"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /squads
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/createSquad.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  JoinSquadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/joinSquad.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt GroupsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !Sub "${GroupsTable.Arn}/index/userId-index"
+                - !Sub "${GroupsTable.Arn}/index/inviteCode-index"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /squads/join
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/joinSquad.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  LeaveSquadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/leaveSquad.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem, dynamodb:UpdateItem]
+              Resource: !GetAtt GroupsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /squads/{squadId}/leave
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/leaveSquad.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  ListSquadsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/listSquads.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !Sub "${GroupsTable.Arn}/index/userId-index"
+            - Effect: Allow
+              Action: [dynamodb:BatchGetItem]
+              Resource: !GetAtt GroupsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /squads
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/listSquads.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  SquadLeaderboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/squadLeaderboard.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query]
+              Resource: !GetAtt GroupsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:BatchGetItem]
+              Resource: !GetAtt UsersTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /squads/{squadId}/leaderboard
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/squadLeaderboard.ts]
         Target: es2022
         Format: cjs
         Sourcemap: false

@@ -12,6 +12,7 @@ export type ApiEvent = {
   body?: string | null;
   isBase64Encoded?: boolean;
   queryStringParameters?: Record<string, string | undefined> | null;
+  pathParameters?: Record<string, string | undefined> | null;
   requestContext?: {
     authorizer?: Authorizer;
   };

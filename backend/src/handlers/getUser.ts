@@ -1,0 +1,39 @@
+import type { ApiEvent } from "../auth";
+import { badRequest, json, notFound, type ApiResult } from "../http";
+import { asProfile } from "../profile";
+import { freshMinutes, pathUsername, readPeriodKeys, resolveUsername } from "../social";
+import { dynamoStore, tableNames, type Store } from "../store";
+import { requireCaller } from "./shared";
+
+export async function handleGetUser(event: ApiEvent, store: Store): Promise<ApiResult> {
+  const caller = requireCaller(event, {});
+  if (!("userId" in caller)) return caller;
+  const username = pathUsername(event.pathParameters?.username);
+  if (!username) return notFound("User not found");
+  const keys = readPeriodKeys(event);
+  if (!keys.ok) return badRequest(keys.error);
+
+  const targetId = await resolveUsername(store, username);
+  if (!targetId) return notFound("User not found");
+  const item = await store.get(tableNames().users, { userId: targetId });
+  if (!item) return notFound("User not found");
+  const profile = asProfile(targetId, item);
+  const minutes = freshMinutes(profile, keys.todayKey, keys.weekKey);
+  const follow = await store.get(tableNames().follows, { followerId: caller.userId, followeeId: targetId });
+
+  return json(200, {
+    username: profile.username,
+    streak: profile.streak,
+    todayMinutes: minutes.todayMinutes,
+    weekMinutes: minutes.weekMinutes,
+    lastStudiedAt: profile.lastStudiedAt,
+    followerCount: profile.followerCount,
+    followingCount: profile.followingCount,
+    isFollowing: Boolean(follow),
+    isSelf: targetId === caller.userId,
+  });
+}
+
+export async function handler(event: ApiEvent): Promise<ApiResult> {
+  return handleGetUser(event, dynamoStore());
+}
