@@ -1,6 +1,6 @@
 # FlowState backend
 
-Phase 4 core API: Cognito sign-in, profile, username, subjects, todos, and session summaries. The Electron app is not wired to this stack yet.
+Phase 4 API: Cognito sign-in, profile, sessions, public profiles, follows, following leaderboard, and study squads. The Electron app is not wired to this stack yet.
 
 This folder is self-contained. Install and test it from `backend/`. Do not add these packages to the root Electron app.
 
@@ -33,7 +33,7 @@ After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, 
 Use region `us-west-1`.
 
 - Cognito: User pools, open `flowstate-dev`. The app client is `flowstate-desktop-dev`. Sign-in is email, and the client has no secret.
-- API Gateway: APIs, open the HTTP API from this stack. Routes are `GET /me`, `POST /me/username`, `PUT /me/subjects`, `PUT /me/todos`, `POST /sessions`, and `GET /sessions`. Each route uses the Cognito JWT authorizer.
+- API Gateway: APIs, open the HTTP API from this stack. Routes are `GET /me`, `POST /me/username`, `PUT /me/subjects`, `PUT /me/todos`, `POST /sessions`, `GET /sessions`, `GET /users/{username}`, `POST /follows/{username}`, `DELETE /follows/{username}`, `GET /leaderboard/following`, `POST /squads`, `POST /squads/join`, `DELETE /squads/{squadId}/leave`, `GET /squads`, and `GET /squads/{squadId}/leaderboard`. Each route uses the Cognito JWT authorizer.
 - Lambda: Functions whose names start with the stack name. Each function has its own DynamoDB permissions.
 - DynamoDB: Tables `flowstate-users-v2-dev`, `flowstate-usernames-dev`, `flowstate-sessions-v2-dev`, `flowstate-follows-dev`, and `flowstate-groups-dev`. All are on-demand with encryption at rest.
 
@@ -47,4 +47,4 @@ npm test
 sam validate --template template.yaml --region us-west-1
 ```
 
-Handlers read the caller from the API Gateway JWT claim `sub`. A request body cannot choose the user. Screenshots, OCR text, embeddings, and focused app names are rejected and are not stored.
+Handlers read the caller from the API Gateway JWT claim `sub`. A request body cannot choose the user. Screenshots, OCR text, embeddings, and focused app names are rejected and are not stored. Public and social responses never include email, todos, or raw session rows. Leaderboards read denormalized profile minutes with `BatchGetItem` and do not scan the sessions table.

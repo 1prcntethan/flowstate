@@ -270,6 +270,15 @@ This pull request adds the backend only. The desktop app still uses the existing
 3. On a Mac, follow `backend/README.md`: `sam build && sam deploy --guided` in `us-west-1`. The stack outputs include `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, and the table names.
 4. In the AWS Console, region `us-west-1`, confirm the user pool signs in with email, the app client has no secret, every API route uses the JWT authorizer, and each table has encryption enabled. A profile or session item must not contain an email, screenshot, OCR text, or focused app name.
 
+## Phase 4 social API
+
+This pull request adds follows, public profiles, the following leaderboard, and study squads. The desktop app is still unwired.
+
+1. `cd backend && npm ci && npm run typecheck && npm test`. The social tests cover missing JWT `sub`, public profiles without email or todos, follow and unfollow idempotency, the 100-follow cap, leaderboard ranking with stale day and week keys zeroed, and squad create, join, full-squad `409`, the 10-squad cap, last-member cleanup, and non-member `403`.
+2. `sam validate --template backend/template.yaml --region us-west-1` succeeds. The template includes the social routes and `BatchGetItem` permissions for leaderboard reads.
+3. After deploy, `GET /users/{username}` returns public study stats only. Follow a second account, then `GET /leaderboard/following?todayKey=YYYY-MM-DD&weekKey=YYYY-Www` lists both users sorted by week minutes. Create a squad, join it from the second account, and open `GET /squads/{squadId}/leaderboard`. A non-member gets `403`.
+4. In the AWS Console, confirm the new Lambda functions exist, `flowstate-follows-dev` has `followeeId-index`, and `flowstate-groups-dev` has `userId-index` and `inviteCode-index`. Social responses and table items must not contain email, todos, screenshots, OCR text, or focused app names.
+
 ## Visual polish
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.

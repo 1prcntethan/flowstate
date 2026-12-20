@@ -23,6 +23,18 @@ export function badRequest(error: string): ApiResult {
   return json(400, { error });
 }
 
+export function forbidden(error = "Forbidden"): ApiResult {
+  return json(403, { error });
+}
+
+export function notFound(error = "Not found"): ApiResult {
+  return json(404, { error });
+}
+
+export function conflict(error: string): ApiResult {
+  return json(409, { error });
+}
+
 export function readJson(event: ApiEvent): { ok: true; value: unknown } | { ok: false; error: string } {
   if (event.body == null || event.body === "") return { ok: true, value: {} };
   const raw = event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body;
@@ -35,7 +47,10 @@ export function readJson(event: ApiEvent): { ok: true; value: unknown } | { ok: 
 
 export function guard(event: ApiEvent, payload: unknown): ApiResult | null {
   if (!callerId(event)) return unauthorized();
-  const forbidden = findForbiddenField(payload) ?? findForbiddenField(event.queryStringParameters ?? {});
-  if (forbidden) return badRequest(`Forbidden field: ${forbidden}`);
+  const forbiddenField =
+    findForbiddenField(payload) ??
+    findForbiddenField(event.queryStringParameters ?? {}) ??
+    findForbiddenField(event.pathParameters ?? {});
+  if (forbiddenField) return badRequest(`Forbidden field: ${forbiddenField}`);
   return null;
 }

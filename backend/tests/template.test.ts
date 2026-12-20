@@ -27,5 +27,19 @@ describe("SAM template", () => {
     for (const output of ["ApiUrl", "UserPoolId", "UserPoolClientId", "Region", "UsersTableName", "GroupsTableName"]) {
       expect(template).toContain(`${output}:`);
     }
+    for (const route of [
+      "/users/{username}",
+      "/follows/{username}",
+      "/leaderboard/following",
+      "/squads",
+      "/squads/join",
+      "/squads/{squadId}/leave",
+      "/squads/{squadId}/leaderboard",
+    ]) {
+      expect(template).toContain(route);
+    }
+    expect(template).toContain("FOLLOWS_TABLE");
+    expect(template).toContain("GROUPS_TABLE");
+    expect(template).toContain("dynamodb:BatchGetItem");
   });
 });
