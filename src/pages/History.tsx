@@ -111,7 +111,7 @@ export default function History({ nav, user }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const result = await window.electronAPI.getSessions(user.id);
+      const result = await window.electronAPI.getSessions();
       if (cancelled) return;
       const rows = Array.isArray(result.sessions) ? result.sessions : [];
       setSessions(rows.map(readHistorySession).filter((row): row is HistorySession => row !== null));

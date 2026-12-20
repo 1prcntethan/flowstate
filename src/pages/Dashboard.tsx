@@ -13,19 +13,19 @@ type Props = {
   user: User;
 };
 
-function useRecentSessions(userId: string, limit = 5) {
+function useRecentSessions(limit = 5) {
   const [sessions, setSessions] = useState<Session[]>([]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { sessions: result } = await window.electronAPI.getRecentSessions(userId, limit);
-      if (!cancelled) setSessions(result);
+      const { sessions: result } = await window.electronAPI.getRecentSessions(limit);
+      if (!cancelled) setSessions(result as Session[]);
     })();
     return () => { cancelled = true; };
-  }, [userId, limit]);
+  }, [limit]);
   return sessions;
 }
-function useTodayStats(userId: string) {
+function useTodayStats() {
   const [stats, setStats] = useState({
     focusPercentage: 0,
     hoursStudied: 0,
@@ -35,7 +35,7 @@ function useTodayStats(userId: string) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const { sessions: result } = await window.electronAPI.getTodaySessions(userId);
+      const { sessions: result } = await window.electronAPI.getTodaySessions();
       if (cancelled) return;
 
       const totalMinutes = result.reduce(
@@ -62,16 +62,14 @@ function useTodayStats(userId: string) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, []);
 
   return stats;
 }
 
 export default function Dashboard({ nav, user }: Props) {
-  const { focusPercentage, hoursStudied, coinsEarned } = useTodayStats(
-    user.id,
-  );
-  const recentSessions = useRecentSessions(user.id, 5);
+  const { focusPercentage, hoursStudied, coinsEarned } = useTodayStats();
+  const recentSessions = useRecentSessions(5);
 
   return (
     <div className="page">

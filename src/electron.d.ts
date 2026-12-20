@@ -48,7 +48,7 @@ declare interface Window {
     signUp: (email: string, password: string) => Promise<{ userSub: string }>;
     confirmSignUp: (email: string, code: string) => Promise<any>;
     signIn: (email: string, password: string) => Promise<{ email: string }>;
-    getSession: () => Promise<{ email: string; hasSession: boolean } | null>;
+    getSession: () => Promise<{ email: string; sub: string; hasSession: boolean } | null>;
     signOut: () => Promise<void>;
     getOnboardingCompleted: (userId: string) => Promise<boolean>;
     setOnboardingCompleted: (userId: string) => Promise<void>;
@@ -57,25 +57,37 @@ declare interface Window {
       "granted" | "denied" | "not-determined" | "restricted" | "unknown"
     >;
     openScreenSettings: () => Promise<void>;
-    getUserProfile: (
-      userId: string,
-    ) => Promise<{ ok: boolean; profile: any | null; error?: string }>;
-    createUserProfile: (
-      profile: any,
-    ) => Promise<{ ok: boolean; error?: string }>;
-    updateUserStats: (payload: any) => Promise<{ ok: boolean; error?: string }>;
-    saveSession: (payload: any) => Promise<{ ok: boolean; error?: string }>;
+    getUserProfile: () => Promise<{ ok: boolean; profile: Record<string, unknown> | null; error?: string }>;
+    claimUsername: (
+      username: string,
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    saveSession: (
+      result: Record<string, unknown>,
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
     getRecentSessions: (
-      userId: string,
       length: number,
-    ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
-    getSessions: (
-      userId: string,
-    ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
-    getTodaySessions: (
-      userId: string,
-    ) => Promise<{ ok: boolean; sessions: any[]; error?: string }>;
-    updateUserSubjects: (payload: any) => Promise<{ ok: boolean; error?: string }>;
+    ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    getSessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    getTodaySessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    updateUserSubjects: (
+      subjects: string[],
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    updateUserTodos: (
+      todos: unknown[],
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    getPublicProfile: (
+      username: string,
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    followUser: (username: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
+    unfollowUser: (username: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
+    getFollowingLeaderboard: () => Promise<{ ok: boolean; entries: unknown[]; error?: string }>;
+    createSquad: (name: string) => Promise<{ ok: boolean; squad?: unknown; error?: string }>;
+    joinSquad: (inviteCode: string) => Promise<{ ok: boolean; squad?: unknown; error?: string }>;
+    leaveSquad: (squadId: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
+    getSquads: () => Promise<{ ok: boolean; squads: unknown[]; error?: string }>;
+    getSquadLeaderboard: (
+      squadId: string,
+    ) => Promise<{ ok: boolean; squad: unknown; members: unknown[]; error?: string }>;
     getIdleTime: () => Promise<number>;
     getAllowedApps: () => Promise<string[]>;
     setAllowedApps: (apps: string[]) => Promise<string[]>;

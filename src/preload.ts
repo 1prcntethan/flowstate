@@ -27,19 +27,23 @@ contextBridge.exposeInMainWorld("electronAPI", {
   checkScreenAccess: () => ipcRenderer.invoke("permissions:checkScreenAccess"),
   openScreenSettings: () =>
     ipcRenderer.invoke("permissions:openScreenSettings"),
-  getUserProfile: (userId: string) =>
-    ipcRenderer.invoke("db:getUserProfile", userId),
-  createUserProfile: (profile: any) =>
-    ipcRenderer.invoke("db:createUserProfile", profile),
-  updateUserStats: (payload: any) =>
-    ipcRenderer.invoke("db:updateUserStats", payload),
-  saveSession: (payload: any) => ipcRenderer.invoke("db:saveSession", payload),
-  getRecentSessions: (userId: string, length: number) =>
-    ipcRenderer.invoke("db:getRecentSessions", userId, length),
-  getSessions: (userId: string) => ipcRenderer.invoke("db:getSessions", userId),
-  getTodaySessions: (userId: string) =>
-    ipcRenderer.invoke("db:getTodaySessions", userId),
-  updateUserSubjects: (payload: any) => ipcRenderer.invoke("db:updateUserSubjects", payload),
+  getUserProfile: () => ipcRenderer.invoke("api:getUserProfile"),
+  claimUsername: (username: string) => ipcRenderer.invoke("api:claimUsername", username),
+  saveSession: (result: Record<string, unknown>) => ipcRenderer.invoke("api:saveSession", result),
+  getRecentSessions: (length: number) => ipcRenderer.invoke("api:getRecentSessions", length),
+  getSessions: () => ipcRenderer.invoke("api:getSessions"),
+  getTodaySessions: () => ipcRenderer.invoke("api:getTodaySessions"),
+  updateUserSubjects: (subjects: string[]) => ipcRenderer.invoke("api:updateUserSubjects", subjects),
+  updateUserTodos: (todos: unknown[]) => ipcRenderer.invoke("api:updateUserTodos", todos),
+  getPublicProfile: (username: string) => ipcRenderer.invoke("api:getPublicProfile", username),
+  followUser: (username: string) => ipcRenderer.invoke("api:followUser", username),
+  unfollowUser: (username: string) => ipcRenderer.invoke("api:unfollowUser", username),
+  getFollowingLeaderboard: () => ipcRenderer.invoke("api:getFollowingLeaderboard"),
+  createSquad: (name: string) => ipcRenderer.invoke("api:createSquad", name),
+  joinSquad: (inviteCode: string) => ipcRenderer.invoke("api:joinSquad", inviteCode),
+  leaveSquad: (squadId: string) => ipcRenderer.invoke("api:leaveSquad", squadId),
+  getSquads: () => ipcRenderer.invoke("api:getSquads"),
+  getSquadLeaderboard: (squadId: string) => ipcRenderer.invoke("api:getSquadLeaderboard", squadId),
   getIdleTime: () => ipcRenderer.invoke("system:getIdleTime"),
   getAllowedApps: () => ipcRenderer.invoke("settings:getAllowedApps"),
   setAllowedApps: (apps: string[]) =>

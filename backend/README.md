@@ -1,6 +1,6 @@
 # FlowState backend
 
-Phase 4 API: Cognito sign-in, profile, sessions, public profiles, follows, following leaderboard, and study squads. The Electron app is not wired to this stack yet.
+Phase 4 API: Cognito sign-in, profile, sessions, public profiles, follows, following leaderboard, and study squads. The Electron app reads the public stack outputs from `.env`.
 
 This folder is self-contained. Install and test it from `backend/`. Do not add these packages to the root Electron app.
 
@@ -27,6 +27,16 @@ When `sam deploy --guided` asks, use:
 `samconfig.toml` is local and should not be committed if it contains account details. The example file only sets `us-west-1`.
 
 After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, and the five table names.
+
+Copy the three public outputs into the repo-root `.env` (see `.env.example`):
+
+```
+FLOWSTATE_API_URL=<ApiUrl>
+FLOWSTATE_COGNITO_USER_POOL_ID=<UserPoolId>
+FLOWSTATE_COGNITO_CLIENT_ID=<UserPoolClientId>
+```
+
+These values are public client config. Do not put AWS access keys in `.env`.
 
 ## AWS Console
 

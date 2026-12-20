@@ -42,6 +42,7 @@ export default function App() {
   const {
     user,
     updateCoins,
+    refreshProfile,
     authChecked,
     hasCompletedOnboarding,
     onboardingChecked,
@@ -70,12 +71,16 @@ export default function App() {
     if (result.noData) return;
 
     await updateCoins(result.pointsEarned);
-    console.log("update coins success");
 
-    window.electronAPI
-      .saveSession({ userId: user!.id, result })
-      .catch((err) => console.error("Failed to save session:", err));
-    console.log("save session attempted");
+    const saved = await window.electronAPI.saveSession({
+      subject: result.subject,
+      durationMinutes: result.durationMinutes,
+      focusScore: result.focusScore,
+      pointsEarned: result.pointsEarned,
+      todosCompleted: result.todosCompleted,
+    });
+    if (!saved.ok) console.error("Failed to save session:", saved.error);
+    await refreshProfile();
   };
 
   if (!authChecked || !onboardingChecked) return null;

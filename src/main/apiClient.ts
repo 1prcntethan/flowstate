@@ -1,182 +1,332 @@
 import "dotenv/config";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  GetCommand,
-  PutCommand,
-  UpdateCommand,
-  QueryCommand,
-} from "@aws-sdk/lib-dynamodb";
-import { normalizeEmail } from "./auth";
-import { todaySessionIdRange } from "../localDay";
+import { isoWeekKey, localDayKey, todaySessionBounds } from "../localDay";
+import { AuthRequiredError, getValidIdToken } from "./auth";
+import { BackendConfigError, readBackendConfig } from "./backendConfig";
 
-const dynamoClient = new DynamoDBClient({
-  region: "us-west-1",
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-});
-const db = DynamoDBDocumentClient.from(dynamoClient);
+const FORBIDDEN_FIELDS = [
+  "screenshot",
+  "image",
+  "ocrText",
+  "rawOcr",
+  "screenText",
+  "focusedApp",
+  "windowTitle",
+  "userId",
+] as const;
 
-export async function getUserProfile(userId: string) {
-  try {
-    const res = await db.send(
-      new GetCommand({
-        TableName: "flowstate-users",
-        Key: { userId: normalizeEmail(userId) },
-      }),
-    );
-    return { ok: true, profile: res.Item ?? null };
-  } catch (err: any) {
-    console.error("[db] getUserProfile failed:", err);
-    return { ok: false, error: err.message ?? String(err) };
+export type ApiOk<T> = { ok: true } & T;
+export type ApiFail = { ok: false; error: string };
+export type ApiResult<T> = ApiOk<T> | ApiFail;
+
+type SessionRow = Record<string, unknown>;
+
+function fail(error: unknown): ApiFail {
+  if (error instanceof AuthRequiredError) return { ok: false, error: "Sign in required" };
+  if (error instanceof BackendConfigError) return { ok: false, error: error.message };
+  if (error instanceof Error) return { ok: false, error: error.message };
+  return { ok: false, error: String(error) };
+}
+
+function periodQuery(now = new Date()): string {
+  const params = new URLSearchParams({
+    todayKey: localDayKey(now),
+    weekKey: isoWeekKey(now),
+  });
+  return params.toString();
+}
+
+function assertNoForbidden(value: unknown): void {
+  if (Array.isArray(value)) {
+    for (const item of value) assertNoForbidden(item);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if ((FORBIDDEN_FIELDS as readonly string[]).includes(key)) {
+      throw new Error(`Refusing to send forbidden field: ${key}`);
+    }
+    assertNoForbidden(child);
   }
 }
 
-export async function createUserProfile(profile: any) {
+async function request(method: string, path: string, body?: unknown): Promise<unknown> {
+  const config = readBackendConfig();
+  if (body !== undefined) assertNoForbidden(body);
+
+  const send = async (forceRefresh: boolean) => {
+    const idToken = await getValidIdToken({ forceRefresh });
+    const response = await fetch(`${config.apiUrl}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return response;
+  };
+
+  let response: Response;
   try {
-    await db.send(
-      new PutCommand({
-        TableName: "flowstate-users",
-        Item: { ...profile, userId: normalizeEmail(profile.userId) },
-      }),
-    );
-    return { ok: true };
-  } catch (err: any) {
-    console.error("[db] createUserProfile failed:", err);
-    return { ok: false, error: err.message ?? String(err) };
+    response = await send(false);
+    if (response.status === 401) response = await send(true);
+  } catch (error) {
+    if (error instanceof AuthRequiredError || error instanceof BackendConfigError) throw error;
+    throw new Error("Could not reach the FlowState API");
+  }
+
+  const text = await response.text();
+  let parsed: unknown = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!response.ok) {
+    const message =
+      parsed && typeof parsed === "object" && "error" in parsed && typeof parsed.error === "string"
+        ? parsed.error
+        : `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return parsed;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+export function toClientSession(row: SessionRow): SessionRow {
+  const focusScore =
+    typeof row.focusScore === "number"
+      ? row.focusScore
+      : typeof row.onTaskPercent === "number"
+        ? row.onTaskPercent
+        : 0;
+  const pointsEarned =
+    typeof row.pointsEarned === "number"
+      ? row.pointsEarned
+      : typeof row.coinsDelta === "number"
+        ? row.coinsDelta
+        : 0;
+  return {
+    sessionId: row.sessionId,
+    subject: row.subject,
+    durationMinutes: row.durationMinutes,
+    focusScore,
+    pointsEarned,
+    onTaskPercent: row.onTaskPercent,
+    coinsDelta: row.coinsDelta,
+    todayKey: row.todayKey,
+    weekKey: row.weekKey,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+  };
+}
+
+export function sessionWriteBody(result: Record<string, unknown>, now = new Date(), streak = 0) {
+  const focusScore = typeof result.focusScore === "number" ? result.focusScore : 0;
+  const pointsEarned = typeof result.pointsEarned === "number" ? result.pointsEarned : 0;
+  const durationMinutes = typeof result.durationMinutes === "number" ? result.durationMinutes : 0;
+  const subject = typeof result.subject === "string" ? result.subject : "";
+  const body: Record<string, unknown> = {
+    durationMinutes,
+    subject,
+    onTaskPercent: Math.max(0, Math.min(100, focusScore)),
+    coinsDelta: pointsEarned,
+    newStreak: typeof result.newStreak === "number" ? result.newStreak : streak,
+    todayKey: localDayKey(now),
+    weekKey: isoWeekKey(now),
+  };
+  if (typeof result.todosCompleted === "number") body.completedTodosCount = result.todosCompleted;
+  if (typeof result.startedAt === "string") body.startedAt = result.startedAt;
+  if (typeof result.endedAt === "string") body.endedAt = result.endedAt;
+  return body;
+}
+
+async function listSessions(query: string): Promise<SessionRow[]> {
+  const sessions: SessionRow[] = [];
+  let nextToken: string | null = null;
+  do {
+    const suffix = nextToken ? `${query}&nextToken=${encodeURIComponent(nextToken)}` : query;
+    const page = asRecord(await request("GET", `/sessions?${suffix}`));
+    const rows = Array.isArray(page.sessions) ? page.sessions : [];
+    for (const row of rows) {
+      if (row && typeof row === "object") sessions.push(toClientSession(row as SessionRow));
+    }
+    nextToken = typeof page.nextToken === "string" ? page.nextToken : null;
+  } while (nextToken);
+  return sessions;
+}
+
+export async function getUserProfile(): Promise<
+  { ok: true; profile: Record<string, unknown> } | { ok: false; error: string; profile: null }
+> {
+  try {
+    const profile = asRecord(await request("GET", `/me?${periodQuery()}`));
+    return { ok: true, profile };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, profile: null };
   }
 }
 
-export async function updateUserStats({
-  userId,
-  coinDelta,
-  newStreak,
-}: any) {
+export async function claimUsername(username: string): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
   try {
-    await db.send(
-      new UpdateCommand({
-        TableName: "flowstate-users",
-        Key: { userId: normalizeEmail(userId) },
-        UpdateExpression: "ADD coins :c SET streak = :s",
-        ExpressionAttributeValues: { ":c": coinDelta, ":s": newStreak },
-      }),
-    );
-    return { ok: true };
-  } catch (err: any) {
-    console.error("[db] updateUserStats failed:", err);
-    return { ok: false, error: err.message ?? String(err) };
+    const profile = asRecord(await request("POST", "/me/username", { username }));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
   }
 }
 
-export async function saveSession({ userId, result }: any) {
+export async function updateUserSubjects(subjects: string[]): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
   try {
-    await db.send(
-      new PutCommand({
-        TableName: "flowstate-sessions",
-        Item: {
-          userId: normalizeEmail(userId),
-          sessionId: `SESSION#${new Date().toISOString()}`,
-          ...result,
-        },
-      }),
-    );
-    return { ok: true };
-  } catch (err: any) {
-    console.error("[db] saveSession failed:", err);
-    return { ok: false, error: err.message ?? String(err) };
+    const profile = asRecord(await request("PUT", "/me/subjects", { subjects }));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
   }
 }
 
-export async function getRecentSessions(userId: string, length: number) {
+export async function updateUserTodos(todos: unknown[]): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
   try {
-    const res = await db.send(
-      new QueryCommand({
-        TableName: "flowstate-sessions",
-        KeyConditionExpression: "userId = :u",
-        ExpressionAttributeValues: { ":u": normalizeEmail(userId) },
-        ScanIndexForward: false,
-        Limit: length,
-      }),
-    );
-    return { ok: true, sessions: res.Items ?? [] };
-  } catch (err: any) {
-    console.error("[db] getRecentSessions failed:", err);
+    const profile = asRecord(await request("PUT", "/me/todos", { todos }));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function saveSession(result: Record<string, unknown>): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const current = asRecord(await request("GET", `/me?${periodQuery()}`));
+    const streak = typeof current.streak === "number" ? current.streak : 0;
+    const saved = asRecord(await request("POST", "/sessions", sessionWriteBody(result, new Date(), streak)));
+    return { ok: true, profile: asRecord(saved.profile) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function getSessions(): Promise<
+  { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
+> {
+  try {
+    return { ok: true, sessions: await listSessions("range=all&limit=100") };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+export async function getTodaySessions(): Promise<
+  { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
+> {
+  try {
+    const { todayStart, todayEnd } = todaySessionBounds(new Date());
+    const query = new URLSearchParams({
+      range: "today",
+      todayStart,
+      todayEnd,
+      limit: "100",
+    });
+    return { ok: true, sessions: await listSessions(query.toString()) };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+export async function getRecentSessions(length: number): Promise<
+  { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
+> {
+  try {
+    const limit = Number.isInteger(length) ? Math.min(100, Math.max(1, length)) : 5;
+    const page = asRecord(await request("GET", `/sessions?range=all&limit=${limit}`));
+    const rows = Array.isArray(page.sessions) ? page.sessions : [];
     return {
-      ok: false,
-      error: err.message ?? String(err),
-      sessions: [] as any[],
+      ok: true,
+      sessions: rows.flatMap((row) => (row && typeof row === "object" ? [toClientSession(row as SessionRow)] : [])),
     };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
   }
 }
 
-export async function getSessions(userId: string) {
+export async function getPublicProfile(username: string) {
   try {
-    const sessions: unknown[] = [];
-    let startKey: Record<string, unknown> | undefined;
-    do {
-      const res = await db.send(
-        new QueryCommand({
-          TableName: "flowstate-sessions",
-          KeyConditionExpression: "userId = :u",
-          ExpressionAttributeValues: { ":u": normalizeEmail(userId) },
-          ScanIndexForward: false,
-          ExclusiveStartKey: startKey,
-        }),
-      );
-      sessions.push(...(res.Items ?? []));
-      startKey = res.LastEvaluatedKey as Record<string, unknown> | undefined;
-    } while (startKey);
-    return { ok: true, sessions };
-  } catch (err: any) {
-    console.error("[db] getSessions failed:", err);
-    return {
-      ok: false,
-      error: err.message ?? String(err),
-      sessions: [] as unknown[],
-    };
+    const profile = asRecord(await request("GET", `/users/${encodeURIComponent(username)}?${periodQuery()}`));
+    return { ok: true as const, profile };
+  } catch (error) {
+    return fail(error);
   }
 }
 
-export async function getTodaySessions(userId: string) {
-  const { start, end } = todaySessionIdRange(new Date());
+export async function followUser(username: string) {
   try {
-    const res = await db.send(
-      new QueryCommand({
-        TableName: "flowstate-sessions",
-        KeyConditionExpression:
-          "userId = :u AND sessionId BETWEEN :start AND :end",
-        ExpressionAttributeValues: {
-          ":u": normalizeEmail(userId),
-          ":start": start,
-          ":end": end,
-        },
-      }),
+    return { ok: true as const, result: await request("POST", `/follows/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function unfollowUser(username: string) {
+  try {
+    return { ok: true as const, result: await request("DELETE", `/follows/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function getFollowingLeaderboard() {
+  try {
+    const body = asRecord(await request("GET", `/leaderboard/following?${periodQuery()}`));
+    return { ok: true as const, entries: Array.isArray(body.entries) ? body.entries : [] };
+  } catch (error) {
+    return { ok: false as const, error: fail(error).error, entries: [] };
+  }
+}
+
+export async function createSquad(name: string) {
+  try {
+    return { ok: true as const, squad: await request("POST", "/squads", { name }) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function joinSquad(inviteCode: string) {
+  try {
+    return { ok: true as const, squad: await request("POST", "/squads/join", { inviteCode }) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function leaveSquad(squadId: string) {
+  try {
+    return { ok: true as const, result: await request("DELETE", `/squads/${encodeURIComponent(squadId)}/leave`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function getSquads() {
+  try {
+    const body = asRecord(await request("GET", "/squads"));
+    return { ok: true as const, squads: Array.isArray(body.squads) ? body.squads : [] };
+  } catch (error) {
+    return { ok: false as const, error: fail(error).error, squads: [] };
+  }
+}
+
+export async function getSquadLeaderboard(squadId: string) {
+  try {
+    const body = asRecord(
+      await request("GET", `/squads/${encodeURIComponent(squadId)}/leaderboard?${periodQuery()}`),
     );
-    return { ok: true, sessions: res.Items ?? [] };
-  } catch (err: any) {
-    console.error("[db] getTodaySessions failed:", err);
-    return {
-      ok: false,
-      error: err.message ?? String(err),
-      sessions: [] as any[],
-    };
-  }
-}
-
-export async function updateUserSubjects({ userId, subjects }: any) {
-  try {
-    await db.send(new UpdateCommand({
-      TableName: "flowstate-users",
-      Key: { userId: normalizeEmail(userId) },
-      UpdateExpression: "SET subjects = :s",
-      ExpressionAttributeValues: { ":s": subjects },
-    }));
-    console.log("db updated with new subjects")
-    return { ok: true };
-  } catch (err: any) {
-    console.error("[db] updateUserSubjects failed:", err);
-    return { ok: false, error: err.message ?? String(err) };
+    return { ok: true as const, squad: body.squad ?? null, members: Array.isArray(body.members) ? body.members : [] };
+  } catch (error) {
+    return { ok: false as const, error: fail(error).error, squad: null, members: [] };
   }
 }
