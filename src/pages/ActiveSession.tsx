@@ -29,8 +29,10 @@ import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../tod
 import { isSkipped } from "../checkFlight";
 import {
   captureDotKind,
+  checkDebugCopy,
   checkSummary,
   fallbackAccuracyCopy,
+  type CheckDebug,
   type EmbedderState,
 } from "../checkerStatus";
 import bannerStyles from "../components/ModelStatusBanner.module.css";
@@ -41,6 +43,7 @@ type CaptureEntry = {
   id: string;
   label: CaptureLabel;
   text: string;
+  debug?: string;
 };
 
 type Props = {
@@ -81,7 +84,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [isMiniMode, setIsMiniMode] = useState(false);
   const [captures, setCaptures] = useState<CaptureEntry[]>([]);
-  const [checkerLine, setCheckerLine] = useState("Waiting for the first check");
+  const [checkerLine, setCheckerLine] = useState("No checks yet");
+  const [checkDebug, setCheckDebug] = useState("The first check will show OCR counts and the classifier reason.");
+  const [lastDebug, setLastDebug] = useState<CheckDebug | null>(null);
   const [fallbackCheck, setFallbackCheck] = useState(false);
   const [embedder, setEmbedder] = useState<EmbedderState>("unknown");
   const pauseStartedAtRef = useRef<number | null>(null);
@@ -191,7 +196,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
         const escalated = cumulativePaused > PAUSE_GRACE_MS; // one-time budget for the whole session
         console.log("tracking paused");
         const pausedLine = escalated ? "Off task · Tracking paused" : "Ambiguous · Tracking paused";
+        const pausedDebug = "Tracking is paused, so this check did not read the screen.";
         setCheckerLine(pausedLine);
+        setCheckDebug(pausedDebug);
+        setLastDebug(null);
         setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
@@ -199,6 +207,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             id: Date.now().toString(),
             label: escalated ? "off_task" : "ambiguous",
             text: pausedLine,
+            debug: pausedDebug,
           },
         ]);
         return;
@@ -213,7 +222,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
       // here and classify is not called, so a cached label cannot be reused.
       if (afkCheckAction(afk) === "off_task") {
         console.log("away");
+        const awayDebug = "Idle time crossed the away limit, so classify was skipped.";
         setCheckerLine("Off task · Away");
+        setCheckDebug(awayDebug);
+        setLastDebug(null);
         setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
@@ -221,6 +233,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             id: Date.now().toString(),
             label: "off_task",
             text: "Off task · Away",
+            debug: awayDebug,
           },
         ]);
         return;
@@ -247,7 +260,19 @@ export default function ActiveSession({ config, onEnd }: Props) {
       smoothRef.current = smoothed.state;
       const usedFallback = smoothed.label === result.label && result.stage === "degraded";
       const line = checkSummary(smoothed.label, result.stage, smoothed.label !== result.label);
+      const debug: CheckDebug = {
+        reason: result.reason,
+        source: result.source,
+        stage: result.stage,
+        ocrBlocks: result.ocrBlocks,
+        ocrWords: result.ocrWords,
+        captureBlank: result.captureBlank,
+      };
+      const debugLine = checkDebugCopy(debug);
+      console.log(JSON.stringify({ event: "check_debug", ...debug, smoothed: smoothed.label !== result.label }));
       setCheckerLine(line);
+      setCheckDebug(debugLine);
+      setLastDebug(debug);
       setFallbackCheck(usedFallback);
       setCaptures((prev) => [
         ...prev,
@@ -255,6 +280,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           id: Date.now().toString(),
           label: smoothed.label,
           text: line,
+          debug: debugLine,
         },
       ]);
     };
@@ -356,7 +382,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
       if (stopped) return;
       timer = setTimeout(() => {
         const check = overtimeCheck();
+        const overtimeDebug = "Break overtime records an ambiguous check without reading the screen.";
         setCheckerLine("Ambiguous · Break overtime");
+        setCheckDebug(overtimeDebug);
+        setLastDebug(null);
         setFallbackCheck(false);
         setCaptures((prev) => [
           ...prev,
@@ -364,6 +393,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             id: Date.now().toString(),
             label: check.label,
             text: check.text,
+            debug: overtimeDebug,
           },
         ]);
         schedule();
@@ -389,21 +419,17 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const grade = scored.noData ? "" : getGrade(scored.curvedScore);
   const onTaskCount = captures.filter((c) => c.label === "on_task").length;
   const taskStatus = mostlyOnTask(captures);
-  const statusLabel =
-    taskStatus === null ? "No checks yet" : taskStatus ? "On task" : "Off task";
-  const statusClass =
-    taskStatus === null ? "" : taskStatus ? styles.statusOn : styles.statusOff;
   const latestLabel: CheckLabel | null = captures.length
     ? captures[captures.length - 1].label
     : null;
-  const checkerKind = latestLabel ? captureDotKind(latestLabel) : "ambiguous";
-  const checkerDotClass =
-    checkerKind === "on"
-      ? styles.checkerDotOn
-      : checkerKind === "off"
-        ? styles.checkerDotOff
-        : styles.checkerDotAmbiguous;
-
+  const statusClass =
+    latestLabel === "on_task"
+      ? styles.statusOn
+      : latestLabel === "off_task"
+        ? styles.statusOff
+        : latestLabel === "ambiguous"
+          ? styles.statusAmbiguous
+          : "";
   const toggleTodoDone = (id: string) => {
     setTodos((prev) => toggleTodo(prev, id, new Date().toISOString()));
   };
@@ -542,7 +568,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             className={`${styles.headerBadge} ${scrolled ? styles.headerBadgeVisible : ""} ${statusClass}`}
           >
             <span className={styles.statusDot} />
-            {statusLabel}
+            {checkerLine}
           </div>
         </div>
         <div className={styles.headerButtons}>
@@ -603,9 +629,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
         <div
           className={`${styles.statusBadge} ${scrolled ? styles.colHide : ""} ${statusClass}`}
         >
-          <span className={styles.statusDot} />
-          {statusLabel}
+          <span className={`${styles.statusDot} ${styles.checkerDotLive}`} />
+          {checkerLine}
         </div>
+        <span
+          className={`${styles.checkDebug} ${scrolled ? styles.colHide : ""}`}
+        >
+          {checkDebug}
+        </span>
 
         {/* Subtitle — always visible, position shifts */}
         <span
@@ -613,12 +644,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         >
           Studying {config.subject || "—"} ·{" "}
           <span className={styles.pointsEarned}>+{pointsEarned} points</span>
-        </span>
-        <span className={styles.checkerLine}>
-          <span
-            className={`${styles.checkerDot} ${checkerDotClass} ${trackingPaused ? "" : styles.checkerDotLive}`}
-          />
-          {checkerLine}
         </span>
 
         {/* Full focus bar — collapses away */}
@@ -666,7 +691,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           <div className={bannerStyles.wrap}>
             <section className={bannerStyles.card}>
               <div className={bannerStyles.title}>Reduced accuracy</div>
-              <div className={bannerStyles.sub}>{fallbackAccuracyCopy()}</div>
+              <div className={bannerStyles.sub}>{fallbackAccuracyCopy(lastDebug)}</div>
             </section>
           </div>
         )}
@@ -711,7 +736,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
                         : styles.captureDotOn
                   }`}
                 />
-                <span className={styles.captureText}>{c.text}</span>
+                <span className={styles.captureText}>
+                  {c.text}
+                  {c.debug ? <span className={styles.captureDebug}>{c.debug}</span> : null}
+                </span>
               </div>
             ))}
           </div>

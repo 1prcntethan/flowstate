@@ -40,9 +40,11 @@ async function fetchUser(email: string): Promise<User> {
   const subjects = Array.isArray(profile?.subjects)
     ? profile.subjects.filter((item): item is string => typeof item === "string")
     : DEFAULT_SUBJECTS;
+  const username = typeof profile?.username === "string" && profile.username ? profile.username : null;
   return {
     id: normalized,
-    name: typeof profile?.username === "string" && profile.username ? profile.username : normalized,
+    name: username ?? normalized,
+    username,
     coins: typeof profile?.coins === "number" ? profile.coins : 0,
     streak: typeof profile?.streak === "number" ? profile.streak : 0,
     subjects: subjects.length > 0 ? subjects : DEFAULT_SUBJECTS,

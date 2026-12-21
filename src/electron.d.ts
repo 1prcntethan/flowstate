@@ -21,6 +21,9 @@ declare interface Window {
           source: "embedding" | "fallback" | "head";
           fallbackStage: "domain" | "subject" | "todo" | "none" | null;
           stage: "embedding" | "head" | "cache" | "degraded";
+          ocrBlocks: number | null;
+          ocrWords: number | null;
+          captureBlank: boolean;
         }
     >;
     getSidecarStatus: () => Promise<{
@@ -78,16 +81,83 @@ declare interface Window {
     getPublicProfile: (
       username: string,
     ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
-    followUser: (username: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
-    unfollowUser: (username: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
-    getFollowingLeaderboard: () => Promise<{ ok: boolean; entries: unknown[]; error?: string }>;
-    createSquad: (name: string) => Promise<{ ok: boolean; squad?: unknown; error?: string }>;
-    joinSquad: (inviteCode: string) => Promise<{ ok: boolean; squad?: unknown; error?: string }>;
-    leaveSquad: (squadId: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
-    getSquads: () => Promise<{ ok: boolean; squads: unknown[]; error?: string }>;
-    getSquadLeaderboard: (
+    followUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; following: boolean }; error?: string }>;
+    unfollowUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; following: boolean }; error?: string }>;
+    getFollowingLeaderboard: () => Promise<{
+      ok: boolean;
+      entries: Array<{
+        username: string | null;
+        todayMinutes: number;
+        weekMinutes: number;
+        streak: number;
+        studiedToday: boolean;
+        lastStudiedAt: string | null;
+        isSelf: boolean;
+      }>;
+      error?: string;
+    }>;
+    createSquad: (name: string) => Promise<{
+      ok: boolean;
+      squad?: {
+        squadId: string;
+        name: string;
+        inviteCode: string;
+        memberCount: number;
+        role?: string;
+        joinedAt?: string | null;
+      };
+      error?: string;
+    }>;
+    joinSquad: (inviteCode: string) => Promise<{
+      ok: boolean;
+      squad?: {
+        squadId: string;
+        name: string;
+        inviteCode: string;
+        memberCount: number;
+        role?: string;
+        joinedAt?: string | null;
+      };
+      error?: string;
+    }>;
+    leaveSquad: (
       squadId: string,
-    ) => Promise<{ ok: boolean; squad: unknown; members: unknown[]; error?: string }>;
+    ) => Promise<{ ok: boolean; result?: { squadId: string; left: boolean }; error?: string }>;
+    getSquads: () => Promise<{
+      ok: boolean;
+      squads: Array<{
+        squadId: string;
+        name: string;
+        inviteCode: string;
+        memberCount: number;
+        role: string;
+        joinedAt: string | null;
+      }>;
+      error?: string;
+    }>;
+    getSquadLeaderboard: (squadId: string) => Promise<{
+      ok: boolean;
+      squad: {
+        squadId: string;
+        name: string;
+        inviteCode: string;
+        memberCount: number;
+      } | null;
+      members: Array<{
+        username: string | null;
+        todayMinutes: number;
+        weekMinutes: number;
+        streak: number;
+        studiedToday: boolean;
+        lastStudiedAt: string | null;
+        isSelf: boolean;
+      }>;
+      error?: string;
+    }>;
     getIdleTime: () => Promise<number>;
     getAllowedApps: () => Promise<string[]>;
     setAllowedApps: (apps: string[]) => Promise<string[]>;

@@ -79,6 +79,12 @@ describe("sidecar ready line and auth", () => {
     expect(ocr).toContain('"blocks":4');
     expect(ocr).toContain('"words":120');
     expect(ocr).not.toContain("screen words");
+    const blankOcr = safeSidecarLine(
+      '{"event":"ocr","blocks":0,"words":0,"blank":1,"text":"screen words that must not pass"}',
+      token,
+    );
+    expect(blankOcr).toContain('"blank":1');
+    expect(blankOcr).not.toContain("screen words");
   });
 
   it("keeps source and fallback stage on a classify result", () => {
@@ -147,6 +153,35 @@ describe("sidecar ready line and auth", () => {
       source: "fallback",
     });
     expect(normalizeClassifyResult({ label: "on_task", reason: "the page text must not pass", stage: "notes" }).reason).toBe("undecided");
+    expect(
+      normalizeClassifyResult({
+        label: "ambiguous",
+        confidence: 0.5,
+        reason: "low text",
+        source: "fallback",
+        stage: "degraded",
+        ocrBlocks: 0,
+        ocrWords: 0,
+        captureBlank: true,
+        text: "screen words that must not pass",
+      }),
+    ).toMatchObject({
+      ocrBlocks: 0,
+      ocrWords: 0,
+      captureBlank: true,
+      reason: "low text",
+    });
+    expect(
+      JSON.stringify(
+        normalizeClassifyResult({
+          label: "ambiguous",
+          reason: "low text",
+          source: "fallback",
+          captureBlank: true,
+          text: "screen words that must not pass",
+        }),
+      ),
+    ).not.toContain("screen words");
     expect(normalizeClassifyResult({ label: "off_task", confidence: 4, reason: "head", source: "head", stage: "head" }).confidence).toBe(0.5);
     expect(parseHealthBody({ status: "ok", embedder: "checksum" })).toEqual({ ok: true, embedder: "checksum" });
     expect(parseHealthBody({ status: "ok" })).toEqual({ ok: true, embedder: "unknown" });

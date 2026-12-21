@@ -56,3 +56,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return () => ipcRenderer.removeListener("sidecar:status", listener);
   },
 });
+
+const markPlatform = () => {
+  document.documentElement.dataset.platform = process.platform;
+};
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", markPlatform);
+} else {
+  markPlatform();
+}

@@ -4,17 +4,22 @@ import path from "node:path";
 let mainWindow: BrowserWindow | null = null;
 
 export function createWindow() {
+  const isMac = process.platform === "darwin";
   mainWindow = new BrowserWindow({
     width: 960,
     height: 720,
     resizable: false,
     icon: path.join(__dirname, "../public/logo512dark.ico"),
     titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: "rgb(12, 6, 10)", // background of the button strip
-      symbolColor: "#e8def8", // color of the −, □, X glyphs themselves
-      height: 32,
-    },
+    ...(isMac
+      ? { trafficLightPosition: { x: 14, y: 10 } }
+      : {
+          titleBarOverlay: {
+            color: "rgb(12, 6, 10)", // background of the button strip
+            symbolColor: "#e8def8", // color of the −, □, X glyphs themselves
+            height: 32,
+          },
+        }),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },

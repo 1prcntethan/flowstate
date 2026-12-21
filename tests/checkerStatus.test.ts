@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   captureDotKind,
+  checkDebugCopy,
   checkSummary,
   fallbackAccuracyCopy,
   normalizeStage,
@@ -30,7 +31,27 @@ describe("checker status copy", () => {
     expect(reducedAccuracyCopy("ready")).toBeNull();
     expect(reducedAccuracyCopy("unknown")).toBeNull();
     expect(fallbackAccuracyCopy()).toMatch(/fallback/);
-    expect(fallbackAccuracyCopy()).not.toMatch(/screen/i);
+    expect(fallbackAccuracyCopy()).not.toMatch(/screen text/i);
+    expect(
+      fallbackAccuracyCopy({
+        reason: "low text",
+        source: "fallback",
+        stage: "degraded",
+        ocrBlocks: 0,
+        ocrWords: 0,
+        captureBlank: true,
+      }),
+    ).toMatch(/blank/);
+    expect(
+      checkDebugCopy({
+        reason: "low text",
+        source: "fallback",
+        stage: "degraded",
+        ocrBlocks: 0,
+        ocrWords: 0,
+        captureBlank: true,
+      }),
+    ).toBe("Capture looks blank · OCR 0 words, 0 blocks · Reason: low text · Source: fallback · Stage: Reduced");
   });
 
   it("picks an amber dot for an ambiguous capture", () => {

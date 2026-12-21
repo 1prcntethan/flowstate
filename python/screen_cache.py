@@ -8,7 +8,17 @@ from __future__ import annotations
 
 FINGERPRINT_SIZE = (16, 16)
 MAX_CONSECUTIVE_REUSES = 3
-_RESULT_KEYS = ("label", "confidence", "reason", "source", "fallbackStage", "stage")
+_RESULT_KEYS = (
+    "label",
+    "confidence",
+    "reason",
+    "source",
+    "fallbackStage",
+    "stage",
+    "ocrBlocks",
+    "ocrWords",
+    "captureBlank",
+)
 
 
 def screen_fingerprints(images) -> list[bytes] | None:

@@ -222,6 +222,21 @@
   color: var(--status-red-text);
   border: 1px solid var(--status-red-text);
 }
+.statusAmbiguous {
+  background: rgba(214, 168, 95, 0.15);
+  color: var(--status-amber);
+  border: 1px solid var(--status-amber);
+}
+
+.checkDebug {
+  max-width: 520px;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--orange-cream-60);
+  font-family: var(--body-text, sans-serif);
+  text-align: center;
+}
 
 .statusDot {
   width: 7px;
@@ -445,11 +460,11 @@
 /* captures */
 .captureItem {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   border-radius: 8px;
   padding: 12px 12px;
-  height: 45px;
+  min-height: 45px;
   border: 1px solid transparent;
 }
 
@@ -474,6 +489,7 @@
 .captureDot {
   width: 7px;
   height: 7px;
+  margin-top: 4px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -486,12 +502,18 @@
 }
 
 .captureText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12px;
   font-family: var(--body-text, sans-serif);
   color: var(--orange-cream-70);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.captureDebug {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--orange-cream-60);
 }
 
 /* ── Fade gradient above bottom bar ── */

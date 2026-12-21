@@ -64,12 +64,12 @@ Starting a session sends the subject, the todos, and the allowed list to the che
 
 ## Checker status
 
-The session shows the last check as a label and a stage: Embedding, Head, Cached, or Reduced. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.
+The session shows the last check as one tag: On task, Off task, or Ambiguous, plus Embedding, Head, Cached, or Reduced. Under that tag, a debug line shows OCR word and block counts, the closed classifier reason, the source, and whether the capture looked blank. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.
 
-1. Start a tracked session with the model installed. After a check, the line under the subject reads On task, Off task, or Ambiguous, plus Embedding, Head, or Cached. The capture row uses the same words.
+1. Start a tracked session with the model installed. After a check, the tag under the timer reads On task, Off task, or Ambiguous, plus Embedding, Head, or Cached. The capture row uses the same words, plus the debug line.
 2. Leave the screen still. The next checks can read Cached.
 3. Move `resources/models` aside and restart. A banner says the embedding model is missing and checks stay ambiguous. Put the folder back. A file whose hash does not match shows the hash banner instead.
-4. With the model in place, a check that cannot score (the capture service returns the fallback) shows Reduced and a banner that the check used the fallback path. That label is ambiguous.
+4. With the model in place, a check that cannot score (the capture service returns the fallback) shows Reduced and a banner that the check used the fallback path. That label is ambiguous. The debug line shows OCR counts and the classifier reason. A blank Mac capture, which happens when Screen Recording is off, reports Capture looks blank and 0 OCR words.
 
 ## CI eval gate and repo guards
 
@@ -254,12 +254,12 @@ The head pools the page blocks and leaves chrome out when the page has its own t
 
 ## History
 
-History reads the same saved sessions as the dashboard. It shows the date and time, subject, duration, focus score and grade, and coins. Subject pills filter the list, and the summary counts only the sessions in that filter. Collection stays hidden. Leaderboard stays visible and does not open a page.
+History reads the same saved sessions as the dashboard. It shows the date and time, subject, duration, focus score and grade, and coins. Subject pills filter the list, and the summary counts only the sessions in that filter. Collection stays hidden.
 
 1. Open History from the bottom bar. With no saved sessions, the page says there are no sessions yet. The summary shows 0 sessions, 0h 0m, and 0% focus.
 2. Finish a tracked session, then open History. The new session is in the list with its subject, duration, grade, and coins. The summary matches that session.
 3. Finish a session on a different subject. The subject pills include All and each subject. Choosing one subject hides the other sessions and updates the summary.
-4. Use the bottom bar to move between Dashboard, History, and Settings. The current tab is highlighted. Collection is not in the bar. Leaderboard stays dimmed, and clicking it leaves the current page. The page does not show screen text or an app name.
+4. Use the bottom bar to move between Dashboard, History, Leaderboard, and Settings. The current tab is highlighted. Collection is not in the bar. The page does not show screen text or an app name.
 
 ## Phase 4 core API
 
@@ -286,7 +286,16 @@ This pull request points the desktop app at the HTTPS API. The Leaderboard tab s
 1. Copy `.env.example` to `.env` and fill `FLOWSTATE_API_URL`, `FLOWSTATE_COGNITO_USER_POOL_ID`, and `FLOWSTATE_COGNITO_CLIENT_ID` from the stack outputs. Confirm `.env` has no AWS access key.
 2. `npm test` covers token refresh, Bearer headers, the single 401 retry, session privacy allowlisting, and local `todayKey` / `weekKey` formatting.
 3. Start the app, sign in, and finish profile setup with a username and subjects. Dashboard and History should load without asking the renderer for a user id. Finish a tracked session and confirm coins update and the session appears in History.
-4. Leave the app signed in past the id-token lifetime, or wait until the token is near expiry, then open Dashboard. The request should refresh and succeed. Sign out, then confirm a stale session asks you to sign in again. The Leaderboard tab stays dimmed and does not open a page.
+4. Leave the app signed in past the id-token lifetime, or wait until the token is near expiry, then open Dashboard. The request should refresh and succeed. Sign out, then confirm a stale session asks you to sign in again.
+
+## Phase 4 leaderboard UI
+
+This pull request opens the Leaderboard tab for following, public profiles, and study squads. Collection stays hidden. Public screens show study stats and `@username` only.
+
+1. Sign in with an account that has no public username. Open Leaderboard. The claim card asks for `@username` and shows the 3–20 character helper. A reserved name or a name that is already taken shows that error. After a successful claim, Settings shows the same `@username`.
+2. On Following, look up a second account. The public card shows `@username`, streak, today's focus time, this week's focus time, and follower/following counts. Follow, then confirm the ranked list includes that person with a Studied today mark when they have minutes today. Your own row has a You pill. Unfollow and refresh. With nobody followed, the empty state appears. The card and list must not show an email, todos, screen text, or an app name.
+3. Open Study Squads. Create a squad, copy the invite code, and confirm the button says Copied. Join from a second account with that code. The header shows the squad name and `N / 20`. Leave uses a two-step confirm. The ranked squad list highlights You.
+4. Clear `.env` or stop the network and open Leaderboard. The page shows a clear not-configured or offline message. Collection is still absent from the bottom bar.
 
 ## Visual polish
 

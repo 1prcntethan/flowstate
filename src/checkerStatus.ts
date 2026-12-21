@@ -45,6 +45,42 @@ export function reducedAccuracyCopy(embedder: EmbedderState): string | null {
   return null;
 }
 
-export function fallbackAccuracyCopy(): string {
+export type CheckDebug = {
+  reason: string;
+  source: "embedding" | "fallback" | "head";
+  stage: CheckStage;
+  ocrBlocks: number | null;
+  ocrWords: number | null;
+  captureBlank: boolean;
+};
+
+export function fallbackAccuracyCopy(debug?: CheckDebug | null): string {
+  if (debug?.captureBlank) {
+    return "This check used the fallback path because the capture looks blank. OCR read 0 words. On Mac during npm start, turn on Screen Recording for Electron, then restart the session.";
+  }
+  if (debug?.ocrWords === 0) {
+    return "This check used the fallback path. OCR read 0 words, so the label stayed ambiguous.";
+  }
+  if (debug?.reason === "low text") {
+    return "This check used the fallback path. The capture had too little readable text, so the label stayed ambiguous.";
+  }
   return "This check used the fallback path. The label stayed ambiguous.";
+}
+
+export function checkDebugCopy(debug: CheckDebug): string {
+  const parts: string[] = [];
+  if (debug.captureBlank) {
+    parts.push("Capture looks blank");
+  }
+  if (debug.ocrWords !== null || debug.ocrBlocks !== null) {
+    const words = debug.ocrWords ?? 0;
+    const blocks = debug.ocrBlocks ?? 0;
+    parts.push(`OCR ${words} word${words === 1 ? "" : "s"}, ${blocks} block${blocks === 1 ? "" : "s"}`);
+  }
+  if (debug.reason) {
+    parts.push(`Reason: ${debug.reason}`);
+  }
+  parts.push(`Source: ${debug.source}`);
+  parts.push(`Stage: ${stageTitle(debug.stage)}`);
+  return parts.join(" · ");
 }

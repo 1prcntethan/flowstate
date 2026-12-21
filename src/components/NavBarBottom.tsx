@@ -31,14 +31,12 @@ export default function NavBarBottom({ nav, current }: Props) {
       </button>
       <button
         type="button"
-        className={`${styles.item} ${styles.itemDisabled}`}
-        aria-disabled="true"
-        title="Coming soon"
-        onClick={(event) => event.preventDefault()}
+        className={current === "leaderboard" ? `${styles.item} ${styles.itemActive}` : styles.item}
+        aria-current={current === "leaderboard" ? "page" : undefined}
+        onClick={() => nav("leaderboard")}
       >
         <img className={styles.icon} src="/trophy.svg" alt="" />
         <span>Leaderboard</span>
-        <span className={styles.soon}>Coming soon</span>
       </button>
       {SHOW_COLLECTION && (
         <button type="button" className={styles.item} onClick={() => undefined}>

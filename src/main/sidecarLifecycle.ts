@@ -12,6 +12,9 @@ export type ClassifyResult = {
   source: "embedding" | "fallback" | "head";
   fallbackStage: "domain" | "subject" | "todo" | "none" | null;
   stage: CheckStage;
+  ocrBlocks: number | null;
+  ocrWords: number | null;
+  captureBlank: boolean;
 };
 
 export type SidecarStatus = {
@@ -287,7 +290,7 @@ export function safeSidecarLine(line: string, token: string): string | null {
   const record = parsed as Record<string, unknown>;
   if (typeof record.event !== "string" || !SAFE_EVENTS.has(record.event)) return null;
   const safe: Record<string, string | number | null> = { event: record.event };
-  for (const key of ["label", "source", "stage", "fallbackStage", "error", "host", "port", "python", "blocks", "words", "expansion"]) {
+  for (const key of ["label", "source", "stage", "fallbackStage", "error", "host", "port", "python", "blocks", "words", "blank", "expansion"]) {
     const value = record[key];
     if (typeof value === "number" && Number.isFinite(value)) safe[key] = value;
     else if (value === null) safe[key] = null;
@@ -322,6 +325,14 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
         ? "none"
         : null;
   const safeReason = reason === "no match" ? "undecided" : reason;
+  const ocrBlocks =
+    typeof record.ocrBlocks === "number" && Number.isFinite(record.ocrBlocks) && record.ocrBlocks >= 0
+      ? Math.floor(record.ocrBlocks)
+      : null;
+  const ocrWords =
+    typeof record.ocrWords === "number" && Number.isFinite(record.ocrWords) && record.ocrWords >= 0
+      ? Math.floor(record.ocrWords)
+      : null;
   return {
     label,
     confidence,
@@ -329,6 +340,9 @@ export function normalizeClassifyResult(body: unknown): ClassifyResult {
     source,
     fallbackStage,
     stage: normalizeStage(record.stage, source),
+    ocrBlocks,
+    ocrWords,
+    captureBlank: record.captureBlank === true,
   };
 }
 
@@ -351,6 +365,9 @@ export function unreachableClassify(): ClassifyResult {
     source: "fallback",
     fallbackStage: "none",
     stage: "degraded",
+    ocrBlocks: null,
+    ocrWords: null,
+    captureBlank: false,
   };
 }
 
