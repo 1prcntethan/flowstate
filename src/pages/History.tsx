@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
 import NavBarTop from "../components/NavBarTop";
 import Skeleton from "../components/Skeleton";
-import { useLiveStreak } from "../useLiveStreak";
 import {
   filterHistory,
   focusGrade,
@@ -18,6 +17,7 @@ import styles from "./History.module.css";
 
 type Props = {
   user: User;
+  streak: number;
 };
 
 type ViewProps = {
@@ -102,8 +102,7 @@ export function HistoryView({ sessions, subject, onSubject }: ViewProps) {
   );
 }
 
-export default function History({ user }: Props) {
-  const streak = useLiveStreak(user.id);
+export default function History({ user, streak }: Props) {
   const [sessions, setSessions] = useState<HistorySession[]>([]);
   const [subject, setSubject] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);

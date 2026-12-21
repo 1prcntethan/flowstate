@@ -7,12 +7,12 @@ import MonthHeatmap from "../components/MonthHeatmap";
 import Skeleton from "../components/Skeleton";
 import { useEffect, useState } from "react";
 import { SessionItem } from "../components/SessionItem";
-import { streakFromLocalDays } from "../localDay";
-import { studyDaysFromSessions, type HeatmapSession } from "../heatmap";
+import type { HeatmapSession } from "../heatmap";
 
 type Props = {
   nav: (p: Page) => void;
   user: User;
+  streak: number;
 };
 
 function asSession(row: Record<string, unknown>): Session | null {
@@ -26,7 +26,7 @@ function asSession(row: Record<string, unknown>): Session | null {
   };
 }
 
-export default function Dashboard({ nav, user }: Props) {
+export default function Dashboard({ nav, user, streak }: Props) {
   const [todayLoaded, setTodayLoaded] = useState(false);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [stats, setStats] = useState({
@@ -36,7 +36,6 @@ export default function Dashboard({ nav, user }: Props) {
   });
   const [recentSessions, setRecentSessions] = useState<Session[]>([]);
   const [allSessions, setAllSessions] = useState<HeatmapSession[]>([]);
-  const [streak, setStreak] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,12 +89,10 @@ export default function Dashboard({ nav, user }: Props) {
             .map(asSession)
             .filter((session): session is Session => session !== null),
         );
-        setStreak(streakFromLocalDays(studyDaysFromSessions(rows), new Date()));
       } catch {
         if (!cancelled) {
           setAllSessions([]);
           setRecentSessions([]);
-          setStreak(0);
         }
       } finally {
         if (!cancelled) setSessionsLoaded(true);

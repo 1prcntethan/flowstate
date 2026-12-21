@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
 import NavBarTop from "../components/NavBarTop";
 import Skeleton from "../components/Skeleton";
-import { useLiveStreak } from "../useLiveStreak";
 import UsernameClaim from "../components/UsernameClaim";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -29,6 +28,7 @@ import styles from "./Leaderboard.module.css";
 
 type Props = {
   user: User;
+  streak: number;
 };
 
 type Tab = "following" | "squads";
@@ -123,9 +123,8 @@ function PublicCard({
   );
 }
 
-export default function Leaderboard({ user }: Props) {
+export default function Leaderboard({ user, streak }: Props) {
   const { refreshProfile } = useAuth();
-  const streak = useLiveStreak(user.id);
   const [tab, setTab] = useState<Tab>("following");
   const [username, setUsername] = useState<string | null>(user.username);
 

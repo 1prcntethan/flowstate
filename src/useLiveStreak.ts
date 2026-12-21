@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { streakFromLocalDays } from "./localDay";
 import { studyDaysFromSessions } from "./heatmap";
 
-export function useLiveStreak(userId: string): number {
+export function useLiveStreak(userId: string, refreshKey = ""): number {
   const [streak, setStreak] = useState(0);
 
   useEffect(() => {
+    if (!userId) {
+      setStreak(0);
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -20,7 +24,7 @@ export function useLiveStreak(userId: string): number {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, refreshKey]);
 
   return streak;
 }

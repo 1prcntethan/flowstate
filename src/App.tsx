@@ -15,6 +15,7 @@ import { useAuth } from "./auth/AuthContext";
 import styles from "./App.module.css";
 import ModelStatusBanner from "./components/ModelStatusBanner";
 import NavBarBottom from "./components/NavBarBottom";
+import { useLiveStreak } from "./useLiveStreak";
 
 export type Page =
   | "dashboard"
@@ -60,6 +61,7 @@ export default function App() {
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(
     null,
   );
+  const liveStreak = useLiveStreak(user?.id ?? "", page);
 
   useEffect(() => {
     if (!user) setPage("dashboard");
@@ -100,7 +102,7 @@ export default function App() {
   } else if (!user) {
     content = <Onboarding startAt="auth" />; // seen this before, just needs to log in
   } else if (page === "dashboard") {
-    content = <Dashboard nav={nav} user={user} />;
+    content = <Dashboard nav={nav} user={user} streak={liveStreak} />;
   } else if (page === "presession") {
     content = (
       <PreSession
@@ -136,9 +138,9 @@ export default function App() {
       />
     );
   } else if (page === "history") {
-    content = <History user={user} />;
+    content = <History user={user} streak={liveStreak} />;
   } else if (page === "leaderboard") {
-    content = <Leaderboard user={user} />;
+    content = <Leaderboard user={user} streak={liveStreak} />;
   } else if (page === "settings") {
     content = (
       <Settings
