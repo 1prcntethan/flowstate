@@ -110,6 +110,7 @@
   gap: 32px;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 
 .content::-webkit-scrollbar { width: 4px; }
@@ -202,6 +203,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 36px;
   padding: 8px 16px 8px 20px;
   border-radius: 20px;
   background: var(--pink-10);

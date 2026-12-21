@@ -117,7 +117,7 @@ describe("history page", () => {
 });
 
 describe("bottom nav", () => {
-  it("wires History, hides Collection, and keeps Leaderboard available", () => {
+  it("wires History, hides Collection, and labels the squads tab", () => {
     const html = renderToStaticMarkup(
       createElement(NavBarBottom, {
         nav: () => undefined,
@@ -127,7 +127,8 @@ describe("bottom nav", () => {
     expect(html).toContain("History");
     expect(html).toContain("Dashboard");
     expect(html).toContain("Settings");
-    expect(html).toContain("Leaderboard");
+    expect(html).toContain("Squads");
+    expect(html).not.toContain("Leaderboard");
     expect(html).not.toContain("Coming soon");
     expect(html).not.toContain('aria-disabled="true"');
     expect(html).not.toContain("Collection");

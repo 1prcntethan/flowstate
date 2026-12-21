@@ -259,7 +259,7 @@ History reads the same saved sessions as the dashboard. It shows the date and ti
 1. Open History from the bottom bar. With no saved sessions, the page says there are no sessions yet. The summary shows 0 sessions, 0h 0m, and 0% focus.
 2. Finish a tracked session, then open History. The new session is in the list with its subject, duration, grade, and coins. The summary matches that session.
 3. Finish a session on a different subject. The subject pills include All and each subject. Choosing one subject hides the other sessions and updates the summary.
-4. Use the bottom bar to move between Dashboard, History, Leaderboard, and Settings. The current tab is highlighted. Collection is not in the bar. The page does not show screen text or an app name.
+4. Use the bottom bar to move between Dashboard, History, Squads, and Settings. The current tab is highlighted. Collection is not in the bar. The page does not show screen text or an app name.
 
 ## Phase 4 core API
 
@@ -296,6 +296,15 @@ This pull request opens the Leaderboard tab for following, public profiles, and 
 2. On Following, look up a second account. The public card shows `@username`, streak, today's focus time, this week's focus time, and follower/following counts. Follow, then confirm the ranked list includes that person with a Studied today mark when they have minutes today. Your own row has a You pill. Unfollow and refresh. With nobody followed, the empty state appears. The card and list must not show an email, todos, screen text, or an app name.
 3. Open Study Squads. Create a squad, copy the invite code, and confirm the button says Copied. Join from a second account with that code. The header shows the squad name and `N / 20`. Leave uses a two-step confirm. The ranked squad list highlights You.
 4. Clear `.env` or stop the network and open Leaderboard. The page shows a clear not-configured or offline message. Collection is still absent from the bottom bar.
+
+## Phase 4.5 shell and dashboard
+
+This pull request locks the app shell, renames the Leaderboard tab to Squads, and replaces dashboard placeholders with a live streak and a monthly heatmap. Collection stays hidden.
+
+1. Sign in and switch Dashboard, History, Squads, and Settings. The bottom bar stays put, each tab is the same pill size, and the page does not jump when a scrollbar appears. Collection is not in the bar.
+2. Open Dashboard before sessions finish loading. Stat cards, the heatmap, and recent sessions show fixed-height shimmer placeholders, then the real cards. There is no Weekly Leaderboard and no Gacha card.
+3. On Dashboard, the top-left streak matches consecutive local study days from saved sessions, including a streak that still counts if the last session was yesterday. View Details on the focus and stat cards opens History.
+4. Hover a heatmap day. The tooltip shows the date, minutes studied, and session count. Days with more minutes are a stronger pink. Turn on reduced motion and confirm the skeleton shimmer stops.
 
 ## Visual polish
 

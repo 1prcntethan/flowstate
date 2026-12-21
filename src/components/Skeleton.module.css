@@ -1,0 +1,30 @@
+.bone {
+  display: block;
+  flex-shrink: 0;
+  background: linear-gradient(
+    90deg,
+    var(--orange-cream-10) 0%,
+    var(--pink-20) 45%,
+    var(--orange-cream-10) 100%
+  );
+  background-size: 200% 100%;
+  border: 1px solid var(--orange-cream-20);
+  box-shadow: inset 0 1px 0 var(--card-highlight);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone {
+    animation: none;
+    background: var(--orange-cream-10);
+  }
+}

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Page } from "../App";
 import type { User } from "../types";
-import NavBarBottom from "../components/NavBarBottom";
 import NavBarTop from "../components/NavBarTop";
+import Skeleton from "../components/Skeleton";
+import { useLiveStreak } from "../useLiveStreak";
 import UsernameClaim from "../components/UsernameClaim";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -28,7 +28,6 @@ import {
 import styles from "./Leaderboard.module.css";
 
 type Props = {
-  nav: (page: Page) => void;
   user: User;
 };
 
@@ -124,8 +123,9 @@ function PublicCard({
   );
 }
 
-export default function Leaderboard({ nav, user }: Props) {
+export default function Leaderboard({ user }: Props) {
   const { refreshProfile } = useAuth();
+  const streak = useLiveStreak(user.id);
   const [tab, setTab] = useState<Tab>("following");
   const [username, setUsername] = useState<string | null>(user.username);
 
@@ -384,10 +384,9 @@ export default function Leaderboard({ nav, user }: Props) {
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={user.streak} userName={user.name} />
-      <NavBarBottom nav={nav} current="leaderboard" />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
       <div className={styles.content}>
-        <h1 className={styles.title}>Leaderboard</h1>
+        <h1 className={styles.title}>Squads</h1>
         {!username && (
           <UsernameClaim
             currentUsername={null}
@@ -452,7 +451,11 @@ export default function Leaderboard({ nav, user }: Props) {
               </button>
             </div>
             {!followingLoaded ? (
-              <div className={styles.empty}>Loading the following leaderboard.</div>
+              <div className={styles.list}>
+                <Skeleton height={64} />
+                <Skeleton height={64} />
+                <Skeleton height={64} />
+              </div>
             ) : followingError ? (
               <div className={styles.empty}>{followingError}</div>
             ) : (
@@ -531,7 +534,11 @@ export default function Leaderboard({ nav, user }: Props) {
             )}
             {squadActionError && <p className={styles.error}>{squadActionError}</p>}
             {!squadsLoaded ? (
-              <div className={styles.empty}>Loading study squads.</div>
+              <div className={styles.list}>
+                <Skeleton height={64} />
+                <Skeleton height={64} />
+                <Skeleton height={64} />
+              </div>
             ) : squadsError ? (
               <div className={styles.empty}>{squadsError}</div>
             ) : squads.length === 0 ? (

@@ -5,7 +5,7 @@ import { addAllowedApp, allowedIssueMessage, normalizeAllowedApps } from "../all
 import { addSubject, listIssueMessage } from "../todos";
 import styles from "./Settings.module.css";
 import { useAuth } from "../auth/AuthContext";
-import NavBarBottom from "../components/NavBarBottom";
+import Skeleton from "../components/Skeleton";
 import UsernameClaim from "../components/UsernameClaim";
 
 type Props = {
@@ -50,15 +50,24 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   const [subjectInput, setSubjectInput] = useState("");
   const [subjectError, setSubjectError] = useState<string | null>(null);
   const [allowedApps, setAllowedApps] = useState<string[]>([]);
+  const [allowedLoaded, setAllowedLoaded] = useState(false);
   const [showAllowedInput, setShowAllowedInput] = useState(false);
   const [allowedInput, setAllowedInput] = useState("");
   const [allowedError, setAllowedError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    window.electronAPI.getAllowedApps().then((apps) => {
-      if (live) setAllowedApps(normalizeAllowedApps(apps));
-    });
+    window.electronAPI
+      .getAllowedApps()
+      .then((apps) => {
+        if (live) setAllowedApps(normalizeAllowedApps(apps));
+      })
+      .catch(() => {
+        if (live) setAllowedApps([]);
+      })
+      .finally(() => {
+        if (live) setAllowedLoaded(true);
+      });
     return () => {
       live = false;
     };
@@ -236,23 +245,33 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
         <section id="section-Allowed" className={styles.section}>
           <span className={styles.sectionTitle}>ALLOWED APPS AND SITES</span>
           <div className={styles.chips}>
-            {allowedApps.map((app) => (
-              <button
-                key={app}
-                className={styles.chip}
-                onClick={() => removeApp(app)}
-                title="Click to remove"
-              >
-                <span className={styles.chipLabel}>{app}</span>
-                <span className={styles.chipX}>×</span>
-              </button>
-            ))}
-            <button
-              className={styles.chipAdd}
-              onClick={() => setShowAllowedInput((open) => !open)}
-            >
-              + Add
-            </button>
+            {!allowedLoaded ? (
+              <>
+                <Skeleton height={36} width={96} radius={20} />
+                <Skeleton height={36} width={112} radius={20} />
+                <Skeleton height={36} width={88} radius={20} />
+              </>
+            ) : (
+              <>
+                {allowedApps.map((app) => (
+                  <button
+                    key={app}
+                    className={styles.chip}
+                    onClick={() => removeApp(app)}
+                    title="Click to remove"
+                  >
+                    <span className={styles.chipLabel}>{app}</span>
+                    <span className={styles.chipX}>×</span>
+                  </button>
+                ))}
+                <button
+                  className={styles.chipAdd}
+                  onClick={() => setShowAllowedInput((open) => !open)}
+                >
+                  + Add
+                </button>
+              </>
+            )}
           </div>
           {showAllowedInput && (
             <div className={styles.subjectInput}>
@@ -514,7 +533,6 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           </div>
         </div>
       )}
-      <NavBarBottom nav={nav} current="settings" />
     </div>
   );
 }
