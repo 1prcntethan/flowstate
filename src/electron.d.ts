@@ -21,6 +21,9 @@ declare interface Window {
           source: "embedding" | "fallback" | "head";
           fallbackStage: "domain" | "subject" | "todo" | "none" | null;
           stage: "embedding" | "head" | "cache" | "degraded";
+          ocrBlocks: number | null;
+          ocrWords: number | null;
+          captureBlank: boolean;
         }
     >;
     getSidecarStatus: () => Promise<{

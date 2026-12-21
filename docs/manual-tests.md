@@ -64,12 +64,12 @@ Starting a session sends the subject, the todos, and the allowed list to the che
 
 ## Checker status
 
-The session shows the last check as a label and a stage: Embedding, Head, Cached, or Reduced. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.
+The session shows the last check as one tag: On task, Off task, or Ambiguous, plus Embedding, Head, Cached, or Reduced. Under that tag, a debug line shows OCR word and block counts, the closed classifier reason, the source, and whether the capture looked blank. A banner says reduced accuracy when the embedding model is missing, its hash does not match, or a check used the fallback path. The banner and the capture list show those words only. They do not quote the screen.
 
-1. Start a tracked session with the model installed. After a check, the line under the subject reads On task, Off task, or Ambiguous, plus Embedding, Head, or Cached. The capture row uses the same words.
+1. Start a tracked session with the model installed. After a check, the tag under the timer reads On task, Off task, or Ambiguous, plus Embedding, Head, or Cached. The capture row uses the same words, plus the debug line.
 2. Leave the screen still. The next checks can read Cached.
 3. Move `resources/models` aside and restart. A banner says the embedding model is missing and checks stay ambiguous. Put the folder back. A file whose hash does not match shows the hash banner instead.
-4. With the model in place, a check that cannot score (the capture service returns the fallback) shows Reduced and a banner that the check used the fallback path. That label is ambiguous.
+4. With the model in place, a check that cannot score (the capture service returns the fallback) shows Reduced and a banner that the check used the fallback path. That label is ambiguous. The debug line shows OCR counts and the classifier reason. A blank Mac capture, which happens when Screen Recording is off, reports Capture looks blank and 0 OCR words.
 
 ## CI eval gate and repo guards
 

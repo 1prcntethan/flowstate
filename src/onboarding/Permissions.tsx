@@ -9,7 +9,8 @@ const STEPS = [
   'Click "Open System Settings" below',
   "Navigate to Privacy & Security",
   "Tap Screen Recording",
-  "Toggle on Flowstate",
+  "Toggle on Flowstate, or Electron while running from npm start",
+  "If a session still reads 0 OCR words, the capture is blank and Screen Recording is still off",
 ];
 
 export default function Permissions({ onNext }: Props) {
@@ -71,7 +72,7 @@ export default function Permissions({ onNext }: Props) {
 
         {showNotGranted && (
           <p className={styles.notGranted}>
-            Permission not detected yet — enable it in System Settings, then try again.
+            Permission not detected yet — a blank capture means Screen Recording is still off. Enable Electron in System Settings, then try again.
           </p>
         )}
 

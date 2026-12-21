@@ -141,6 +141,69 @@ def close_images(images) -> None:
             closer()
 
 
+# macOS returns a near-solid placeholder when Screen Recording is off.
+# A real desktop has far more than a handful of colors, even in dark mode.
+BLANK_MAX_UNIQUE = 12
+BLANK_DOMINANT = 0.98
+
+
+def image_looks_blank(image) -> bool:
+    """True when a sampled image is almost one color. Does not keep pixels."""
+    size = getattr(image, "size", None)
+    getpixel = getattr(image, "getpixel", None)
+    if not (isinstance(size, tuple) and len(size) == 2 and callable(getpixel)):
+        return False
+    width, height = size
+    if not isinstance(width, int) or not isinstance(height, int) or width < 2 or height < 2:
+        return False
+    step_x = max(1, width // 48)
+    step_y = max(1, height // 48)
+    counts: dict[object, int] = {}
+    total = 0
+    try:
+        for y in range(0, height, step_y):
+            for x in range(0, width, step_x):
+                pixel = getpixel((x, y))
+                key = pixel if isinstance(pixel, int) else tuple(pixel[:3])
+                counts[key] = counts.get(key, 0) + 1
+                total += 1
+    except Exception:
+        return False
+    if total == 0:
+        return False
+    dominant = max(counts.values())
+    return len(counts) <= BLANK_MAX_UNIQUE and (dominant / total) >= BLANK_DOMINANT
+
+
+def capture_looks_blank(images) -> bool:
+    if images is None:
+        return False
+    items = images if isinstance(images, list) else [images]
+    if not items:
+        return False
+    return all(image_looks_blank(image) for image in items)
+
+
+def with_check_debug(result: dict, ocr_result, blank: bool) -> dict:
+    """Attach privacy-safe check diagnostics. Screen text is never copied."""
+    out = dict(result)
+    blocks = None
+    words = None
+    if isinstance(ocr_result, dict):
+        try:
+            blocks = int(ocr_result.get("block_count") or 0)
+        except (TypeError, ValueError):
+            blocks = 0
+        try:
+            words = int(ocr_result.get("word_count") or 0)
+        except (TypeError, ValueError):
+            words = 0
+    out["ocrBlocks"] = blocks
+    out["ocrWords"] = words
+    out["captureBlank"] = bool(blank)
+    return out
+
+
 def _with_timeout(fn, timeout: float):
     from concurrent.futures import ThreadPoolExecutor
     from concurrent.futures import TimeoutError as FutureTimeout
@@ -355,10 +418,13 @@ def create_app(
         allowed = sanitize_allowed(payload.get("allowed") if isinstance(payload.get("allowed"), list) else [])
         away = payload.get("away") is True
         images = None
+        ocr_result = None
+        blank = False
         focused = focused_app()
         matched = foreground_matches_allowed(focused, allowed)
         try:
             images = do_capture()
+            blank = capture_looks_blank(images)
             prints = screen_fingerprints(images)
             cached = cache.reuse(prints, subjects, todos, away, allowed, matched)
             if cached is not None:
@@ -368,19 +434,23 @@ def create_app(
                     ocr_result = _with_timeout(lambda: do_ocr(images), timeout)
                 except TimeoutError:
                     log_event("capture_failed", error="ocr_timeout")
-                    result = _ambiguous()
+                    result = with_check_debug(_ambiguous(), ocr_result, blank)
                 else:
                     if isinstance(ocr_result, dict):
                         log_event(
                             "ocr",
                             blocks=int(ocr_result.get("block_count") or 0),
                             words=int(ocr_result.get("word_count") or 0),
+                            blank=1 if blank else 0,
                         )
                     result = do_classify(ocr_result_text(ocr_result), subjects, todos, allowed, focused)
+                    result = with_check_debug(result, ocr_result, blank)
                     cache.remember(prints, subjects, todos, result, allowed, matched)
         except Exception as exc:
             log_event("capture_failed", error=type(exc).__name__)
-            result = _ambiguous()
+            # A failed grab is the same user-facing problem as a blank frame:
+            # the checker never saw the desktop.
+            result = with_check_debug(_ambiguous(), ocr_result, True)
         finally:
             if images is not None:
                 close_images(images)

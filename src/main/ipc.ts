@@ -1,4 +1,5 @@
-import { ipcMain, systemPreferences, shell } from "electron";
+import { ipcMain, shell } from "electron";
+import { readScreenAccessStatus } from "./screenAccess";
 import { store } from "./store";
 import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
@@ -89,10 +90,7 @@ export function registerIpc() {
 
   ipcMain.handle("permissions:getPlatform", () => process.platform);
 
-  ipcMain.handle("permissions:checkScreenAccess", () => {
-    if (process.platform !== "darwin") return "granted"; // not applicable elsewhere
-    return systemPreferences.getMediaAccessStatus("screen");
-  });
+  ipcMain.handle("permissions:checkScreenAccess", () => readScreenAccessStatus());
 
   ipcMain.handle("permissions:openScreenSettings", () => {
     shell.openExternal(

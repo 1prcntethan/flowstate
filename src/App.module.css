@@ -11,8 +11,15 @@
   display: flex;
   align-items: center;
   padding-left: 12px;
+  padding-right: 12px;
   background-color: var(--darker-purple);
   -webkit-app-region: drag;
+}
+
+/* macOS traffic lights sit on the left, so the logo sits on the right. */
+:global(html[data-platform="darwin"]) .titlebar {
+  justify-content: flex-end;
+  padding-left: 78px;
 }
 
 .titlebar img {

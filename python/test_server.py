@@ -408,5 +408,57 @@ class AuthAndPortTests(unittest.TestCase):
         self.assertEqual(runtime, "3.12")
 
 
+class BlankCaptureTests(unittest.TestCase):
+    def test_solid_capture_is_flagged_without_returning_screen_text(self):
+        from PIL import Image
+
+        image = Image.new("RGB", (80, 40), (45, 45, 49))
+
+        def capture():
+            return [image.copy()]
+
+        def ocr(_images):
+            return {"text": SECRET_OCR, "block_count": 0, "word_count": 0}
+
+        def classify(text, subjects, todos, allowed=None):
+            return {
+                "label": "ambiguous",
+                "confidence": 0.5,
+                "reason": "low text",
+                "source": "fallback",
+                "fallbackStage": "none",
+                "stage": "degraded",
+            }
+
+        app = server.create_app(token="secret", capture=capture, ocr=ocr, classify=classify)
+        client = app.test_client()
+
+        def call():
+            return client.post("/classify", headers={"Authorization": "Bearer secret"})
+
+        response, out, err = _run(call)
+        body = response.get_json()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(body["captureBlank"])
+        self.assertEqual(body["ocrBlocks"], 0)
+        self.assertEqual(body["ocrWords"], 0)
+        self.assertEqual(body["reason"], "low text")
+        self.assertNotIn(SECRET_OCR, json.dumps(body))
+        self.assertNotIn(SECRET_OCR, out + err)
+        self.assertIn('"blank":1', out)
+        image.close()
+
+    def test_varied_pixels_are_not_blank(self):
+        from PIL import Image
+
+        image = Image.new("RGB", (80, 40), (20, 20, 24))
+        for x in range(80):
+            image.putpixel((x, 8), (40 + x, 90, 30))
+            image.putpixel((x, 20), (200, 40 + (x % 50), 70))
+        self.assertFalse(server.image_looks_blank(image))
+        self.assertFalse(server.image_looks_blank(object()))
+        image.close()
+
+
 if __name__ == "__main__":
     unittest.main()
