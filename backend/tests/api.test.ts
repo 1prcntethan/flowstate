@@ -229,6 +229,50 @@ describe("sessions", () => {
       store,
     );
     expect(body(nextWeek).profile).toMatchObject({ weekKey: "2026-W52", weekMinutes: 10, todayMinutes: 10 });
+    expect(body(first).profile).toMatchObject({
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
+      recentSubjects: ["Calculus"],
+      subjectDaily: { "2026-12-19": { Calculus: 30 } },
+    });
+  });
+
+  it("keeps 14-day rollups when an older user record has no rollup fields", async () => {
+    const store = new MemoryStore();
+    await store.put("users", {
+      userId: SUB,
+      username: "ethan",
+      subjects: [],
+      coins: 0,
+      streak: 0,
+      todos: [],
+      todayKey: "2026-12-18",
+      todayMinutes: 10,
+      weekKey: "2026-W51",
+      weekMinutes: 10,
+      lastStudiedAt: "2026-12-18T12:00:00.000Z",
+      followerCount: 0,
+      followingCount: 0,
+    });
+    const saved = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          durationMinutes: 25,
+          subject: "Biology",
+          onTaskPercent: 84,
+          coinsDelta: 8,
+          newStreak: 2,
+          todayKey: "2026-12-19",
+          weekKey: "2026-W51",
+          endedAt: "2026-12-19T18:00:00.000Z",
+        }),
+      }),
+      store,
+    );
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).profile).toMatchObject({
+      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 84, gradeSum: 84 } },
+      recentSubjects: ["Biology"],
+    });
   });
 
   it("lists today and all sessions for the caller only", async () => {

@@ -87,6 +87,9 @@ describe("public profiles and follows", () => {
       followingCount: 0,
       isFollowing: false,
       isSelf: false,
+      dailyRollup: {},
+      recentSubjects: [],
+      subjectMinutes: {},
     });
     const raw = JSON.stringify(profile);
     expect(raw).not.toContain("@");
@@ -143,7 +146,15 @@ describe("public profiles and follows", () => {
     expect(result.statusCode).toBe(200);
     const entries = body(result).entries as Array<Record<string, unknown>>;
     expect(entries.map((row) => row.username)).toEqual(["ethan", "maya", "zoe"]);
-    expect(entries[2]).toMatchObject({ username: "zoe", todayMinutes: 0, weekMinutes: 0, studiedToday: false });
+    expect(entries[2]).toMatchObject({
+      username: "zoe",
+      todayMinutes: 0,
+      weekMinutes: 0,
+      studiedToday: false,
+      dailyRollup: {},
+      recentSubjects: [],
+      subjectMinutes: {},
+    });
     expect(entries[0].isSelf).toBe(true);
     expect(JSON.stringify(entries)).not.toContain("@");
     expect(JSON.stringify(entries)).not.toContain("Secret todo");
@@ -202,6 +213,7 @@ describe("study squads", () => {
     const members = body(board).members as Array<Record<string, unknown>>;
     expect(members.map((row) => row.username)).toEqual(["maya", "ethan"]);
     expect(members[1].isSelf).toBe(true);
+    expect(members[0]).toMatchObject({ dailyRollup: {}, recentSubjects: [], subjectMinutes: {} });
     const raw = JSON.stringify(body(board));
     expect(raw).not.toContain("@");
     expect(raw).not.toContain("Secret todo");
@@ -242,5 +254,66 @@ describe("study squads", () => {
     expect(await store.get("groups", { groupId: squadId, itemKey: "META" })).toBeUndefined();
     const missing = await handleSquadLeaderboard(event({ pathParameters: { squadId } }), store);
     expect(missing.statusCode).toBe(404);
+  });
+
+  it("returns privacy-safe rollups on public, following, and squad reads", async () => {
+    await store.update(
+      "users",
+      { userId: "user-sub-2" },
+      {
+        dailyRollup: {
+          "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+          "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 },
+        },
+        recentSubjects: ["Biology", "History"],
+        subjectDaily: {
+          "2026-12-05": { Old: 40 },
+          "2026-12-19": { Biology: 25 },
+        },
+        screenshot: "nope",
+        ocrText: "secret screen",
+        focusedApp: "Notes",
+      },
+    );
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Rollup Club" }) }), store);
+    const squadId = String(body(created).squadId);
+    await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: body(created).inviteCode }) }),
+      store,
+    );
+    await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+
+    const keys = { todayKey: "2026-12-19", weekKey: "2026-W51" };
+    const profile = body(await handleGetUser(event({ pathParameters: { username: "maya" }, queryStringParameters: keys }), store));
+    expect(profile).toMatchObject({
+      username: "maya",
+      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
+      recentSubjects: ["Biology", "History"],
+      subjectMinutes: { Biology: 25 },
+    });
+    expect(profile.dailyRollup).not.toHaveProperty("2026-12-05");
+    expect(profile.subjectDaily).toBeUndefined();
+    expect(JSON.stringify(profile)).not.toContain("secret screen");
+    expect(JSON.stringify(profile)).not.toContain("Notes");
+
+    const following = body(
+      await handleFollowingLeaderboard(event({ queryStringParameters: keys }), store),
+    ).entries as Array<Record<string, unknown>>;
+    const maya = following.find((row) => row.username === "maya");
+    expect(maya).toMatchObject({
+      recentSubjects: ["Biology", "History"],
+      subjectMinutes: { Biology: 25 },
+    });
+    expect(JSON.stringify(following)).not.toContain("ocrText");
+
+    const board = body(
+      await handleSquadLeaderboard(event({ pathParameters: { squadId }, queryStringParameters: keys }), store),
+    );
+    const members = board.members as Array<Record<string, unknown>>;
+    expect(members.find((row) => row.username === "maya")).toMatchObject({
+      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
+      subjectMinutes: { Biology: 25 },
+    });
+    expect(store.batchChunks.every((size) => size <= 100)).toBe(true);
   });
 });

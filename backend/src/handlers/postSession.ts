@@ -2,6 +2,7 @@ import type { ApiEvent } from "../auth";
 import { badRequest, json, readJson, type ApiResult } from "../http";
 import { publicProfile } from "../profile";
 import { dynamoStore, tableNames, type Store } from "../store";
+import { applySessionRollups } from "../rollups";
 import { applySession, normalizeSession } from "../validate";
 import { loadProfile, requireCaller } from "./shared";
 
@@ -16,6 +17,7 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
   const profile = await loadProfile(store, caller.userId);
   const rolled = applySession(profile, checked.session);
   if (!rolled.ok) return badRequest(rolled.error);
+  const rollups = applySessionRollups(profile, checked.session);
 
   const stamp = checked.session.endedAt ?? now().toISOString();
   const sessionId = `SESSION#${stamp}`;
@@ -49,6 +51,9 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
         weekKey: checked.session.weekKey,
         weekMinutes: rolled.weekMinutes,
         lastStudiedAt: stamp,
+        dailyRollup: rollups.dailyRollup,
+        recentSubjects: rollups.recentSubjects,
+        subjectDaily: rollups.subjectDaily,
       },
     },
   ]);
@@ -66,6 +71,9 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
       weekKey: checked.session.weekKey,
       weekMinutes: rolled.weekMinutes,
       lastStudiedAt: stamp,
+      dailyRollup: rollups.dailyRollup,
+      recentSubjects: rollups.recentSubjects,
+      subjectDaily: rollups.subjectDaily,
     }),
   });
 }

@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
 import NavBarTop from "../components/NavBarTop";
 import Skeleton from "../components/Skeleton";
+import SquadTrendChart from "../components/SquadTrendChart";
+import SubjectDonut from "../components/SubjectDonut";
 import UsernameClaim from "../components/UsernameClaim";
 import { useAuth } from "../auth/AuthContext";
+import { localDayKey } from "../localDay";
 import {
   apiStatusMessage,
   displayHandle,
@@ -24,6 +27,16 @@ import {
   type SquadBoard,
   type SquadSummary,
 } from "../leaderboard";
+import {
+  consistencyGrid,
+  memberWindowStats,
+  rankSquadMembers,
+  squadSubjectShares,
+  squadSummary,
+  squadTrendPoints,
+  type SquadTrendMetric,
+  type SquadWindow,
+} from "../squadAnalytics";
 import styles from "./Leaderboard.module.css";
 
 type Props = {
@@ -31,52 +44,13 @@ type Props = {
   streak: number;
 };
 
-type Tab = "following" | "squads";
+type Tab = "squads" | "friends";
 
-function BoardRow({
-  row,
-  onOpen,
-}: {
-  row: RankedLeaderboardEntry;
-  onOpen: (username: string) => void;
-}) {
-  const handle = displayHandle(row.username);
-  return (
-    <article className={row.isSelf ? styles.rowSelf : styles.row}>
-      <span className={styles.rank}>{row.rank}</span>
-      <div className={styles.who}>
-        {row.username ? (
-          <button type="button" className={styles.handleBtn} onClick={() => onOpen(row.username ?? "")}>
-            {handle}
-          </button>
-        ) : (
-          <span className={styles.handle}>{handle}</span>
-        )}
-        {row.isSelf && <span className={styles.you}>You</span>}
-        {row.studiedToday && (
-          <span className={styles.studied}>
-            <span className={styles.dot} aria-hidden="true" />
-            Studied today
-          </span>
-        )}
-      </div>
-      <div className={styles.metrics}>
-        <span>
-          <em>Today</em>
-          {formatFocusDuration(row.todayMinutes)}
-        </span>
-        <span>
-          <em>Week</em>
-          {formatFocusDuration(row.weekMinutes)}
-        </span>
-        <span>
-          <em>Streak</em>
-          {row.streak}d
-        </span>
-      </div>
-    </article>
-  );
-}
+const WINDOWS: SquadWindow[] = ["7D", "14D"];
+const TREND_METRICS: { id: SquadTrendMetric; label: string }[] = [
+  { id: "hours", label: "Study hours" },
+  { id: "grade", label: "Average grade" },
+];
 
 function PublicCard({
   profile,
@@ -89,6 +63,7 @@ function PublicCard({
   error: string | null;
   onFollow: () => void;
 }) {
+  const stats = memberWindowStats(profile, "7D", localDayKey(new Date()));
   return (
     <section className={styles.profileCard} aria-label="Public profile">
       <div className={styles.profileHead}>
@@ -117,19 +92,100 @@ function PublicCard({
           <span>This week</span>
           <strong>{formatFocusDuration(profile.weekMinutes)}</strong>
         </div>
+        <div>
+          <span>Avg grade</span>
+          <strong>{stats.averageGrade}</strong>
+        </div>
       </div>
+      {profile.recentSubjects.length > 0 && (
+        <div className={styles.subjectPills} aria-label="Recent subjects">
+          {profile.recentSubjects.map((subject) => (
+            <span key={subject} className={styles.subjectPill}>
+              {subject}
+            </span>
+          ))}
+        </div>
+      )}
       {error && <p className={styles.error}>{error}</p>}
     </section>
   );
 }
 
+function FriendCard({
+  row,
+  todayKey,
+  onOpen,
+}: {
+  row: RankedLeaderboardEntry;
+  todayKey: string;
+  onOpen: (username: string) => void;
+}) {
+  const stats = memberWindowStats(row, "7D", todayKey);
+  return (
+    <article className={row.isSelf ? styles.friendSelf : styles.friendCard}>
+      <div className={styles.profileHead}>
+        <div className={styles.who}>
+          {row.username ? (
+            <button type="button" className={styles.handleBtn} onClick={() => onOpen(row.username ?? "")}>
+              {displayHandle(row.username)}
+            </button>
+          ) : (
+            <span className={styles.handle}>{displayHandle(row.username)}</span>
+          )}
+          {row.isSelf && <span className={styles.you}>You</span>}
+          {stats.studiedToday && (
+            <span className={styles.studied}>
+              <span className={styles.dot} aria-hidden="true" />
+              Studied today
+            </span>
+          )}
+        </div>
+      </div>
+      <div className={styles.profileStats}>
+        <div>
+          <span>Streak</span>
+          <strong>{row.streak}d</strong>
+        </div>
+        <div>
+          <span>Today</span>
+          <strong>{formatFocusDuration(row.todayMinutes)}</strong>
+        </div>
+        <div>
+          <span>This week</span>
+          <strong>{formatFocusDuration(row.weekMinutes)}</strong>
+        </div>
+        <div>
+          <span>Avg grade</span>
+          <strong>{stats.averageGrade}</strong>
+        </div>
+      </div>
+      {row.recentSubjects.length > 0 ? (
+        <div className={styles.subjectPills} aria-label={`${displayHandle(row.username)} recent subjects`}>
+          {row.recentSubjects.map((subject) => (
+            <span key={subject} className={styles.subjectPill}>
+              {subject}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className={styles.muted}>No recent subject tags yet.</p>
+      )}
+    </article>
+  );
+}
+
 export default function Leaderboard({ user, streak }: Props) {
   const { refreshProfile } = useAuth();
-  const [tab, setTab] = useState<Tab>("following");
+  const todayKey = localDayKey(new Date());
+  const [tab, setTab] = useState<Tab>("squads");
   const [username, setUsername] = useState<string | null>(user.username);
+  const [squadWindow, setSquadWindow] = useState<SquadWindow>("7D");
+  const [trendMetric, setTrendMetric] = useState<SquadTrendMetric>("hours");
+  const [trendMember, setTrendMember] = useState<string | null>(null);
 
   const [lookup, setLookup] = useState("");
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
@@ -144,6 +200,7 @@ export default function Leaderboard({ user, streak }: Props) {
   const [selectedSquadId, setSelectedSquadId] = useState<string | null>(null);
   const [squadBoard, setSquadBoard] = useState<SquadBoard | null>(null);
   const [squadMembers, setSquadMembers] = useState<LeaderboardEntry[]>([]);
+  const [squadBoardLoaded, setSquadBoardLoaded] = useState(false);
   const [squadBoardError, setSquadBoardError] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -208,12 +265,14 @@ export default function Leaderboard({ user, streak }: Props) {
   }, []);
 
   const loadSquadBoard = useCallback(async (squadId: string) => {
+    setSquadBoardLoaded(false);
     try {
       const result = await window.electronAPI.getSquadLeaderboard(squadId);
       if (!result.ok) {
         setSquadBoard(null);
         setSquadMembers([]);
         setSquadBoardError(apiStatusMessage(result.error));
+        setSquadBoardLoaded(true);
         return;
       }
       const board = readSquadBoard(result.squad);
@@ -223,10 +282,12 @@ export default function Leaderboard({ user, streak }: Props) {
       setSquadBoard(board);
       setSquadMembers(members);
       setSquadBoardError(board ? null : "Could not read that squad.");
+      setSquadBoardLoaded(true);
     } catch (error) {
       setSquadBoard(null);
       setSquadMembers([]);
       setSquadBoardError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+      setSquadBoardLoaded(true);
     }
   }, []);
 
@@ -235,22 +296,34 @@ export default function Leaderboard({ user, streak }: Props) {
   }, [loadFollowing, user.id]);
 
   useEffect(() => {
-    if (tab === "squads") void loadSquads();
-  }, [tab, loadSquads, user.id]);
+    void loadSquads();
+  }, [loadSquads, user.id]);
 
   useEffect(() => {
-    if (tab !== "squads" || !selectedSquadId) {
+    if (!selectedSquadId) {
       setSquadBoard(null);
       setSquadMembers([]);
+      setSquadBoardLoaded(true);
       return;
     }
     setLeaveArmed(false);
     setCopied(false);
+    setTrendMember(null);
     void loadSquadBoard(selectedSquadId);
-  }, [tab, selectedSquadId, loadSquadBoard]);
+  }, [selectedSquadId, loadSquadBoard]);
 
   const rankedFollowing = useMemo(() => rankLeaderboard(following), [following]);
-  const rankedSquad = useMemo(() => rankLeaderboard(squadMembers), [squadMembers]);
+  const rankedSquad = useMemo(
+    () => rankSquadMembers(squadMembers, squadWindow, todayKey),
+    [squadMembers, squadWindow, todayKey],
+  );
+  const summary = useMemo(() => squadSummary(squadMembers, squadWindow, todayKey), [squadMembers, squadWindow, todayKey]);
+  const grid = useMemo(() => consistencyGrid(squadMembers, todayKey), [squadMembers, todayKey]);
+  const trendPoints = useMemo(
+    () => squadTrendPoints(squadMembers, squadWindow, todayKey, trendMember),
+    [squadMembers, squadWindow, todayKey, trendMember],
+  );
+  const subjectMix = useMemo(() => squadSubjectShares(squadMembers), [squadMembers]);
 
   const openProfile = async (raw: string) => {
     const checked = validateUsername(raw);
@@ -259,10 +332,11 @@ export default function Leaderboard({ user, streak }: Props) {
       setProfile(null);
       return;
     }
-    setTab("following");
+    setTab("friends");
     setLookup(checked.username);
     setLookupError(null);
     setFollowError(null);
+    setLookupBusy(true);
     try {
       const result = await window.electronAPI.getPublicProfile(checked.username);
       if (!result.ok) {
@@ -280,6 +354,8 @@ export default function Leaderboard({ user, streak }: Props) {
     } catch (error) {
       setProfile(null);
       setLookupError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setLookupBusy(false);
     }
   };
 
@@ -381,6 +457,8 @@ export default function Leaderboard({ user, streak }: Props) {
     }
   };
 
+  const squadAnalyticsLoading = Boolean(selectedSquadId) && !squadBoardLoaded;
+
   return (
     <div className="page">
       <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
@@ -395,16 +473,7 @@ export default function Leaderboard({ user, streak }: Props) {
             }}
           />
         )}
-        <div className={styles.segmented} role="tablist" aria-label="Leaderboard views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "following"}
-            className={tab === "following" ? styles.segmentActive : styles.segment}
-            onClick={() => setTab("following")}
-          >
-            Following
-          </button>
+        <div className={styles.segmented} role="tablist" aria-label="Squads and friends">
           <button
             type="button"
             role="tab"
@@ -412,11 +481,20 @@ export default function Leaderboard({ user, streak }: Props) {
             className={tab === "squads" ? styles.segmentActive : styles.segment}
             onClick={() => setTab("squads")}
           >
-            Study Squads
+            Squads
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "friends"}
+            className={tab === "friends" ? styles.segmentActive : styles.segment}
+            onClick={() => setTab("friends")}
+          >
+            Friends
           </button>
         </div>
 
-        {tab === "following" ? (
+        {tab === "friends" ? (
           <>
             <form
               className={styles.lookup}
@@ -440,20 +518,24 @@ export default function Leaderboard({ user, streak }: Props) {
               </button>
             </form>
             {lookupError && <p className={styles.error}>{lookupError}</p>}
-            {profile && (
-              <PublicCard profile={profile} busy={profileBusy} error={followError} onFollow={() => void toggleFollow()} />
+            {lookupBusy ? (
+              <Skeleton height={168} />
+            ) : (
+              profile && (
+                <PublicCard profile={profile} busy={profileBusy} error={followError} onFollow={() => void toggleFollow()} />
+              )
             )}
             <div className={styles.boardHead}>
-              <h2 className={styles.sectionTitle}>Following</h2>
+              <h2 className={styles.sectionTitle}>Friends</h2>
               <button type="button" className={styles.secondaryBtn} onClick={() => void loadFollowing()}>
                 Refresh
               </button>
             </div>
             {!followingLoaded ? (
               <div className={styles.list}>
-                <Skeleton height={64} />
-                <Skeleton height={64} />
-                <Skeleton height={64} />
+                <Skeleton height={148} />
+                <Skeleton height={148} />
+                <Skeleton height={148} />
               </div>
             ) : followingError ? (
               <div className={styles.empty}>{followingError}</div>
@@ -467,7 +549,12 @@ export default function Leaderboard({ user, streak }: Props) {
                 {rankedFollowing.length > 0 && (
                   <div className={styles.list}>
                     {rankedFollowing.map((row) => (
-                      <BoardRow key={`${row.username ?? "self"}-${row.rank}`} row={row} onOpen={(name) => void openProfile(name)} />
+                      <FriendCard
+                        key={`${row.username ?? "self"}-${row.rank}`}
+                        row={row}
+                        todayKey={todayKey}
+                        onOpen={(name) => void openProfile(name)}
+                      />
                     ))}
                   </div>
                 )}
@@ -534,9 +621,13 @@ export default function Leaderboard({ user, streak }: Props) {
             {squadActionError && <p className={styles.error}>{squadActionError}</p>}
             {!squadsLoaded ? (
               <div className={styles.list}>
-                <Skeleton height={64} />
-                <Skeleton height={64} />
-                <Skeleton height={64} />
+                <Skeleton height={36} width={220} radius={999} />
+                <Skeleton height={96} />
+                <Skeleton height={168} />
+                <Skeleton height={312} />
+                <Skeleton height={312} />
+                <Skeleton height={72} />
+                <Skeleton height={72} />
               </div>
             ) : squadsError ? (
               <div className={styles.empty}>{squadsError}</div>
@@ -582,19 +673,171 @@ export default function Leaderboard({ user, streak }: Props) {
                     </div>
                   </section>
                 )}
-                {leaveArmed && (
-                  <p className={styles.muted}>Leave this squad? Click Confirm leave to continue.</p>
-                )}
+                {leaveArmed && <p className={styles.muted}>Leave this squad? Click Confirm leave to continue.</p>}
                 {squadBoardError ? (
                   <div className={styles.empty}>{squadBoardError}</div>
+                ) : squadAnalyticsLoading ? (
+                  <div className={styles.list}>
+                    <Skeleton height={96} />
+                    <Skeleton height={168} />
+                    <Skeleton height={312} />
+                    <Skeleton height={312} />
+                    <Skeleton height={72} />
+                    <Skeleton height={72} />
+                  </div>
                 ) : rankedSquad.length === 0 ? (
                   <div className={styles.empty}>No squad members to show yet.</div>
                 ) : (
-                  <div className={styles.list}>
-                    {rankedSquad.map((row) => (
-                      <BoardRow key={`${row.username ?? "self"}-${row.rank}`} row={row} onOpen={(name) => void openProfile(name)} />
-                    ))}
-                  </div>
+                  <>
+                    <div className={styles.windowRow}>
+                      <div className={styles.segmented} role="group" aria-label="Squad window">
+                        {WINDOWS.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            className={squadWindow === item ? styles.segmentActive : styles.segment}
+                            aria-pressed={squadWindow === item}
+                            onClick={() => setSquadWindow(item)}
+                          >
+                            {item}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <section className={styles.summaryBar} aria-label="Squad summary">
+                      <div>
+                        <span>Study hours</span>
+                        <strong>{formatFocusDuration(summary.totalMinutes)}</strong>
+                      </div>
+                      <div>
+                        <span>Average grade</span>
+                        <strong>{summary.averageGrade}</strong>
+                      </div>
+                      <div>
+                        <span>Active members</span>
+                        <strong>
+                          {summary.activeMembers} / {summary.memberCount}
+                        </strong>
+                      </div>
+                    </section>
+                    <section className={styles.panel} aria-label="Seven day consistency">
+                      <h2 className={styles.sectionTitle}>7-day consistency</h2>
+                      <div className={styles.gridHead}>
+                        <span />
+                        {grid[0]?.days.map((day) => (
+                          <span key={day.key}>{day.key.slice(8)}</span>
+                        ))}
+                        <span>Streak</span>
+                      </div>
+                      {grid.map((row) => (
+                        <div key={`${row.username ?? "self"}-grid`} className={styles.gridRow}>
+                          <span className={styles.gridName}>
+                            {displayHandle(row.username)}
+                            {row.isSelf ? " · You" : ""}
+                          </span>
+                          {row.days.map((day) => (
+                            <span
+                              key={day.key}
+                              className={day.studied ? styles.cellOn : styles.cellOff}
+                              title={`${day.key} · ${day.minutes}m`}
+                            />
+                          ))}
+                          <span className={styles.gridStreak}>{row.streak}d</span>
+                        </div>
+                      ))}
+                    </section>
+                    <section className={styles.panel} aria-label="Squad trend">
+                      <div className={styles.boardHead}>
+                        <h2 className={styles.sectionTitle}>Trend</h2>
+                        <div className={styles.segmented} role="group" aria-label="Trend metric">
+                          {TREND_METRICS.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              className={trendMetric === item.id ? styles.segmentActive : styles.segment}
+                              aria-pressed={trendMetric === item.id}
+                              onClick={() => setTrendMetric(item.id)}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className={styles.pills} role="group" aria-label="Trend member">
+                        <button
+                          type="button"
+                          className={trendMember === null ? styles.pillActive : styles.pill}
+                          aria-pressed={trendMember === null}
+                          onClick={() => setTrendMember(null)}
+                        >
+                          Squad
+                        </button>
+                        {squadMembers.map((member) => (
+                          <button
+                            key={member.username ?? "self"}
+                            type="button"
+                            className={trendMember === member.username ? styles.pillActive : styles.pill}
+                            aria-pressed={trendMember === member.username}
+                            onClick={() => setTrendMember(member.username)}
+                          >
+                            {member.isSelf ? "You" : displayHandle(member.username)}
+                          </button>
+                        ))}
+                      </div>
+                      <SquadTrendChart points={trendPoints} metric={trendMetric} />
+                    </section>
+                    <section className={styles.panel} aria-label="Squad subjects">
+                      <h2 className={styles.sectionTitle}>Subject mix</h2>
+                      <SubjectDonut shares={subjectMix.shares} totalMinutes={subjectMix.totalMinutes} />
+                    </section>
+                    <div className={styles.boardHead}>
+                      <h2 className={styles.sectionTitle}>Members</h2>
+                    </div>
+                    <div className={styles.list}>
+                      {rankedSquad.map((row) => {
+                        const stats = memberWindowStats(row, squadWindow, todayKey);
+                        return (
+                          <article key={`${row.username ?? "self"}-${row.rank}`} className={row.isSelf ? styles.rowSelf : styles.row}>
+                            <span className={styles.rank}>{row.rank}</span>
+                            <div className={styles.who}>
+                              {row.username ? (
+                                <button
+                                  type="button"
+                                  className={styles.handleBtn}
+                                  onClick={() => void openProfile(row.username ?? "")}
+                                >
+                                  {displayHandle(row.username)}
+                                </button>
+                              ) : (
+                                <span className={styles.handle}>{displayHandle(row.username)}</span>
+                              )}
+                              {row.isSelf && <span className={styles.you}>You</span>}
+                              {stats.studiedToday && (
+                                <span className={styles.studied}>
+                                  <span className={styles.dot} aria-hidden="true" />
+                                  Studied today
+                                </span>
+                              )}
+                            </div>
+                            <div className={styles.metrics}>
+                              <span>
+                                <em>{squadWindow}</em>
+                                {formatFocusDuration(stats.minutes)}
+                              </span>
+                              <span>
+                                <em>Grade</em>
+                                {stats.averageGrade}
+                              </span>
+                              <span>
+                                <em>Streak</em>
+                                {row.streak}d
+                              </span>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
               </>
             )}

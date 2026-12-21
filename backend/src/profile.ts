@@ -1,3 +1,14 @@
+import {
+  emptyRollups,
+  pruneDailyRollup,
+  pruneSubjectDaily,
+  readDailyRollup,
+  readRecentSubjects,
+  readSubjectDaily,
+  type DailyRollup,
+  type SubjectDaily,
+} from "./rollups";
+
 export type Profile = {
   userId: string;
   username: string | null;
@@ -12,6 +23,9 @@ export type Profile = {
   lastStudiedAt: string | null;
   followerCount: number;
   followingCount: number;
+  dailyRollup: DailyRollup;
+  recentSubjects: string[];
+  subjectDaily: SubjectDaily;
 };
 
 export type TodoRecord = {
@@ -37,6 +51,7 @@ export function emptyProfile(userId: string): Profile {
     lastStudiedAt: null,
     followerCount: 0,
     followingCount: 0,
+    ...emptyRollups(),
   };
 }
 
@@ -44,6 +59,10 @@ export function publicProfile(profile: Profile, todayKey?: string, weekKey?: str
   const view = { ...profile, todos: profile.todos.map((todo) => ({ ...todo })) };
   if (todayKey && todayKey > profile.todayKey) view.todayMinutes = 0;
   if (weekKey && weekKey > profile.weekKey) view.weekMinutes = 0;
+  if (todayKey) {
+    view.dailyRollup = pruneDailyRollup(profile.dailyRollup, todayKey);
+    view.subjectDaily = pruneSubjectDaily(profile.subjectDaily, todayKey);
+  }
   return view;
 }
 
@@ -64,5 +83,8 @@ export function asProfile(userId: string, item: Record<string, unknown> | undefi
     lastStudiedAt: typeof item.lastStudiedAt === "string" ? item.lastStudiedAt : null,
     followerCount: typeof item.followerCount === "number" ? item.followerCount : 0,
     followingCount: typeof item.followingCount === "number" ? item.followingCount : 0,
+    dailyRollup: readDailyRollup(item.dailyRollup),
+    recentSubjects: readRecentSubjects(item.recentSubjects),
+    subjectDaily: readSubjectDaily(item.subjectDaily),
   };
 }

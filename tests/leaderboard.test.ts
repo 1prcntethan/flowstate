@@ -21,6 +21,12 @@ import {
   type LeaderboardEntry,
 } from "../src/leaderboard";
 
+const emptyRollups = {
+  dailyRollup: {},
+  recentSubjects: [] as string[],
+  subjectMinutes: {},
+};
+
 const rows: LeaderboardEntry[] = [
   {
     username: "maya",
@@ -30,6 +36,7 @@ const rows: LeaderboardEntry[] = [
     studiedToday: true,
     lastStudiedAt: "2026-12-19T12:00:00.000Z",
     isSelf: false,
+    ...emptyRollups,
   },
   {
     username: "ethan",
@@ -39,6 +46,7 @@ const rows: LeaderboardEntry[] = [
     studiedToday: true,
     lastStudiedAt: "2026-12-19T15:00:00.000Z",
     isSelf: true,
+    ...emptyRollups,
   },
   {
     username: "alex",
@@ -48,6 +56,7 @@ const rows: LeaderboardEntry[] = [
     studiedToday: true,
     lastStudiedAt: "2026-12-19T11:00:00.000Z",
     isSelf: false,
+    ...emptyRollups,
   },
 ];
 
@@ -122,6 +131,9 @@ describe("leaderboard display helpers", () => {
       followingCount: 1,
       isFollowing: true,
       isSelf: false,
+      dailyRollup: {},
+      recentSubjects: [],
+      subjectMinutes: {},
     });
     expect(JSON.stringify(profile)).not.toContain("maya@example.com");
     expect(JSON.stringify(profile)).not.toContain("secret");

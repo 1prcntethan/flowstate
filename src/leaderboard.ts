@@ -13,6 +13,15 @@ export const RESERVED_USERNAMES = new Set([
 
 const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
 const INVITE_PATTERN = /^FLOW-[A-Z2-9]{4}$/;
+export type DayBucket = {
+  minutes: number;
+  sessions: number;
+  focusSum: number;
+  gradeSum: number;
+};
+
+export type DailyRollup = Record<string, DayBucket>;
+
 export type PublicProfile = {
   username: string | null;
   streak: number;
@@ -23,6 +32,9 @@ export type PublicProfile = {
   followingCount: number;
   isFollowing: boolean;
   isSelf: boolean;
+  dailyRollup: DailyRollup;
+  recentSubjects: string[];
+  subjectMinutes: Record<string, number>;
 };
 
 export type LeaderboardEntry = {
@@ -33,6 +45,9 @@ export type LeaderboardEntry = {
   studiedToday: boolean;
   lastStudiedAt: string | null;
   isSelf: boolean;
+  dailyRollup: DailyRollup;
+  recentSubjects: string[];
+  subjectMinutes: Record<string, number>;
 };
 
 export type RankedLeaderboardEntry = LeaderboardEntry & { rank: number };
@@ -66,6 +81,55 @@ function asUsername(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const username = normalizeUsernameInput(value);
   return USERNAME_PATTERN.test(username) ? username : null;
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function readDailyRollup(value: unknown): DailyRollup {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: DailyRollup = {};
+  for (const [day, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!DAY_KEY.test(day) || !raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    out[day] = {
+      minutes: asCount(row.minutes),
+      sessions: asCount(row.sessions),
+      focusSum: Math.max(0, asFiniteNumber(row.focusSum) ?? 0),
+      gradeSum: Math.max(0, asFiniteNumber(row.gradeSum) ?? 0),
+    };
+  }
+  return out;
+}
+
+export function readRecentSubjects(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const subjects: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const subject = item.trim();
+    if (!subject || subject.length > 60 || seen.has(subject)) continue;
+    seen.add(subject);
+    subjects.push(subject);
+    if (subjects.length >= 5) break;
+  }
+  return subjects;
+}
+
+export function readSubjectMinutes(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const totals = new Map<string, number>();
+  for (const [subject, minutes] of Object.entries(value as Record<string, unknown>)) {
+    const name = subject.trim();
+    if (!name || name.length > 60) continue;
+    const amount = Math.max(0, asFiniteNumber(minutes) ?? 0);
+    if (amount > 0) totals.set(name, amount);
+  }
+  return Object.fromEntries(
+    [...totals.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .slice(0, 20),
+  );
 }
 
 export function normalizeUsernameInput(raw: string): string {
@@ -147,6 +211,9 @@ export function readPublicProfile(value: unknown): PublicProfile | null {
     followingCount: asCount(row.followingCount),
     isFollowing: row.isFollowing === true,
     isSelf: row.isSelf === true,
+    dailyRollup: readDailyRollup(row.dailyRollup),
+    recentSubjects: readRecentSubjects(row.recentSubjects),
+    subjectMinutes: readSubjectMinutes(row.subjectMinutes),
   };
 }
 
@@ -165,6 +232,9 @@ export function readLeaderboardEntry(value: unknown): LeaderboardEntry | null {
     studiedToday: row.studiedToday === true || todayMinutes > 0,
     lastStudiedAt: typeof row.lastStudiedAt === "string" ? row.lastStudiedAt : null,
     isSelf,
+    dailyRollup: readDailyRollup(row.dailyRollup),
+    recentSubjects: readRecentSubjects(row.recentSubjects),
+    subjectMinutes: readSubjectMinutes(row.subjectMinutes),
   };
 }
 
