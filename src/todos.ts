@@ -134,6 +134,17 @@ export function addSubject(
   return { ok: true, subjects: [...existing, parsed.text] };
 }
 
+export function normalizeSubjects(raw: readonly unknown[]): string[] {
+  let kept: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const added = addSubject(kept, item);
+    if (added.ok) kept = added.subjects;
+    if (kept.length >= LIST_MAX) break;
+  }
+  return kept;
+}
+
 export function listIssueMessage(reason: ListIssue, noun: "task" | "subject"): string {
   if (reason === "empty") return noun === "task" ? "Enter a task." : "Enter a subject name.";
   if (reason === "too_long") return "Keep it to 100 characters.";

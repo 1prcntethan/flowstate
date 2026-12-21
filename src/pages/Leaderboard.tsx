@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
+import Avatar from "../components/Avatar";
 import NavBarTop from "../components/NavBarTop";
 import Skeleton from "../components/Skeleton";
 import SquadTrendChart from "../components/SquadTrendChart";
@@ -67,11 +68,14 @@ function PublicCard({
   return (
     <section className={styles.profileCard} aria-label="Public profile">
       <div className={styles.profileHead}>
-        <div>
-          <h2 className={styles.profileName}>{displayHandle(profile.username)}</h2>
-          <p className={styles.muted}>
-            {profile.followerCount} followers · {profile.followingCount} following
-          </p>
+        <div className={styles.identity}>
+          <Avatar name={profile.username ?? "You"} src={profile.avatarUrl} size={48} />
+          <div>
+            <h2 className={styles.profileName}>{displayHandle(profile.username)}</h2>
+            <p className={styles.muted}>
+              {profile.followerCount} followers · {profile.followingCount} following
+            </p>
+          </div>
         </div>
         {!profile.isSelf && (
           <button type="button" className={styles.followBtn} onClick={onFollow} disabled={busy}>
@@ -125,6 +129,7 @@ function FriendCard({
     <article className={row.isSelf ? styles.friendSelf : styles.friendCard}>
       <div className={styles.profileHead}>
         <div className={styles.who}>
+          <Avatar name={row.username ?? "You"} src={row.avatarUrl} size={40} />
           {row.username ? (
             <button type="button" className={styles.handleBtn} onClick={() => onOpen(row.username ?? "")}>
               {displayHandle(row.username)}
@@ -461,7 +466,7 @@ export default function Leaderboard({ user, streak }: Props) {
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       <div className={styles.content}>
         <h1 className={styles.title}>Squads</h1>
         {!username && (
@@ -799,6 +804,7 @@ export default function Leaderboard({ user, streak }: Props) {
                         return (
                           <article key={`${row.username ?? "self"}-${row.rank}`} className={row.isSelf ? styles.rowSelf : styles.row}>
                             <span className={styles.rank}>{row.rank}</span>
+                            <Avatar name={row.username ?? "You"} src={row.avatarUrl} size={36} />
                             <div className={styles.who}>
                               {row.username ? (
                                 <button

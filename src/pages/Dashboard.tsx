@@ -107,7 +107,7 @@ export default function Dashboard({ nav, user, streak }: Props) {
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       <div className={styles.dashboardContent}>
         <button className={styles.startSessionButton} onClick={() => nav("presession")}>
           Start session

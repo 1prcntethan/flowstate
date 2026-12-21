@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   leaveSquad: (squadId: string) => ipcRenderer.invoke("api:leaveSquad", squadId),
   getSquads: () => ipcRenderer.invoke("api:getSquads"),
   getSquadLeaderboard: (squadId: string) => ipcRenderer.invoke("api:getSquadLeaderboard", squadId),
+  saveAvatar: (bytes: ArrayBuffer) => ipcRenderer.invoke("api:saveAvatar", bytes),
+  deleteAvatar: () => ipcRenderer.invoke("api:deleteAvatar"),
   getIdleTime: () => ipcRenderer.invoke("system:getIdleTime"),
   getAllowedApps: () => ipcRenderer.invoke("settings:getAllowedApps"),
   setAllowedApps: (apps: string[]) =>

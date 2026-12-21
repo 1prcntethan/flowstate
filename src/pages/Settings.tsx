@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Page } from "../App";
 import type { User } from "../types";
-import { addAllowedApp, allowedIssueMessage, normalizeAllowedApps } from "../allowedApps";
-import { addSubject, listIssueMessage } from "../todos";
+import { ALLOWED_MAX, addAllowedApp, allowedIssueMessage, normalizeAllowedApps } from "../allowedApps";
+import { LIST_MAX, addSubject, listIssueMessage } from "../todos";
 import styles from "./Settings.module.css";
 import { useAuth } from "../auth/AuthContext";
+import Avatar from "../components/Avatar";
+import AvatarCropModal from "../components/AvatarCropModal";
 import Skeleton from "../components/Skeleton";
 import UsernameClaim from "../components/UsernameClaim";
+
+const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 type Props = {
   nav: (p: Page) => void;
@@ -30,7 +34,8 @@ const NAV_SECTIONS = [
 const DEFAULT_APPS = ["Spotify", "Apple Music", "Finder"];
 
 export default function Settings({ nav, user, subjects, setSubjects }: Props) {
-  const { signOut, refreshProfile } = useAuth();
+  const { signOut, refreshProfile, applyAvatarUrl } = useAuth();
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [activeSection, setActiveSection] = useState<string>("Profile");
   const [showCollectModal, setShowCollectModal] = useState(false);
 
@@ -46,14 +51,15 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   const [defaultMinimode, setDefaultMinimode] = useState(false);
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
 
-  const [showSubjectInput, setShowSubjectInput] = useState(false);
   const [subjectInput, setSubjectInput] = useState("");
   const [subjectError, setSubjectError] = useState<string | null>(null);
   const [allowedApps, setAllowedApps] = useState<string[]>([]);
   const [allowedLoaded, setAllowedLoaded] = useState(false);
-  const [showAllowedInput, setShowAllowedInput] = useState(false);
   const [allowedInput, setAllowedInput] = useState("");
   const [allowedError, setAllowedError] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -92,7 +98,6 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
     }
     persistAllowed(result.apps);
     setAllowedInput("");
-    setShowAllowedInput(false);
     setAllowedError(null);
   };
 
@@ -106,15 +111,50 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   const handleAddSubject = () => {
     const result = addSubject(subjects, subjectInput);
     if (!result.ok) {
-      if (result.reason !== "duplicate") {
-        setSubjectError(listIssueMessage(result.reason, "subject"));
-      }
+      setSubjectError(listIssueMessage(result.reason, "subject"));
       return;
     }
     setSubjects(result.subjects);
     setSubjectInput("");
-    setShowSubjectInput(false);
     setSubjectError(null);
+  };
+
+  const onPickPhoto = (file: File | undefined) => {
+    if (!file) return;
+    if (!PHOTO_TYPES.has(file.type)) {
+      setAvatarError("Choose a JPG, PNG, WebP, or GIF photo.");
+      return;
+    }
+    setAvatarError(null);
+    setCropFile(file);
+  };
+
+  const saveCroppedAvatar = async (bytes: ArrayBuffer) => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    const result = await window.electronAPI.saveAvatar(bytes);
+    setAvatarBusy(false);
+    if (!result.ok) {
+      throw new Error(result.error ?? "Could not save the photo.");
+    }
+    const nextUrl =
+      typeof result.profile?.avatarUrl === "string" && result.profile.avatarUrl.startsWith("https://")
+        ? result.profile.avatarUrl
+        : null;
+    applyAvatarUrl(nextUrl);
+    setCropFile(null);
+  };
+
+  const removeAvatar = async () => {
+    setAvatarBusy(true);
+    setAvatarError(null);
+    const result = await window.electronAPI.deleteAvatar();
+    setAvatarBusy(false);
+    if (!result.ok) {
+      setAvatarError(result.error ?? "Could not remove the photo.");
+      return;
+    }
+    applyAvatarUrl(null);
   };
 
   return (
@@ -166,27 +206,41 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
       {/* ── Right content ── */}
       <div className={styles.content}>
         {/* PROFILE */}
-        <section id="section-Profile" className={styles.section}>
-          <span className={styles.sectionTitle}>PROFILE</span>
+        <section id="section-Profile" className={`${styles.section} ${styles.card}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.sectionTitle}>Profile</span>
+          </div>
           <div className={styles.profileRow}>
-            <button className={styles.avatarBtn}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4Z" />
-              </svg>
-            </button>
+            <Avatar name={user.username ?? user.name} src={user.avatarUrl} size={72} />
             <div className={styles.profileInfo}>
               <span className={styles.username}>{user.username ? `@${user.username}` : user.name}</span>
               <span className={styles.email}>{user.id}</span>
+              <div className={styles.photoActions}>
+                <button
+                  type="button"
+                  className={styles.photoBtn}
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={avatarBusy}
+                >
+                  Change photo
+                </button>
+                {user.avatarUrl && (
+                  <button type="button" className={styles.removePhotoBtn} onClick={() => void removeAvatar()} disabled={avatarBusy}>
+                    Remove
+                  </button>
+                )}
+              </div>
+              <input
+                ref={photoInputRef}
+                className={styles.hiddenFile}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(event) => {
+                  onPickPhoto(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+              {avatarError && <p className={styles.inlineError}>{avatarError}</p>}
               {!user.username && (
                 <UsernameClaim
                   currentUsername={null}
@@ -203,47 +257,59 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           </div>
         </section>
 
-        {/* STUDY SUBJECTS */}
-        <section id="section-Subjects" className={styles.section}>
-          <span className={styles.sectionTitle}>STUDY SUBJECTS</span>
+        <section id="section-Subjects" className={`${styles.section} ${styles.card}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.sectionTitle}>Study subjects</span>
+            <span className={styles.count}>{subjects.length} / {LIST_MAX}</span>
+          </div>
+          <p className={styles.helperText}>These names tag your sessions. You can keep up to 10.</p>
           <div className={styles.chips}>
-            {subjects.map((s) => (
-              <button
-                key={s}
-                className={styles.chip}
-                onClick={() => removeSubject(s)}
-                title="Click to remove"
-              >
-                <span className={styles.chipLabel}>{s}</span>
-                <span className={styles.chipX}>×</span>
-              </button>
-            ))}
-            <button
-              className={styles.chipAdd}
-              onClick={() => setShowSubjectInput((v) => !v)}
-            >
-              + Add
+            {subjects.length === 0 ? (
+              <p className={styles.emptyState}>No subjects yet. Add one below.</p>
+            ) : (
+              subjects.map((subject) => (
+                <span key={subject} className={styles.chip}>
+                  <span className={styles.chipLabel}>{subject}</span>
+                  <button
+                    type="button"
+                    className={styles.chipX}
+                    onClick={() => removeSubject(subject)}
+                    aria-label={`Remove ${subject}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <div className={styles.addRow}>
+            <input
+              type="text"
+              placeholder="Subject name"
+              value={subjectInput}
+              onChange={(event) => {
+                setSubjectInput(event.target.value);
+                if (subjectError) setSubjectError(null);
+              }}
+              onKeyDown={(event) => event.key === "Enter" && handleAddSubject()}
+              maxLength={100}
+              aria-label="Subject name"
+            />
+            <button type="button" className={styles.addBtn} onClick={handleAddSubject}>
+              Add
             </button>
           </div>
-          {showSubjectInput && (
-            <div className={styles.subjectInput}>
-              <input
-                autoFocus
-                type="text"
-                placeholder="Subject name..."
-                value={subjectInput}
-                onChange={(e) => setSubjectInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleAddSubject()}
-                maxLength={100}
-              />
-              <button onClick={handleAddSubject}>Add</button>
-            </div>
-          )}
-          {subjectError && <p className={styles.modalText}>{subjectError}</p>}
+          {subjectError && <p className={styles.inlineError}>{subjectError}</p>}
         </section>
 
-        <section id="section-Allowed" className={styles.section}>
-          <span className={styles.sectionTitle}>ALLOWED APPS AND SITES</span>
+        <section id="section-Allowed" className={`${styles.section} ${styles.card}`}>
+          <div className={styles.cardHead}>
+            <span className={styles.sectionTitle}>Allowed apps and sites</span>
+            <span className={styles.count}>{allowedLoaded ? `${allowedApps.length} / ${ALLOWED_MAX}` : "…"}</span>
+          </div>
+          <p className={styles.helperText}>
+            You can edit this list anytime, including during a session. These apps count less toward off task when they sit beside your work. A screen that is only that app is still off task. The list stays on this computer and applies on the next check.
+          </p>
           <div className={styles.chips}>
             {!allowedLoaded ? (
               <>
@@ -251,46 +317,43 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
                 <Skeleton height={36} width={112} radius={20} />
                 <Skeleton height={36} width={88} radius={20} />
               </>
+            ) : allowedApps.length === 0 ? (
+              <p className={styles.emptyState}>No allowed apps or sites yet. Add one below.</p>
             ) : (
-              <>
-                {allowedApps.map((app) => (
+              allowedApps.map((app) => (
+                <span key={app} className={styles.chip}>
+                  <span className={styles.chipLabel}>{app}</span>
                   <button
-                    key={app}
-                    className={styles.chip}
+                    type="button"
+                    className={styles.chipX}
                     onClick={() => removeApp(app)}
-                    title="Click to remove"
+                    aria-label={`Remove ${app}`}
                   >
-                    <span className={styles.chipLabel}>{app}</span>
-                    <span className={styles.chipX}>×</span>
+                    ×
                   </button>
-                ))}
-                <button
-                  className={styles.chipAdd}
-                  onClick={() => setShowAllowedInput((open) => !open)}
-                >
-                  + Add
-                </button>
-              </>
+                </span>
+              ))
             )}
           </div>
-          {showAllowedInput && (
-            <div className={styles.subjectInput}>
-              <input
-                autoFocus
-                type="text"
-                placeholder="App name or site, such as Discord or notion.so"
-                value={allowedInput}
-                onChange={(event) => setAllowedInput(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && handleAddAllowed()}
-                maxLength={60}
-              />
-              <button onClick={handleAddAllowed}>Add</button>
-            </div>
-          )}
-          {allowedError && <p className={styles.modalText}>{allowedError}</p>}
-          <span className={styles.helperText}>
-            These apps count less toward off task when they sit beside your work. A screen that is only that app is still off task. The list stays on this computer and applies on the next check.
-          </span>
+          <div className={styles.addRow}>
+            <input
+              type="text"
+              placeholder="App name or site, such as Discord or notion.so"
+              value={allowedInput}
+              onChange={(event) => {
+                setAllowedInput(event.target.value);
+                if (allowedError) setAllowedError(null);
+              }}
+              onKeyDown={(event) => event.key === "Enter" && handleAddAllowed()}
+              maxLength={60}
+              aria-label="App name or site"
+              disabled={!allowedLoaded}
+            />
+            <button type="button" className={styles.addBtn} onClick={handleAddAllowed} disabled={!allowedLoaded}>
+              Add
+            </button>
+          </div>
+          {allowedError && <p className={styles.inlineError}>{allowedError}</p>}
         </section>
 
         {/* TRACKING
@@ -461,6 +524,14 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
         <div style={{ height: 40 }} />
       </div>
 
+      {cropFile && (
+        <AvatarCropModal
+          file={cropFile}
+          onCancel={() => setCropFile(null)}
+          onSave={saveCroppedAvatar}
+        />
+      )}
+
       {/* ── What We Collect modal ── */}
       {showCollectModal && (
         <div
@@ -517,6 +588,11 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
                 <strong>Todos</strong> — the task text you type for a session
                 (up to 10), whether each task is done, and how many were
                 completed. This is text you entered, not text from your screen.
+              </p>
+              <p className={styles.modalText}>
+                <strong>Profile photo</strong> — if you choose one, FlowState
+                stores a 256×256 WebP you cropped. Screenshots, OCR text, and
+                focused app names are never used as a photo.
               </p>
             </section>
 

@@ -254,7 +254,7 @@ export default function History({ user, streak }: Props) {
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       {body}
     </div>
   );

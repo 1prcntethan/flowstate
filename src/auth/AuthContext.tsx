@@ -21,6 +21,7 @@ type AuthContextValue = {
   updateCoins: (delta: number) => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateSubjects: (update: React.SetStateAction<string[]>) => Promise<void>;
+  applyAvatarUrl: (avatarUrl: string | null) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -41,6 +42,8 @@ async function fetchUser(email: string): Promise<User> {
     ? profile.subjects.filter((item): item is string => typeof item === "string")
     : DEFAULT_SUBJECTS;
   const username = typeof profile?.username === "string" && profile.username ? profile.username : null;
+  const avatarUrl =
+    typeof profile?.avatarUrl === "string" && profile.avatarUrl.startsWith("https://") ? profile.avatarUrl : null;
   return {
     id: normalized,
     name: username ?? normalized,
@@ -48,6 +51,7 @@ async function fetchUser(email: string): Promise<User> {
     coins: typeof profile?.coins === "number" ? profile.coins : 0,
     streak: typeof profile?.streak === "number" ? profile.streak : 0,
     subjects: subjects.length > 0 ? subjects : DEFAULT_SUBJECTS,
+    avatarUrl,
   };
 }
 
@@ -114,6 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await fetchUser(user.id));
   };
 
+  const applyAvatarUrl = (avatarUrl: string | null) => {
+    setUser((prev) => (prev ? { ...prev, avatarUrl } : prev));
+  };
+
   const updateSubjects = async (
     update: string[] | ((prev: string[]) => string[]),
   ) => {
@@ -144,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateCoins,
         refreshProfile,
         updateSubjects,
+        applyAvatarUrl,
       }}
     >
       {children}

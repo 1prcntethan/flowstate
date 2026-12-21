@@ -22,6 +22,7 @@ export type User = {
   coins: number
   streak: number
   subjects: string[]
+  avatarUrl: string | null
 }
 
 export type UserCosmetics = {

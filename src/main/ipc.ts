@@ -9,6 +9,7 @@ import { normalizeAllowedApps } from "../allowedApps";
 import {
   claimUsername,
   createSquad,
+  deleteAvatar,
   followUser,
   getFollowingLeaderboard,
   getPublicProfile,
@@ -20,6 +21,7 @@ import {
   getUserProfile,
   joinSquad,
   leaveSquad,
+  saveAvatar,
   saveSession,
   unfollowUser,
   updateUserSubjects,
@@ -147,4 +149,8 @@ export function registerIpc() {
   ipcMain.handle("api:getSquads", () => getSquads());
 
   ipcMain.handle("api:getSquadLeaderboard", (_, squadId: string) => getSquadLeaderboard(squadId));
+
+  ipcMain.handle("api:saveAvatar", (_, bytes: unknown) => saveAvatar(bytes));
+
+  ipcMain.handle("api:deleteAvatar", () => deleteAvatar());
 }

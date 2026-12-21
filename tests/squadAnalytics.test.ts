@@ -25,6 +25,7 @@ function member(partial: Partial<LeaderboardEntry> & Pick<LeaderboardEntry, "use
     dailyRollup: {},
     recentSubjects: [],
     subjectMinutes: {},
+    avatarUrl: null,
     ...partial,
   };
 }

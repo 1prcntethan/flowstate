@@ -1,42 +1,39 @@
+import { useEffect, useState } from "react";
+import { avatarInitials } from "../avatarCrop";
+import styles from "./Avatar.module.css";
+
 type Props = {
-  username: string
-  frameAssetUrl?: string | null  // null = no frame
-  size?: number
-}
+  name: string;
+  src?: string | null;
+  size?: number;
+};
 
-export default function Avatar({ username, frameAssetUrl, size = 40 }: Props) {
+export default function Avatar({ name, src, size = 40 }: Props) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  const showPhoto = Boolean(src) && !failed;
+  const label = name.trim() || "Profile";
+
   return (
-    <div style={{ position: 'relative', width: size, height: size }}>
-      {/* Base avatar — initials for now, photo later */}
-      <div style={{
-        width: size,
-        height: size,
-        borderRadius: '50%',
-        background: 'var(--pink)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: size * 0.4,
-        color: 'white',
-        fontFamily: 'var(--body-text)',
-      }}>
-        {username[0]?.toUpperCase()}
-      </div>
-
-      {/* Decorative frame rendered on top */}
-      {frameAssetUrl && (
+    <span
+      className={styles.avatar}
+      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) }}
+      aria-hidden={showPhoto ? undefined : true}
+    >
+      {showPhoto ? (
         <img
-          src={frameAssetUrl}
-          style={{
-            position: 'absolute',
-            inset: -size * 0.1,   // frames typically extend slightly beyond the circle
-            width: size * 1.2,
-            height: size * 1.2,
-            pointerEvents: 'none',
-          }}
+          className={styles.photo}
+          src={src ?? ""}
           alt=""
+          width={size}
+          height={size}
+          onError={() => setFailed(true)}
         />
+      ) : (
+        <span className={styles.initials}>{avatarInitials(label)}</span>
       )}
-    </div>
-  )
+    </span>
+  );
 }

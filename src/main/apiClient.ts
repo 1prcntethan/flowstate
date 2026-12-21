@@ -339,6 +339,77 @@ export async function getSquads() {
   }
 }
 
+const AVATAR_MAX_BYTES = 102400;
+const AVATAR_CONTENT_TYPE = "image/webp";
+
+function asAvatarBytes(value: unknown): Uint8Array | null {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return null;
+}
+
+export async function requestAvatarUploadUrl(): Promise<
+  ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>
+> {
+  try {
+    const body = asRecord(await request("POST", "/me/avatar-upload-url"));
+    const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl : "";
+    const key = typeof body.key === "string" ? body.key : "";
+    const contentType = typeof body.contentType === "string" ? body.contentType : AVATAR_CONTENT_TYPE;
+    const maxBytes = typeof body.maxBytes === "number" ? body.maxBytes : AVATAR_MAX_BYTES;
+    if (!uploadUrl.startsWith("https://") || !key) {
+      throw new Error("Avatar upload is not available");
+    }
+    return { ok: true, uploadUrl, key, contentType, maxBytes };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function confirmAvatar(key: string): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("POST", "/me/avatar/confirm", { key }));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteAvatar(): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("DELETE", "/me/avatar"));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function saveAvatar(bytes: unknown): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  const payload = asAvatarBytes(bytes);
+  if (!payload || payload.byteLength === 0) return { ok: false, error: "Choose a photo to upload." };
+  if (payload.byteLength > AVATAR_MAX_BYTES) return { ok: false, error: "Avatar must be at most 100 KB." };
+
+  const signed = await requestAvatarUploadUrl();
+  if (!signed.ok) return signed;
+  if (payload.byteLength > signed.maxBytes) return { ok: false, error: "Avatar must be at most 100 KB." };
+
+  try {
+    const uploaded = await fetch(signed.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": signed.contentType || AVATAR_CONTENT_TYPE },
+      body: payload,
+    });
+    if (!uploaded.ok) return { ok: false, error: "Could not upload the photo. Try again." };
+  } catch {
+    return { ok: false, error: "Could not upload the photo. Try again." };
+  }
+
+  return confirmAvatar(signed.key);
+}
+
 export async function getSquadLeaderboard(squadId: string): Promise<
   | {
       ok: true;

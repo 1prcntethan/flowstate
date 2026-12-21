@@ -22,6 +22,7 @@ export type LeaderboardRow = {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  avatarUrl: string | null;
 };
 
 export function pathUsername(raw: string | undefined): string | null {
@@ -72,6 +73,7 @@ export function leaderboardRow(
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectMinutes: rollups.subjectMinutes,
+    avatarUrl: null,
   };
 }
 

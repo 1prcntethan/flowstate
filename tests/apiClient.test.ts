@@ -124,6 +124,46 @@ describe("api client", () => {
     expect(sent.subject).toBe("Calculus");
   });
 
+  it("uploads avatar bytes to the presigned URL and confirms with the key", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            uploadUrl: "https://avatars.example/put",
+            key: "avatars/user-sub-1/1.webp",
+            contentType: "image/webp",
+            maxBytes: 102400,
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ avatarUrl: "https://avatars.example/get", avatarKey: "avatars/user-sub-1/1.webp" }),
+      });
+    const { saveAvatar } = await import("../src/main/apiClient");
+    const result = await saveAvatar(new Uint8Array(32).fill(1));
+    expect(result.ok).toBe(true);
+    const presign = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(presign[0]).toContain("/me/avatar-upload-url");
+    expect(presign[1].body).toBeUndefined();
+    const put = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(put[0]).toBe("https://avatars.example/put");
+    expect(put[1].method).toBe("PUT");
+    expect((put[1].headers as Record<string, string>)["Content-Type"]).toBe("image/webp");
+    expect(put[1].headers).not.toHaveProperty("Authorization");
+    const confirm = fetchMock.mock.calls[2] as [string, RequestInit];
+    expect(confirm[0]).toContain("/me/avatar/confirm");
+    expect(JSON.parse(String(confirm[1].body))).toEqual({ key: "avatars/user-sub-1/1.webp" });
+    expect(JSON.stringify(confirm[1].body)).not.toContain("image");
+  });
+
   it("returns a clear error when the API is unconfigured or offline", async () => {
     delete process.env.FLOWSTATE_API_URL;
     const { getUserProfile } = await import("../src/main/apiClient");

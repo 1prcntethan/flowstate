@@ -41,5 +41,18 @@ describe("SAM template", () => {
     expect(template).toContain("FOLLOWS_TABLE");
     expect(template).toContain("GROUPS_TABLE");
     expect(template).toContain("dynamodb:BatchGetItem");
+    expect(template).toContain("AvatarsBucket:");
+    expect(template).toContain("BlockPublicAcls: true");
+    expect(template).toContain("RestrictPublicBuckets: true");
+    expect(template).toContain("SSEAlgorithm: AES256");
+    expect(template).toContain("/me/avatar-upload-url");
+    expect(template).toContain("/me/avatar/confirm");
+    expect(template).toContain("/me/avatar");
+    expect(template).toContain("s3:PutObject");
+    expect(template).toContain("s3:GetObject");
+    expect(template).toContain("s3:HeadObject");
+    expect(template).toContain("s3:DeleteObject");
+    expect(template).toContain("${AvatarsBucket.Arn}/avatars/*");
+    expect(template).toContain("AVATARS_BUCKET");
   });
 });

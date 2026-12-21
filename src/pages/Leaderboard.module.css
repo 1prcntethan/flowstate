@@ -154,6 +154,13 @@
   gap: 12px;
 }
 
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .profileName,
 .sectionTitle {
   font-family: var(--heading-text);

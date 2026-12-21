@@ -324,7 +324,17 @@ This pull request makes Squads the default social page, adds a Friends view, and
 3. Open Friends. Look up `@username`, follow, and confirm the public card and friend cards show streak, today/week hours, average grade, and recent subject pills. Unfollow and refresh. Cards and squad screens must not show screenshots, OCR text, or focused app names.
 4. Open Squads or Friends before the lists load, and switch the toggle. Each async section keeps a fixed-height shimmer so the page does not jump.
 
+## Phase 4.5 settings and avatars
+
+This pull request redesigns Settings subjects and allowed apps, and adds a private circular profile photo. Collection stays hidden. Public screens still show `@username`, subjects, and aggregate stats only.
+
+1. Re-run `cd backend && sam build && sam deploy` on your Mac so the stack creates the encrypted avatars bucket and the `/me/avatar-upload-url`, `/me/avatar/confirm`, and `/me/avatar` routes. Confirm the bucket blocks public access.
+2. Open Settings. Profile shows a circular photo or initials, Change photo, and Remove when a photo is set. Study subjects and Allowed apps and sites sit in cards with a count, helper text, a single add row, wrap-friendly pills, and a visible ×. Allowed apps helper says the list can be edited anytime, including mid-session. Empty add and duplicate add show an inline error. Allowed apps still show shimmer pills on first load.
+3. Choose a JPG, PNG, WebP, or GIF. The crop modal opens with a circular mask, drag-to-pan, zoom from 1× to 3×, Reset, Cancel, and Save avatar. Save uploads a 256×256 WebP under 100 KB and the new photo appears in Settings and the top bar. Remove returns to initials.
+4. Open Squads and Friends. Member rows and friend cards show the circular photo or initials. Cards must not show screenshots, OCR text, focused app names, or the raw S3 key.
+
 ## Visual polish
+
 
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.

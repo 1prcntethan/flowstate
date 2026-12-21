@@ -1,4 +1,5 @@
 import type { ApiEvent } from "../auth";
+import { s3AvatarStore, signedAvatarUrl, type AvatarStore } from "../avatars";
 import { badRequest, json, notFound, type ApiResult } from "../http";
 import { asProfile } from "../profile";
 import { publicRollups } from "../rollups";
@@ -6,7 +7,7 @@ import { freshMinutes, pathUsername, readPeriodKeys, resolveUsername } from "../
 import { dynamoStore, tableNames, type Store } from "../store";
 import { requireCaller } from "./shared";
 
-export async function handleGetUser(event: ApiEvent, store: Store): Promise<ApiResult> {
+export async function handleGetUser(event: ApiEvent, store: Store, avatars: AvatarStore = s3AvatarStore()): Promise<ApiResult> {
   const caller = requireCaller(event, {});
   if (!("userId" in caller)) return caller;
   const username = pathUsername(event.pathParameters?.username);
@@ -36,6 +37,7 @@ export async function handleGetUser(event: ApiEvent, store: Store): Promise<ApiR
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectMinutes: rollups.subjectMinutes,
+    avatarUrl: await signedAvatarUrl(avatars, profile.avatarKey),
   });
 }
 

@@ -35,6 +35,7 @@ export type PublicProfile = {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  avatarUrl: string | null;
 };
 
 export type LeaderboardEntry = {
@@ -48,6 +49,7 @@ export type LeaderboardEntry = {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  avatarUrl: string | null;
 };
 
 export type RankedLeaderboardEntry = LeaderboardEntry & { rank: number };
@@ -99,6 +101,12 @@ export function readDailyRollup(value: unknown): DailyRollup {
     };
   }
   return out;
+}
+
+export function readAvatarUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const url = value.trim();
+  return url.startsWith("https://") ? url : null;
 }
 
 export function readRecentSubjects(value: unknown): string[] {
@@ -214,6 +222,7 @@ export function readPublicProfile(value: unknown): PublicProfile | null {
     dailyRollup: readDailyRollup(row.dailyRollup),
     recentSubjects: readRecentSubjects(row.recentSubjects),
     subjectMinutes: readSubjectMinutes(row.subjectMinutes),
+    avatarUrl: readAvatarUrl(row.avatarUrl),
   };
 }
 
@@ -235,6 +244,7 @@ export function readLeaderboardEntry(value: unknown): LeaderboardEntry | null {
     dailyRollup: readDailyRollup(row.dailyRollup),
     recentSubjects: readRecentSubjects(row.recentSubjects),
     subjectMinutes: readSubjectMinutes(row.subjectMinutes),
+    avatarUrl: readAvatarUrl(row.avatarUrl),
   };
 }
 

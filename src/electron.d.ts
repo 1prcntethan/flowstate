@@ -100,6 +100,7 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        avatarUrl: string | null;
       }>;
       error?: string;
     }>;
@@ -161,9 +162,14 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        avatarUrl: string | null;
       }>;
       error?: string;
     }>;
+    saveAvatar: (
+      bytes: ArrayBuffer,
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    deleteAvatar: () => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
     getIdleTime: () => Promise<number>;
     getAllowedApps: () => Promise<string[]>;
     setAllowedApps: (apps: string[]) => Promise<string[]>;

@@ -25,6 +25,7 @@ const emptyRollups = {
   dailyRollup: {},
   recentSubjects: [] as string[],
   subjectMinutes: {},
+  avatarUrl: null as string | null,
 };
 
 const rows: LeaderboardEntry[] = [
@@ -134,10 +135,18 @@ describe("leaderboard display helpers", () => {
       dailyRollup: {},
       recentSubjects: [],
       subjectMinutes: {},
+      avatarUrl: null,
     });
     expect(JSON.stringify(profile)).not.toContain("maya@example.com");
     expect(JSON.stringify(profile)).not.toContain("secret");
     expect(JSON.stringify(profile)).not.toContain("user-sub-2");
+    expect(profile?.avatarUrl).toBeNull();
+    const withPhoto = readPublicProfile({
+      username: "Maya",
+      avatarUrl: "https://avatars.example/maya.webp",
+    });
+    expect(withPhoto?.avatarUrl).toBe("https://avatars.example/maya.webp");
+    expect(readPublicProfile({ username: "Maya", avatarUrl: "http://insecure.example/x" })?.avatarUrl).toBeNull();
 
     const entry = readLeaderboardEntry({
       username: "ethan",

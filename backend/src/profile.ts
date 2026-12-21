@@ -1,3 +1,4 @@
+import { readAvatarKey } from "./avatars";
 import {
   emptyRollups,
   pruneDailyRollup,
@@ -26,6 +27,7 @@ export type Profile = {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectDaily: SubjectDaily;
+  avatarKey: string | null;
 };
 
 export type TodoRecord = {
@@ -52,6 +54,7 @@ export function emptyProfile(userId: string): Profile {
     followerCount: 0,
     followingCount: 0,
     ...emptyRollups(),
+    avatarKey: null,
   };
 }
 
@@ -86,5 +89,6 @@ export function asProfile(userId: string, item: Record<string, unknown> | undefi
     dailyRollup: readDailyRollup(item.dailyRollup),
     recentSubjects: readRecentSubjects(item.recentSubjects),
     subjectDaily: readSubjectDaily(item.subjectDaily),
+    avatarKey: readAvatarKey(item.avatarKey),
   };
 }

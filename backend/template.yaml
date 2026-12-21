@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: FlowState Phase 4 API. Profiles, sessions, follows, leaderboards, and study squads.
+Description: FlowState Phase 4 API. Profiles, sessions, follows, leaderboards, study squads, and private avatars.
 
 Parameters:
   Stage:
@@ -21,6 +21,7 @@ Globals:
         SESSIONS_TABLE: !Ref SessionsTable
         FOLLOWS_TABLE: !Ref FollowsTable
         GROUPS_TABLE: !Ref GroupsTable
+        AVATARS_BUCKET: !Ref AvatarsBucket
 
 Resources:
   UserPool:
@@ -172,6 +173,35 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  AvatarsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub flowstate-avatars-${Stage}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedOrigins: ["*"]
+            MaxAge: 300
+
   GetMeFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -182,6 +212,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
         Api:
           Type: HttpApi
@@ -341,6 +374,9 @@ Resources:
                 - !GetAtt UsersTable.Arn
                 - !GetAtt UsernamesTable.Arn
                 - !GetAtt FollowsTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
         Api:
           Type: HttpApi
@@ -431,6 +467,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:Query]
               Resource: !GetAtt FollowsTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
         Api:
           Type: HttpApi
@@ -576,6 +615,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:BatchGetItem]
               Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
         Api:
           Type: HttpApi
@@ -587,6 +629,90 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints: [src/handlers/squadLeaderboard.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  AvatarUploadUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/avatarUploadUrl.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [s3:PutObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /me/avatar-upload-url
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/avatarUploadUrl.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  ConfirmAvatarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/confirmAvatar.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:HeadObject, s3:DeleteObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /me/avatar/confirm
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/confirmAvatar.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  DeleteAvatarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/deleteAvatar.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [s3:DeleteObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /me/avatar
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/deleteAvatar.ts]
         Target: es2022
         Format: cjs
         Sourcemap: false
@@ -610,3 +736,5 @@ Outputs:
     Value: !Ref FollowsTable
   GroupsTableName:
     Value: !Ref GroupsTable
+  AvatarsBucketName:
+    Value: !Ref AvatarsBucket
