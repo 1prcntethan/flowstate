@@ -142,7 +142,7 @@ export default function Dashboard({ nav, user, streak }: Props) {
         {sessionsLoaded ? (
           <MonthHeatmap sessions={allSessions} />
         ) : (
-          <Skeleton height={280} />
+          <Skeleton height={170} />
         )}
         <div className={styles.recentSessions}>
           <span>Recent Sessions</span>
