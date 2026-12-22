@@ -78,8 +78,7 @@ describe("rolling year window", () => {
     const heatmap = buildYearHeatmap([], new Date(2026, 11, 21, 9, 0, 0));
     expect(heatmap.startKey).toBe("2025-12-21");
     expect(heatmap.endKey).toBe("2026-12-21");
-    expect(heatmap.label).toBe("2025-12-21 – 2026-12-21");
-    const days = daysInRange(new Date(2026, 11, 21, 9, 0, 0));
+    expect(heatmap.label).toBe("Dec 21 2025 - Dec 21 2026");    const days = daysInRange(new Date(2026, 11, 21, 9, 0, 0));
     expect(days).toHaveLength(366);
     expect(days[0]?.key).toBe("2025-12-21");
     expect(days[days.length - 1]?.key).toBe("2026-12-21");
