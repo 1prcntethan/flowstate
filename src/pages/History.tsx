@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Page } from "../App";
 import type { User } from "../types";
 import NavBarTop from "../components/NavBarTop";
-import NavBarBottom from "../components/NavBarBottom";
+import Skeleton from "../components/Skeleton";
 import {
   filterHistory,
   focusGrade,
@@ -17,8 +16,8 @@ import {
 import styles from "./History.module.css";
 
 type Props = {
-  nav: (page: Page) => void;
   user: User;
+  streak: number;
 };
 
 type ViewProps = {
@@ -103,7 +102,7 @@ export function HistoryView({ sessions, subject, onSubject }: ViewProps) {
   );
 }
 
-export default function History({ nav, user }: Props) {
+export default function History({ user, streak }: Props) {
   const [sessions, setSessions] = useState<HistorySession[]>([]);
   const [subject, setSubject] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -111,11 +110,16 @@ export default function History({ nav, user }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const result = await window.electronAPI.getSessions();
-      if (cancelled) return;
-      const rows = Array.isArray(result.sessions) ? result.sessions : [];
-      setSessions(rows.map(readHistorySession).filter((row): row is HistorySession => row !== null));
-      setLoaded(true);
+      try {
+        const result = await window.electronAPI.getSessions();
+        if (cancelled) return;
+        const rows = Array.isArray(result.sessions) ? result.sessions : [];
+        setSessions(rows.map(readHistorySession).filter((row): row is HistorySession => row !== null));
+      } catch {
+        if (!cancelled) setSessions([]);
+      } finally {
+        if (!cancelled) setLoaded(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -123,14 +127,27 @@ export default function History({ nav, user }: Props) {
   }, [user.id]);
 
   const body = useMemo(() => {
-    if (!loaded) return <div className={styles.empty}>Loading sessions.</div>;
+    if (!loaded) {
+      return (
+        <div className={styles.content}>
+          <h1 className={styles.title}>History</h1>
+          <div className={styles.summary}>
+            <Skeleton height={76} />
+            <Skeleton height={76} />
+            <Skeleton height={76} />
+          </div>
+          <Skeleton height={76} />
+          <Skeleton height={76} />
+          <Skeleton height={76} />
+        </div>
+      );
+    }
     return <HistoryView sessions={sessions} subject={subject} onSubject={setSubject} />;
   }, [loaded, sessions, subject]);
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={user.streak} userName={user.name} />
-      <NavBarBottom nav={nav} current="history" />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
       {body}
     </div>
   );

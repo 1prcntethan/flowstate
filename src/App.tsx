@@ -14,6 +14,8 @@ import Onboarding from "./onboarding/Onboarding";
 import { useAuth } from "./auth/AuthContext";
 import styles from "./App.module.css";
 import ModelStatusBanner from "./components/ModelStatusBanner";
+import NavBarBottom from "./components/NavBarBottom";
+import { useLiveStreak } from "./useLiveStreak";
 
 export type Page =
   | "dashboard"
@@ -59,12 +61,18 @@ export default function App() {
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(
     null,
   );
+  const liveStreak = useLiveStreak(user?.id ?? "", page);
 
   useEffect(() => {
     if (!user) setPage("dashboard");
   }, [user]);
 
   const nav = (p: Page) => setPage(p);
+  const showBottomNav =
+    Boolean(user) &&
+    hasCompletedOnboarding &&
+    !isCompletingSignup &&
+    (page === "dashboard" || page === "history" || page === "leaderboard" || page === "settings");
   const handleSessionEnd = async (result: SessionResult) => {
     console.log("attempt handle session end");
     setSessionResult(result);
@@ -94,7 +102,7 @@ export default function App() {
   } else if (!user) {
     content = <Onboarding startAt="auth" />; // seen this before, just needs to log in
   } else if (page === "dashboard") {
-    content = <Dashboard nav={nav} user={user} />;
+    content = <Dashboard nav={nav} user={user} streak={liveStreak} />;
   } else if (page === "presession") {
     content = (
       <PreSession
@@ -130,9 +138,9 @@ export default function App() {
       />
     );
   } else if (page === "history") {
-    content = <History nav={nav} user={user} />;
+    content = <History user={user} streak={liveStreak} />;
   } else if (page === "leaderboard") {
-    content = <Leaderboard nav={nav} user={user} />;
+    content = <Leaderboard user={user} streak={liveStreak} />;
   } else if (page === "settings") {
     content = (
       <Settings
@@ -151,6 +159,7 @@ export default function App() {
       </div>
       <ModelStatusBanner />
       <div className={styles.pageContent}>{content}</div>
+      {showBottomNav ? <NavBarBottom nav={nav} current={page} /> : null}
     </div>
   );
 }

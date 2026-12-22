@@ -23,6 +23,7 @@
 
 .stat {
   flex: 1;
+  min-height: 76px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -88,6 +89,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  min-height: 76px;
   padding: 14px 16px;
   border-radius: 12px;
   border: 1px solid var(--orange-cream-20);

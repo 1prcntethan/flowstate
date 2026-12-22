@@ -31,21 +31,6 @@ export default function NavBarBottom({ nav, current }: Props) {
       </button>
       <button
         type="button"
-        className={current === "leaderboard" ? `${styles.item} ${styles.itemActive}` : styles.item}
-        aria-current={current === "leaderboard" ? "page" : undefined}
-        onClick={() => nav("leaderboard")}
-      >
-        <img className={styles.icon} src="/trophy.svg" alt="" />
-        <span>Leaderboard</span>
-      </button>
-      {SHOW_COLLECTION && (
-        <button type="button" className={styles.item} onClick={() => undefined}>
-          <img className={styles.icon} src="/collection.svg" alt="" />
-          <span>Collection</span>
-        </button>
-      )}
-      <button
-        type="button"
         className={current === "history" ? `${styles.item} ${styles.itemActive}` : styles.item}
         aria-current={current === "history" ? "page" : undefined}
         onClick={() => nav("history")}
@@ -53,6 +38,21 @@ export default function NavBarBottom({ nav, current }: Props) {
         <img className={styles.icon} src="/history.svg" alt="" />
         <span>History</span>
       </button>
+      <button
+        type="button"
+        className={current === "leaderboard" ? `${styles.item} ${styles.itemActive}` : styles.item}
+        aria-current={current === "leaderboard" ? "page" : undefined}
+        onClick={() => nav("leaderboard")}
+      >
+        <img className={styles.icon} src="/trophy.svg" alt="" />
+        <span>Squads</span>
+      </button>
+      {SHOW_COLLECTION && (
+        <button type="button" className={styles.item} onClick={() => undefined}>
+          <img className={styles.icon} src="/collection.svg" alt="" />
+          <span>Collection</span>
+        </button>
+      )}
       <button
         type="button"
         className={current === "settings" ? `${styles.item} ${styles.itemActive}` : styles.item}

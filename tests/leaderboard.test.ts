@@ -175,15 +175,16 @@ describe("leaderboard display helpers", () => {
 });
 
 describe("bottom nav", () => {
-  it("opens Leaderboard, hides Collection, and keeps History wired", () => {
+  it("opens Squads, hides Collection, and keeps History wired", () => {
     const html = renderToStaticMarkup(
       createElement(NavBarBottom, {
         nav: () => undefined,
         current: "leaderboard",
       }),
     );
-    expect(html).toContain("Leaderboard");
+    expect(html).toContain("Squads");
     expect(html).toContain("History");
+    expect(html).not.toContain("Leaderboard");
     expect(html).not.toContain("Coming soon");
     expect(html).not.toContain('aria-disabled="true"');
     expect(html).not.toContain("Collection");
