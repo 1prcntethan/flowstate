@@ -37,7 +37,7 @@ const sessions: HistorySession[] = [
 ];
 
 describe("history sessions", () => {
-  it("reads a saved session and drops a row without a subject", () => {
+  it("reads a saved session and keeps a row without a subject", () => {
     expect(
       readHistorySession({
         sessionId: "SESSION#2026-12-18T15:04:00.000Z",
@@ -47,6 +47,20 @@ describe("history sessions", () => {
         pointsEarned: 40,
       }),
     ).toEqual(sessions[0]);
+    expect(
+      readHistorySession({
+        sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+        durationMinutes: 50,
+        focusScore: 94,
+        pointsEarned: 40,
+      }),
+    ).toEqual({
+      sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+      subjects: [],
+      durationMinutes: 50,
+      focusScore: 94,
+      pointsEarned: 40,
+    });
     expect(readHistorySession({ sessionId: "SESSION#2026-12-18T15:04:00.000Z" })).toBeNull();
   });
 
@@ -74,6 +88,7 @@ describe("history page", () => {
         sessions,
         subject: null,
         onSubject: () => undefined,
+        now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
     expect(html).toContain(formatSessionWhen(sessions[0].sessionId));
@@ -84,6 +99,10 @@ describe("history page", () => {
     expect(html).toContain("+40 coins");
     expect(html).toContain("All");
     expect(html).toContain("Physics");
+    expect(html).toContain("7D");
+    expect(html).toContain("30D");
+    expect(html).toContain("Total study hours");
+    expect(html).toContain("Average grade");
   });
 
   it("shows an empty state when no sessions exist", () => {
@@ -92,11 +111,12 @@ describe("history page", () => {
         sessions: [],
         subject: null,
         onSubject: () => undefined,
+        now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
     expect(html).toContain("No sessions yet");
     expect(html).not.toContain("Calculus");
-    expect(html).toContain(">0<");
+    expect(html).toContain("0.0 hrs");
   });
 
   it("keeps only the selected subject and updates the summary", () => {
@@ -105,13 +125,14 @@ describe("history page", () => {
         sessions,
         subject: "History",
         onSubject: () => undefined,
+        now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
     expect(html).toContain("History");
     expect(html).not.toContain("Calculus, Physics");
     expect(html).toContain("0h 25m");
     expect(html).toContain("+12 coins");
-    expect(html).toContain(">1<");
+    expect(html).toContain("0.4 hrs");
     expect(html).toContain("81%");
   });
 });

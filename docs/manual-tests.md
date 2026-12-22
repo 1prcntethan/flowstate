@@ -306,7 +306,17 @@ This pull request locks the app shell, renames the Leaderboard tab to Squads, an
 3. On Dashboard, the top-left streak matches consecutive local study days from saved sessions, including a streak that still counts if the last session was yesterday. View Details on the focus and stat cards opens History.
 4. Hover a heatmap day. The tooltip shows the date, minutes studied, and session count. Days with more minutes are a stronger pink. Turn on reduced motion and confirm the skeleton shimmer stops.
 
+## Phase 4.5 history analytics
+
+This pull request adds a 7D / 30D / All window, summary cards, daily trend charts, and a subject donut to History. Collection stays hidden.
+
+1. Open History. The window defaults to 30D. Switch to 7D and All. The summary hours, average grade, average focus, and streak update for that window. Streak is the current consecutive study-day count.
+2. With at least two study days in the window, hover the Study Time, Focus %, and Grade trend points. Each tooltip shows the date and exact value. With fewer than two study days, the chart shows the empty trend message.
+3. Hover a subject slice or legend row. The center readout and tooltip show that subject's time and share. A session with two subjects splits its minutes. A session with no subject appears as Untagged.
+4. The session list under the charts still shows date, duration, focus %, grade, and subject pills. Switching to History shows fixed-height shimmer placeholders before the cards, charts, and list appear.
+
 ## Visual polish
+
 
 Cards on the dashboard, a past session, and the pre-session form use a faint cream fill and a soft border. Buttons and chips darken on hover instead of growing. The timer digits stay the same width. Off-task words are a light red. An ambiguous capture uses an amber dot.
 

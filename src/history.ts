@@ -4,6 +4,7 @@ export type HistorySession = {
   durationMinutes: number;
   focusScore: number;
   pointsEarned: number;
+  todayKey?: string;
 };
 
 export type HistorySummary = {
@@ -33,15 +34,20 @@ export function readHistorySession(row: unknown): HistorySession | null {
   const focusScore = asFiniteNumber(record.focusScore);
   const pointsEarned = asFiniteNumber(record.pointsEarned);
   const subjects = readSubjects(record);
-  if (durationMinutes === null || focusScore === null || pointsEarned === null || subjects.length === 0) {
+  if (durationMinutes === null || focusScore === null || pointsEarned === null) {
     return null;
   }
+  const todayKey =
+    typeof record.todayKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.todayKey)
+      ? record.todayKey
+      : undefined;
   return {
     sessionId: record.sessionId,
     subjects,
     durationMinutes,
     focusScore,
     pointsEarned,
+    ...(todayKey ? { todayKey } : {}),
   };
 }
 

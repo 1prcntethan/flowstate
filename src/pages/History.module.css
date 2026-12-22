@@ -7,6 +7,13 @@
   padding: 24px 0 98px;
 }
 
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
 .title {
   font-family: var(--heading-text);
   font-size: 26px;
@@ -15,15 +22,46 @@
   font-weight: 500;
 }
 
-.summary {
+.segmented {
   display: flex;
-  gap: 16px;
+  gap: 4px;
+  padding: 3px;
+  width: fit-content;
+  border-radius: 999px;
+  background: var(--orange-cream-10);
+  border: 1px solid var(--orange-cream-20);
+}
+
+.segment,
+.segmentActive {
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--body-text);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 6px 12px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.segment {
+  color: var(--orange-cream-60);
+}
+
+.segmentActive {
+  background: var(--pink-20);
+  color: var(--orange-cream);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
   width: 100%;
 }
 
 .stat {
-  flex: 1;
-  min-height: 76px;
+  min-height: 96px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -44,6 +82,34 @@
   font-weight: 500;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
+}
+
+.card {
+  width: 100%;
+  min-height: 312px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--orange-cream-20);
+  background: var(--card-surface);
+  box-shadow: inset 0 1px 0 var(--card-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.cardTitle {
+  font-family: var(--heading-text);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  color: var(--orange-cream);
+  font-weight: 500;
 }
 
 .filters {
@@ -100,7 +166,7 @@
 .rowMain {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
 }
@@ -114,10 +180,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-.subject {
+.subjectPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.subjectPill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pink-20);
   color: var(--orange-cream);
   font-family: var(--body-text);
-  font-size: 16px;
+  font-size: 12px;
 }
 
 .rowScore {
@@ -158,6 +233,7 @@
 }
 
 .empty {
+  min-height: 76px;
   padding: 28px 16px;
   border-radius: 12px;
   border: 1px solid var(--orange-cream-20);
@@ -167,4 +243,16 @@
   font-family: var(--body-text);
   font-size: 16px;
   text-align: center;
+}
+
+@media (max-width: 900px) {
+  .summary {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .head,
+  .cardHead {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
