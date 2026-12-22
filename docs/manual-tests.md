@@ -315,6 +315,15 @@ This pull request adds a 7D / 30D / All window, summary cards, daily trend chart
 3. Hover a subject slice or legend row. The center readout and tooltip show that subject's time and share. A session with two subjects splits its minutes. A session with no subject appears as Untagged.
 4. The session list under the charts still shows date, duration, focus %, grade, and subject pills. Switching to History shows fixed-height shimmer placeholders before the cards, charts, and list appear.
 
+## Phase 4.5 squads and friends
+
+This pull request makes Squads the default social page, adds a Friends view, and shows 7-day consistency, trend lines, and subject mix from privacy-safe 14-day rollups. Collection stays hidden.
+
+1. Open Squads. The page title is Squads and the toggle defaults to Squads, then Friends. Create a squad, copy the invite code, and confirm Copied. Join from a second account. Leave still uses a two-step confirm. A missing username still shows the claim card.
+2. After both accounts finish a session with a subject tag, the squad summary shows study hours, average grade, and active members. Switch 7D and 14D. The 7-day grid marks who studied each day and shows each member's streak. Hover a trend point for the date and hours or grade. The subject donut uses the combined user-entered subject tags.
+3. Open Friends. Look up `@username`, follow, and confirm the public card and friend cards show streak, today/week hours, average grade, and recent subject pills. Unfollow and refresh. Cards and squad screens must not show screenshots, OCR text, or focused app names.
+4. Open Squads or Friends before the lists load, and switch the toggle. Each async section keeps a fixed-height shimmer so the page does not jump.
+
 ## Visual polish
 
 

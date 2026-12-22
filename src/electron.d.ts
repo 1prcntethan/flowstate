@@ -97,6 +97,9 @@ declare interface Window {
         studiedToday: boolean;
         lastStudiedAt: string | null;
         isSelf: boolean;
+        dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
+        recentSubjects: string[];
+        subjectMinutes: Record<string, number>;
       }>;
       error?: string;
     }>;
@@ -155,6 +158,9 @@ declare interface Window {
         studiedToday: boolean;
         lastStudiedAt: string | null;
         isSelf: boolean;
+        dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
+        recentSubjects: string[];
+        subjectMinutes: Record<string, number>;
       }>;
       error?: string;
     }>;

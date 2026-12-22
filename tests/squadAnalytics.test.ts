@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import type { LeaderboardEntry } from "../src/leaderboard";
+import {
+  consistencyGrid,
+  memberWindowStats,
+  rankSquadMembers,
+  squadSubjectShares,
+  squadSummary,
+  squadTrendDaysWithData,
+  squadTrendPoints,
+  squadTrendTooltip,
+  windowKeys,
+} from "../src/squadAnalytics";
+
+const today = "2026-12-19";
+
+function member(partial: Partial<LeaderboardEntry> & Pick<LeaderboardEntry, "username">): LeaderboardEntry {
+  return {
+    todayMinutes: 0,
+    weekMinutes: 0,
+    streak: 0,
+    studiedToday: false,
+    lastStudiedAt: null,
+    isSelf: false,
+    dailyRollup: {},
+    recentSubjects: [],
+    subjectMinutes: {},
+    ...partial,
+  };
+}
+
+const maya = member({
+  username: "maya",
+  streak: 3,
+  todayMinutes: 40,
+  studiedToday: true,
+  dailyRollup: {
+    "2026-12-17": { minutes: 20, sessions: 1, focusSum: 80, gradeSum: 80 },
+    "2026-12-18": { minutes: 30, sessions: 1, focusSum: 90, gradeSum: 90 },
+    "2026-12-19": { minutes: 40, sessions: 2, focusSum: 180, gradeSum: 180 },
+  },
+  recentSubjects: ["Biology", "History"],
+  subjectMinutes: { Biology: 50, History: 40 },
+});
+
+const ethan = member({
+  username: "ethan",
+  isSelf: true,
+  streak: 1,
+  todayMinutes: 25,
+  studiedToday: true,
+  dailyRollup: {
+    "2026-12-19": { minutes: 25, sessions: 1, focusSum: 84, gradeSum: 84 },
+  },
+  recentSubjects: ["Calculus"],
+  subjectMinutes: { Calculus: 25 },
+});
+
+describe("squad window helpers", () => {
+  it("builds 7-day and 14-day keys ending on today", () => {
+    expect(windowKeys("7D", today)).toEqual([
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+    ]);
+    expect(windowKeys("14D", today)).toHaveLength(14);
+    expect(windowKeys("14D", today)[0]).toBe("2026-12-06");
+  });
+
+  it("summarizes squad hours, grade, and active members", () => {
+    const summary = squadSummary([maya, ethan], "7D", today);
+    expect(summary.totalMinutes).toBe(115);
+    expect(summary.activeMembers).toBe(2);
+    expect(summary.memberCount).toBe(2);
+    expect(summary.averageGrade).toBe("B+");
+    expect(memberWindowStats(ethan, "7D", today).averageGrade).toBe("B");
+  });
+
+  it("builds a 7-day consistency grid with studied cells", () => {
+    const grid = consistencyGrid([maya, ethan], today);
+    expect(grid).toHaveLength(2);
+    expect(grid[0].days).toHaveLength(7);
+    expect(grid[0].days.filter((day) => day.studied).map((day) => day.key)).toEqual([
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+    ]);
+    expect(grid[1].days[6]).toMatchObject({ key: today, studied: true, minutes: 25 });
+  });
+
+  it("builds squad and member trend points with tooltips", () => {
+    const squad = squadTrendPoints([maya, ethan], "7D", today);
+    expect(squad).toHaveLength(7);
+    expect(squad[6]).toMatchObject({ key: today, minutes: 65, sessionCount: 3 });
+    expect(squadTrendDaysWithData(squad)).toBe(3);
+    expect(squadTrendTooltip(squad[6], "hours")).toBe("2026-12-19 · 65m");
+    expect(squadTrendTooltip(squad[0], "grade")).toBe("2026-12-13 · no sessions");
+
+    const onlyMaya = squadTrendPoints([maya, ethan], "7D", today, "maya");
+    expect(onlyMaya[6].minutes).toBe(40);
+  });
+
+  it("combines subject minutes into donut shares and ranks by window hours", () => {
+    const mix = squadSubjectShares([maya, ethan]);
+    expect(mix.totalMinutes).toBe(115);
+    expect(mix.shares.map((share) => share.subject)).toEqual(["Biology", "History", "Calculus"]);
+    expect(rankSquadMembers([ethan, maya], "7D", today).map((row) => [row.rank, row.username])).toEqual([
+      [1, "maya"],
+      [2, "ethan"],
+    ]);
+  });
+});

@@ -253,6 +253,19 @@ export async function getRecentSessions(length: number): Promise<
   }
 }
 
+export type DayBucket = {
+  minutes: number;
+  sessions: number;
+  focusSum: number;
+  gradeSum: number;
+};
+
+export type SocialRollupFields = {
+  dailyRollup: Record<string, DayBucket>;
+  recentSubjects: string[];
+  subjectMinutes: Record<string, number>;
+};
+
 export async function getPublicProfile(username: string) {
   try {
     const profile = asRecord(await request("GET", `/users/${encodeURIComponent(username)}?${periodQuery()}`));
@@ -278,10 +291,16 @@ export async function unfollowUser(username: string) {
   }
 }
 
-export async function getFollowingLeaderboard() {
+export async function getFollowingLeaderboard(): Promise<
+  | { ok: true; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+  | { ok: false; error: string; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+> {
   try {
     const body = asRecord(await request("GET", `/leaderboard/following?${periodQuery()}`));
-    return { ok: true as const, entries: Array.isArray(body.entries) ? body.entries : [] };
+    const entries = Array.isArray(body.entries)
+      ? body.entries.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+      : [];
+    return { ok: true as const, entries };
   } catch (error) {
     return { ok: false as const, error: fail(error).error, entries: [] };
   }
@@ -320,12 +339,27 @@ export async function getSquads() {
   }
 }
 
-export async function getSquadLeaderboard(squadId: string) {
+export async function getSquadLeaderboard(squadId: string): Promise<
+  | {
+      ok: true;
+      squad: unknown;
+      members: Array<Record<string, unknown> & Partial<SocialRollupFields>>;
+    }
+  | {
+      ok: false;
+      error: string;
+      squad: null;
+      members: Array<Record<string, unknown> & Partial<SocialRollupFields>>;
+    }
+> {
   try {
     const body = asRecord(
       await request("GET", `/squads/${encodeURIComponent(squadId)}/leaderboard?${periodQuery()}`),
     );
-    return { ok: true as const, squad: body.squad ?? null, members: Array.isArray(body.members) ? body.members : [] };
+    const members = Array.isArray(body.members)
+      ? body.members.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+      : [];
+    return { ok: true as const, squad: body.squad ?? null, members };
   } catch (error) {
     return { ok: false as const, error: fail(error).error, squad: null, members: [] };
   }
