@@ -22,42 +22,43 @@
   font-weight: 500;
 }
 
-.segmented {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  width: fit-content;
-  border-radius: 999px;
-  background: var(--orange-cream-10);
-  border: 1px solid var(--orange-cream-20);
-}
-
-.segment,
-.segmentActive {
-  background: transparent;
-  border: none;
-  border-radius: 999px;
-  font-family: var(--body-text);
-  font-size: 14px;
-  cursor: pointer;
-  padding: 6px 12px;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.segment {
-  color: var(--orange-cream-60);
-}
-
-.segmentActive {
-  background: var(--pink-20);
-  color: var(--orange-cream);
-}
-
 .summary {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
   width: 100%;
+}
+
+.gradeValue {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  width: fit-content;
+  cursor: default;
+}
+
+.gradeExact {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--orange-cream-10);
+  border: 1px solid var(--orange-cream-20);
+  color: var(--orange-cream-70);
+  font-family: var(--body-text);
+  font-size: 13px;
+  letter-spacing: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.gradeValue:hover .gradeExact,
+.gradeValue:focus-visible .gradeExact {
+  opacity: 1;
 }
 
 .stat {
@@ -230,6 +231,22 @@
   font-family: var(--body-text);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+
+.loadMore {
+  align-self: center;
+  background: transparent;
+  border: 1px solid var(--orange-cream-20);
+  border-radius: 12px;
+  color: var(--orange-cream);
+  font-family: var(--body-text);
+  font-size: 14px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+.loadMore:disabled {
+  opacity: 0.6;
 }
 
 .empty {

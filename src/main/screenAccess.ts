@@ -70,12 +70,15 @@ function captureServiceCanReadScreen(): Promise<boolean> {
 export async function readScreenAccessStatus(): Promise<
   "granted" | "denied" | "not-determined" | "restricted" | "unknown"
 > {
-  if (process.platform !== "darwin") return "granted";
-  const status = systemPreferences.getMediaAccessStatus("screen");
-  if (status === "granted") return "granted";
-  // Dev launches capture from the Python sidecar, which has its own macOS
-  // Screen Recording entry. Electron can still report denied after that grant.
-  // A near-solid placeholder frame means the capture is still blocked.
+  if (process.platform === "darwin") {
+    const status = systemPreferences.getMediaAccessStatus("screen");
+    if (status === "granted") return "granted";
+    // Dev launches capture from the Python sidecar, which has its own macOS
+    // Screen Recording entry. Electron can still report denied after that grant.
+    // A near-solid placeholder frame means the capture is still blocked.
+    if (await captureServiceCanReadScreen()) return "granted";
+    return status;
+  }
   if (await captureServiceCanReadScreen()) return "granted";
-  return status;
+  return "denied";
 }

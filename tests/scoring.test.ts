@@ -350,7 +350,7 @@ describe("smoothing", () => {
     expect(stepAfk(prompted, 10_000, 2).phase).toBe("active");
   });
 
-  it("keeps a single stray check from flipping the recorded label", () => {
+  it("keeps a single stray off-task check from dropping an on-task session", () => {
     const first = smoothCheck(empty, "on_task");
     const stray = smoothCheck(first.state, "off_task");
     const still = smoothCheck(stray.state, "off_task");
@@ -360,11 +360,19 @@ describe("smoothing", () => {
     expect(still.state.window).toEqual(["on_task", "off_task", "off_task"]);
   });
 
-  it("does not flip when the last three checks are all different", () => {
+  it("returns to on task immediately after an off-task stretch", () => {
+    const first = smoothCheck(empty, "off_task");
+    const recovered = smoothCheck(first.state, "on_task");
+    expect(first.label).toBe("off_task");
+    expect(recovered.label).toBe("on_task");
+  });
+
+  it("records ambiguous immediately instead of holding the previous on-task label", () => {
     const first = smoothCheck(empty, "on_task");
     const second = smoothCheck(first.state, "off_task");
     const third = smoothCheck(second.state, "ambiguous");
-    expect(third.label).toBe("on_task");
+    expect(second.label).toBe("on_task");
+    expect(third.label).toBe("ambiguous");
   });
 });
 

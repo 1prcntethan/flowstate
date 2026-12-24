@@ -67,6 +67,10 @@ export class MemoryStore implements Store {
     return [...this.bucket(table).values()].filter((item) => item.followerId === followerId).map((item) => ({ ...item }));
   }
 
+  async queryFollowers(table: string, followeeId: string): Promise<Item[]> {
+    return [...this.bucket(table).values()].filter((item) => item.followeeId === followeeId).map((item) => ({ ...item }));
+  }
+
   async queryUserGroups(table: string, userId: string): Promise<Item[]> {
     return [...this.bucket(table).values()]
       .filter((item) => item.userId === userId && String(item.itemKey ?? "").startsWith("MEMBER#"))

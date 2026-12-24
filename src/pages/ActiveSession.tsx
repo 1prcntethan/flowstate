@@ -17,7 +17,6 @@ import {
   stepAfk,
   captureGate,
   elapsedMinutes as elapsedMinutesFromTimer,
-  mostlyOnTask,
   overtimeCheck,
   scoreSession,
   smoothCheck,
@@ -97,6 +96,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const timeLeftRef = useRef(timeLeft);
   const todosRef = useRef(todos);
   const sessionIdRef = useRef(crypto.randomUUID());
+  const startedAtRef = useRef(new Date().toISOString());
   const endedRef = useRef(false);
   const checkInFlightRef = useRef(false);
   const checkInterval = useMemo(
@@ -148,7 +148,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       if (cancel || endedRef.current) return;
       await window.electronAPI.startSession({
         sessionId,
-        subjects: [config.subject],
+        subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject],
         todos: todosRef.current
           .map((todo) => ({ text: todoTextForClassifier(todo.text) }))
           .filter((todo) => todo.text.length > 0),
@@ -165,7 +165,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       endedRef.current = true;
       void window.electronAPI.endSession(sessionId);
     };
-  }, [config.subject]);
+  }, [config.subject, config.subjects]);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -248,7 +248,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
       const allowed = await window.electronAPI.getAllowedApps();
       const result = await window.electronAPI.classify({
-        subjects: [config.subject],
+        subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject],
         todos: todosRef.current
           .map((t) => ({ text: todoTextForClassifier(t.text) }))
           .filter((t) => t.text.length > 0),
@@ -418,7 +418,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const pointsEarned = scored.pointsEarned;
   const grade = scored.noData ? "" : getGrade(scored.curvedScore);
   const onTaskCount = captures.filter((c) => c.label === "on_task").length;
-  const taskStatus = mostlyOnTask(captures);
   const latestLabel: CheckLabel | null = captures.length
     ? captures[captures.length - 1].label
     : null;
@@ -471,6 +470,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     const ordered = withOrder(todos);
     onEnd({
       subject: config.subject,
+      subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject].filter(Boolean),
       durationMinutes: Math.round(elapsedMinutes),
       noData: scored.noData,
       focusScore: scored.noData ? null : scored.curvedScore,
@@ -482,6 +482,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
       todos: ordered,
       todosTotal: ordered.length,
       todosCompleted: ordered.filter((t) => isTodoDone(t)).length,
+      clientSessionId: sessionIdRef.current,
+      startedAt: startedAtRef.current,
+      endedAt: new Date().toISOString(),
     });
   };
 
@@ -501,7 +504,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
         <MiniSession
           timeLeft={timeLeft}
           pointsEarned={pointsEarned}
-          isOnTask={taskStatus}
+          latestLabel={latestLabel}
           trackingPaused={trackingPaused}
           onExpand={handleExpand}
           onBreak={startBreak}
@@ -738,7 +741,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
                 />
                 <span className={styles.captureText}>
                   {c.text}
-                  {c.debug ? <span className={styles.captureDebug}>{c.debug}</span> : null}
+                  {import.meta.env.DEV && c.debug ? <span className={styles.captureDebug}>{c.debug}</span> : null}
                 </span>
               </div>
             ))}

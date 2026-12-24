@@ -15,6 +15,22 @@ export function normalizeUsername(raw: unknown): { ok: true; username: string } 
   return { ok: true, username };
 }
 
+export function splitSubjectLabels(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  const seen = new Set<string>();
+  const subjects: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    for (const part of item.split(",")) {
+      const subject = part.trim();
+      if (!subject || seen.has(subject)) continue;
+      seen.add(subject);
+      subjects.push(subject);
+    }
+  }
+  return subjects;
+}
+
 export function normalizeSubjects(raw: unknown): { ok: true; subjects: string[] } | { ok: false; error: string } {
   if (!Array.isArray(raw)) return { ok: false, error: "Subjects must be an array" };
   if (raw.length > 30) return { ok: false, error: "At most 30 subjects" };
@@ -72,6 +88,7 @@ export function isWeekKey(value: string): boolean {
 export type SessionInput = {
   durationMinutes: number;
   subject: string;
+  subjects: string[];
   onTaskPercent: number;
   coinsDelta: number;
   newStreak: number;
@@ -80,6 +97,8 @@ export type SessionInput = {
   completedTodosCount?: number;
   startedAt?: string;
   endedAt?: string;
+  clientSessionId?: string;
+  todos?: TodoRecord[];
 };
 
 function finiteNumber(value: unknown): value is number {
@@ -98,14 +117,18 @@ export function normalizeSession(raw: unknown): { ok: true; session: SessionInpu
   if (!finiteNumber(body.durationMinutes) || body.durationMinutes <= 0 || body.durationMinutes > 1440) {
     return { ok: false, error: "durationMinutes must be between 0 and 1440" };
   }
-  if (typeof body.subject !== "string" || !body.subject.trim() || body.subject.trim().length > 60) {
-    return { ok: false, error: "subject must be 1-60 characters" };
+  const subjects = splitSubjectLabels(Array.isArray(body.subjects) && body.subjects.length > 0 ? body.subjects : body.subject);
+  if (subjects.length === 0) return { ok: false, error: "subject must be 1-60 characters" };
+  if (subjects.some((subject) => subject.length > 60)) {
+    return { ok: false, error: "Each subject must be at most 60 characters" };
   }
   if (!finiteNumber(body.onTaskPercent) || body.onTaskPercent < 0 || body.onTaskPercent > 100) {
     return { ok: false, error: "onTaskPercent must be between 0 and 100" };
   }
-  if (!finiteNumber(body.coinsDelta)) return { ok: false, error: "coinsDelta must be a number" };
-  if (!finiteNumber(body.newStreak) || !Number.isInteger(body.newStreak) || body.newStreak < 0) {
+  if (body.coinsDelta != null && !finiteNumber(body.coinsDelta)) {
+    return { ok: false, error: "coinsDelta must be a number" };
+  }
+  if (body.newStreak != null && (!finiteNumber(body.newStreak) || !Number.isInteger(body.newStreak) || body.newStreak < 0)) {
     return { ok: false, error: "newStreak must be an integer of at least 0" };
   }
   if (typeof body.todayKey !== "string" || !isDayKey(body.todayKey)) {
@@ -116,13 +139,22 @@ export function normalizeSession(raw: unknown): { ok: true; session: SessionInpu
   }
   const session: SessionInput = {
     durationMinutes: body.durationMinutes,
-    subject: body.subject.trim(),
+    subject: subjects.join(", "),
+    subjects,
     onTaskPercent: body.onTaskPercent,
-    coinsDelta: body.coinsDelta,
-    newStreak: body.newStreak,
+    coinsDelta: finiteNumber(body.coinsDelta) ? body.coinsDelta : 0,
+    newStreak: finiteNumber(body.newStreak) ? body.newStreak : 0,
     todayKey: body.todayKey,
     weekKey: body.weekKey,
   };
+  if (typeof body.clientSessionId === "string" && body.clientSessionId.trim()) {
+    session.clientSessionId = body.clientSessionId.trim().slice(0, 80);
+  }
+  if (body.todos != null) {
+    const todos = normalizeTodos(body.todos);
+    if (!todos.ok) return todos;
+    session.todos = todos.todos;
+  }
   if (body.completedTodosCount != null) {
     if (!finiteNumber(body.completedTodosCount) || !Number.isInteger(body.completedTodosCount) || body.completedTodosCount < 0) {
       return { ok: false, error: "completedTodosCount must be an integer of at least 0" };

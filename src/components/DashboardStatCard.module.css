@@ -1,5 +1,5 @@
 .card {
-    width: 33%;
+    width: 100%;
     min-height: 118px;
     background-color: var(--card-surface);
     border: 1px solid var(--orange-cream-20);

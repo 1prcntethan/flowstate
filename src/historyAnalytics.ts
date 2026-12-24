@@ -2,7 +2,7 @@ import { localDayKey, streakFromLocalDays } from "./localDay";
 import { focusGrade, sessionDate, type HistorySession } from "./history";
 
 export type HistoryWindow = "7D" | "30D" | "All";
-export type TrendMetric = "time" | "focus" | "grade";
+export type TrendMetric = "time" | "focus" | "grade" | "coins";
 
 export type AnalyticsSummary = {
   totalMinutes: number;
@@ -11,6 +11,7 @@ export type AnalyticsSummary = {
   averageGradeScore: number;
   streak: number;
   sessionCount: number;
+  coinsEarned: number;
 };
 
 export type TrendPoint = {
@@ -19,6 +20,7 @@ export type TrendPoint = {
   focus: number | null;
   grade: string | null;
   sessionCount: number;
+  coins: number;
 };
 
 export type SubjectShare = {
@@ -82,17 +84,15 @@ export function filterSessionsByWindow(
   });
 }
 
+function scoredSessions(sessions: readonly HistorySession[]): HistorySession[] {
+  return sessions.filter((session) => session.durationMinutes > 0);
+}
+
 export function weightedAverageFocus(sessions: readonly HistorySession[]): number {
-  const totalMinutes = sessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
-  if (sessions.length === 0) return 0;
-  if (totalMinutes <= 0) {
-    const sum = sessions.reduce((total, session) => total + session.focusScore, 0);
-    return Math.round(sum / sessions.length);
-  }
-  const weighted = sessions.reduce(
-    (sum, session) => sum + session.focusScore * Math.max(0, session.durationMinutes),
-    0,
-  );
+  const scored = scoredSessions(sessions);
+  const totalMinutes = scored.reduce((sum, session) => sum + session.durationMinutes, 0);
+  if (scored.length === 0 || totalMinutes <= 0) return 0;
+  const weighted = scored.reduce((sum, session) => sum + session.focusScore * session.durationMinutes, 0);
   return Math.round(weighted / totalMinutes);
 }
 
@@ -101,7 +101,9 @@ export function summarizeAnalytics(
   allSessions: readonly HistorySession[],
   now: Date,
 ): AnalyticsSummary {
-  const totalMinutes = windowSessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
+  const scored = scoredSessions(windowSessions);
+  const totalMinutes = scored.reduce((sum, session) => sum + session.durationMinutes, 0);
+  const coinsEarned = windowSessions.reduce((sum, session) => sum + Math.max(0, session.pointsEarned), 0);
   const averageFocus = weightedAverageFocus(windowSessions);
   const days = allSessions
     .map(historySessionDay)
@@ -109,10 +111,11 @@ export function summarizeAnalytics(
   return {
     totalMinutes,
     averageFocus,
-    averageGrade: windowSessions.length === 0 ? "—" : focusGrade(averageFocus),
+    averageGrade: scored.length === 0 ? "—" : focusGrade(averageFocus),
     averageGradeScore: averageFocus,
     streak: streakFromLocalDays(days, now),
     sessionCount: windowSessions.length,
+    coinsEarned,
   };
 }
 
@@ -141,13 +144,15 @@ export function buildDailyTrend(
   return eachDayKey(start, today).map((key) => {
     const daySessions = buckets.get(key) ?? [];
     const minutes = daySessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
-    const focus = daySessions.length === 0 ? null : weightedAverageFocus(daySessions);
+    const coins = daySessions.reduce((sum, session) => sum + Math.max(0, session.pointsEarned), 0);
+    const focus = scoredSessions(daySessions).length === 0 ? null : weightedAverageFocus(daySessions);
     return {
       key,
       minutes,
       focus,
       grade: focus === null ? null : focusGrade(focus),
       sessionCount: daySessions.length,
+      coins,
     };
   });
 }
@@ -177,11 +182,13 @@ export function subjectShares(sessions: readonly HistorySession[]): SubjectShare
 
 export function trendValue(point: TrendPoint, metric: TrendMetric): number | null {
   if (metric === "time") return point.minutes;
+  if (metric === "coins") return point.coins;
   return point.focus;
 }
 
 export function trendTooltip(point: TrendPoint, metric: TrendMetric): string {
   if (metric === "time") return `${point.key} · ${Math.round(point.minutes)}m`;
+  if (metric === "coins") return `${point.key} · +${Math.round(point.coins)} coins`;
   if (point.focus === null) return `${point.key} · no sessions`;
   if (metric === "grade") return `${point.key} · ${point.grade} · ${point.focus}`;
   return `${point.key} · ${point.focus}%`;

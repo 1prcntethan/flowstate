@@ -158,22 +158,28 @@
 
 /* ── Profile ── */
 .profileRow {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: 16px;
+}
+
+.profileIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .photoActions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
 }
 
 .photoBtn,
 .removePhotoBtn {
-  min-height: 36px;
-  padding: 6px 12px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: 8px;
   font-family: var(--body-text);
   font-size: 13px;
@@ -213,21 +219,21 @@
 .profileInfo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1;
+  gap: 10px;
   min-width: 0;
 }
 
 .username {
   font-family: var(--body-text);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--orange-cream);
+  line-height: 1.2;
 }
 
 .email {
   font-family: var(--body-text);
-  font-size: 15px;
+  font-size: 13px;
   color: var(--orange-cream-60);
 }
 
@@ -336,7 +342,7 @@
   border: 1px solid var(--pink);
   border-radius: 8px;
   background: var(--pink);
-  color: var(--dark-purple);
+  color: #fff;
   font-family: var(--body-text);
   font-size: 15px;
   font-weight: 700;
@@ -496,6 +502,29 @@
   opacity: 0.8;
 }
 
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.dangerBtn {
+  background: var(--status-red, #c44);
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-family: var(--body-text);
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.dangerBtn:disabled,
+.photoBtn:disabled {
+  opacity: 0.6;
+}
+
 /* ── What We Collect modal ── */
 .modalOverlay {
   position: fixed;
@@ -588,7 +617,7 @@
   font-size: 13px;
   padding: 9px 16px;
   cursor: pointer;
-  margin-top: 12px;
+  margin-top: 0;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   font-family: var(--body-text);
 }

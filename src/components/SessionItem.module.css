@@ -1,88 +1,85 @@
-
 .sessionItem {
   display: flex;
-  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 12px 16px;
+  border-radius: 12px;
   border: 1px solid var(--orange-cream-20);
   background: var(--card-surface);
   box-shadow: inset 0 1px 0 var(--card-highlight);
-  font-size: 18px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  height: 90px;
-  gap: 10px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.sessionItemLeft {
-  display: flex;
-  flex-direction: column;
-  width: 25%;
-  height: 100%;
-  justify-content: space-between;
+.sessionItem:hover {
+  border-color: var(--orange-cream-30);
+  background: var(--orange-cream-10);
 }
 
-.focusScore {
-  color: var(--orange-cream-50);
-  font-size: 16px;
+.grade {
+  width: 44px;
+  flex-shrink: 0;
+  font-family: var(--heading-text);
+  font-size: 26px;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
 }
 
-.sessionItemMid {
-  display: flex;
-  flex-direction: column;
-  width: 60%;
-  height: 100%;
-  justify-content: space-between;
-}
-
-.sessionSubject {
-  color: var(--orange-cream);
-  font-size: 16px;
-  margin-top: 6px;
-}
-
-.sessionDuration {
-  color: var(--orange-cream-50);
-  font-size: 16px;
-}
-
-.sessionItemRight {
-  display: flex;
-  flex-direction: column;
-  width: 15%;
-  height: 100%;
-  justify-content: space-between;
-  text-align: right;
-}
-
-.sessionCoins {
-  color: var(--status-amber);
-  font-size: 16px;
-}
-
-.sessionTime {
-  color: var(--orange-cream-50);
-  font-size: 14px;
-}
-
-.sessionGreen {
+.gradeGreen {
   color: var(--status-green);
-  font-size: 26px;
-  font-family: var(--heading-text);
-  letter-spacing: 0.05em;
-  font-weight: 500;
 }
 
-.sessionAmber {
+.gradeAmber {
   color: var(--status-amber);
-  font-size: 26px;
-  font-family: var(--heading-text);
-  letter-spacing: 0.05em;
-  font-weight: 500;
 }
 
-.sessionRed {
+.gradeRed {
   color: var(--status-red-text);
-  font-size: 26px;
-  font-family: var(--heading-text);
-  letter-spacing: 0.05em;
-  font-weight: 500;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.subject {
+  color: var(--orange-cream);
+  font-family: var(--body-text);
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  color: var(--orange-cream-50);
+  font-family: var(--body-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.coins {
+  color: var(--status-amber);
+  font-family: var(--body-text);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time {
+  color: var(--orange-cream-50);
+  font-family: var(--body-text);
+  font-size: 13px;
 }

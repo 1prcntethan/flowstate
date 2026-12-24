@@ -31,6 +31,7 @@ describe("SAM template", () => {
       "/users/{username}",
       "/follows/{username}",
       "/leaderboard/following",
+      "/leaderboard/followers",
       "/squads",
       "/squads/join",
       "/squads/{squadId}/leave",

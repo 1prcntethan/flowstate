@@ -30,8 +30,11 @@
 
 .range {
   font-family: var(--body-text);
-  font-size: 14px;
-  color: var(--orange-cream-60);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--orange-cream-50);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .scroll {

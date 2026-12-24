@@ -1,0 +1,54 @@
+.track {
+  --count: 2;
+  --index: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  width: fit-content;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--orange-cream-10);
+  border: 1px solid var(--orange-cream-20);
+}
+
+.highlight {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--count));
+  border-radius: 999px;
+  background: var(--pink-20);
+  box-shadow: inset 0 0 0 1px var(--pink-30);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 0.22s ease;
+  pointer-events: none;
+}
+
+.option,
+.optionActive {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--body-text);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 6px 14px;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.option {
+  color: var(--orange-cream-60);
+}
+
+.option:hover {
+  color: var(--orange-cream);
+}
+
+.optionActive {
+  color: var(--orange-cream);
+}

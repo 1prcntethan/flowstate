@@ -65,13 +65,11 @@ describe("api client", () => {
   });
 
   it("posts only aggregate session fields", async () => {
-    fetchMock
-      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ streak: 2 }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({ session: {}, profile: { coins: 8 } }),
-      });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ session: {}, profile: { coins: 8 } }),
+    });
     const { saveSession, sessionWriteBody } = await import("../src/main/apiClient");
     const body = sessionWriteBody(
       {
@@ -84,19 +82,23 @@ describe("api client", () => {
         ocrText: "secret",
         focusedApp: "Notes",
         userId: "attacker",
+        endedAt: "2026-12-20T18:00:00.000Z",
+        startedAt: "2026-12-20T17:35:00.000Z",
+        clientSessionId: "session-1",
       },
       new Date("2026-12-20T18:00:00"),
-      2,
     );
     expect(body).toEqual({
       durationMinutes: 25,
       subject: "Calculus",
+      subjects: ["Calculus"],
       onTaskPercent: 91,
-      coinsDelta: 8,
-      newStreak: 2,
       todayKey: localDayKey(new Date("2026-12-20T18:00:00")),
       weekKey: isoWeekKey(new Date("2026-12-20T18:00:00")),
       completedTodosCount: 2,
+      endedAt: "2026-12-20T18:00:00.000Z",
+      startedAt: "2026-12-20T17:35:00.000Z",
+      clientSessionId: "session-1",
     });
     expect(JSON.stringify(body)).not.toContain("screenshot");
     expect(JSON.stringify(body)).not.toContain("ocrText");
@@ -114,7 +116,7 @@ describe("api client", () => {
       focusedApp: "Notes",
     });
     expect(saved.ok).toBe(true);
-    const post = fetchMock.mock.calls[1] as [string, RequestInit];
+    const post = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(post[0]).toContain("/sessions");
     const sent = JSON.parse(String(post[1].body)) as Record<string, unknown>;
     expect(sent.screenshot).toBeUndefined();

@@ -54,6 +54,7 @@
 
 .dotOn  { background: var(--status-green); }
 .dotOff { background: var(--status-red-text); }
+.dotAmbiguous { background: var(--status-amber); }
 
 /* Buttons must opt out of dragging */
 .right {

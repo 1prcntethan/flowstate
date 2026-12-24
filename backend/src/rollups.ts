@@ -121,7 +121,7 @@ export function subjectMinutesFromDaily(subjectDaily: SubjectDaily, todayKey: st
 
 export function applySessionRollups(
   current: RollupState,
-  session: { todayKey: string; durationMinutes: number; onTaskPercent: number; subject: string },
+  session: { todayKey: string; durationMinutes: number; onTaskPercent: number; subject: string; subjects?: string[] },
 ): RollupState {
   const dailyRollup = pruneDailyRollup(readDailyRollup(current.dailyRollup), session.todayKey);
   const subjectDaily = pruneSubjectDaily(readSubjectDaily(current.subjectDaily), session.todayKey);
@@ -133,12 +133,17 @@ export function applySessionRollups(
     gradeSum: bucket.gradeSum + session.onTaskPercent,
   };
 
-  const subject = session.subject.trim();
+  const subjects = (session.subjects && session.subjects.length > 0 ? session.subjects : [session.subject])
+    .map((item) => item.trim())
+    .filter(Boolean);
   const daySubjects = { ...(subjectDaily[session.todayKey] ?? {}) };
-  daySubjects[subject] = (daySubjects[subject] ?? 0) + session.durationMinutes;
+  const slice = subjects.length > 0 ? session.durationMinutes / subjects.length : 0;
+  for (const subject of subjects) {
+    daySubjects[subject] = (daySubjects[subject] ?? 0) + slice;
+  }
   subjectDaily[session.todayKey] = daySubjects;
 
-  const recentSubjects = [subject, ...readRecentSubjects(current.recentSubjects).filter((item) => item !== subject)].slice(
+  const recentSubjects = [...subjects, ...readRecentSubjects(current.recentSubjects).filter((item) => !subjects.includes(item))].slice(
     0,
     RECENT_SUBJECT_CAP,
   );

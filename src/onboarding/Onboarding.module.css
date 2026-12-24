@@ -1,0 +1,9 @@
+.loading {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--orange-cream);
+  font-family: var(--body-text);
+  font-size: 16px;
+}

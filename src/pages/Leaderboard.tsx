@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
 import Avatar from "../components/Avatar";
 import NavBarTop from "../components/NavBarTop";
+import SegmentedControl from "../components/SegmentedControl";
 import Skeleton from "../components/Skeleton";
 import SquadTrendChart from "../components/SquadTrendChart";
 import SubjectDonut from "../components/SubjectDonut";
@@ -16,12 +17,14 @@ import {
   memberCountLabel,
   normalizeInviteCode,
   rankLeaderboard,
+  readFollowerEntry,
   readLeaderboardEntry,
   readPublicProfile,
   readSquad,
   readSquadBoard,
   validateSquadName,
   validateUsername,
+  type FollowerEntry,
   type LeaderboardEntry,
   type PublicProfile,
   type RankedLeaderboardEntry,
@@ -33,6 +36,7 @@ import {
   memberWindowStats,
   rankSquadMembers,
   squadSubjectShares,
+  squadMemberTrendSeries,
   squadSummary,
   squadTrendPoints,
   type SquadTrendMetric,
@@ -47,10 +51,21 @@ type Props = {
 
 type Tab = "squads" | "friends";
 
-const WINDOWS: SquadWindow[] = ["7D", "14D"];
+const WINDOWS: { id: SquadWindow; label: string }[] = [
+  { id: "7D", label: "7D" },
+  { id: "14D", label: "14D" },
+];
 const TREND_METRICS: { id: SquadTrendMetric; label: string }[] = [
   { id: "hours", label: "Study hours" },
   { id: "grade", label: "Average grade" },
+];
+const TREND_VIEWS: { id: "squad" | "individual"; label: string }[] = [
+  { id: "squad", label: "Squad" },
+  { id: "individual", label: "Individual" },
+];
+const TABS: { id: Tab; label: string }[] = [
+  { id: "squads", label: "Squads" },
+  { id: "friends", label: "Friends" },
 ];
 
 function PublicCard({
@@ -79,7 +94,7 @@ function PublicCard({
         </div>
         {!profile.isSelf && (
           <button type="button" className={styles.followBtn} onClick={onFollow} disabled={busy}>
-            {profile.isFollowing ? "Unfollow" : "Follow"}
+            {profile.isFollowing ? "Unfollow" : profile.followsYou ? "Follow back" : "Follow"}
           </button>
         )}
       </div>
@@ -186,7 +201,7 @@ export default function Leaderboard({ user, streak }: Props) {
   const [username, setUsername] = useState<string | null>(user.username);
   const [squadWindow, setSquadWindow] = useState<SquadWindow>("7D");
   const [trendMetric, setTrendMetric] = useState<SquadTrendMetric>("hours");
-  const [trendMember, setTrendMember] = useState<string | null>(null);
+  const [trendView, setTrendView] = useState<"squad" | "individual">("squad");
 
   const [lookup, setLookup] = useState("");
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -198,6 +213,10 @@ export default function Leaderboard({ user, streak }: Props) {
   const [following, setFollowing] = useState<LeaderboardEntry[]>([]);
   const [followingLoaded, setFollowingLoaded] = useState(false);
   const [followingError, setFollowingError] = useState<string | null>(null);
+  const [followers, setFollowers] = useState<FollowerEntry[]>([]);
+  const [followersLoaded, setFollowersLoaded] = useState(false);
+  const [followersError, setFollowersError] = useState<string | null>(null);
+  const [followBackBusy, setFollowBackBusy] = useState<string | null>(null);
 
   const [squads, setSquads] = useState<SquadSummary[]>([]);
   const [squadsLoaded, setSquadsLoaded] = useState(false);
@@ -239,6 +258,28 @@ export default function Leaderboard({ user, streak }: Props) {
       setFollowing([]);
       setFollowingError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
       setFollowingLoaded(true);
+    }
+  }, []);
+
+  const loadFollowers = useCallback(async () => {
+    try {
+      const result = await window.electronAPI.getFollowersLeaderboard();
+      if (!result.ok) {
+        setFollowers([]);
+        setFollowersError(apiStatusMessage(result.error));
+        setFollowersLoaded(true);
+        return;
+      }
+      const rows = (Array.isArray(result.entries) ? result.entries : [])
+        .map(readFollowerEntry)
+        .filter((row): row is FollowerEntry => row !== null);
+      setFollowers(rows);
+      setFollowersError(null);
+      setFollowersLoaded(true);
+    } catch (error) {
+      setFollowers([]);
+      setFollowersError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+      setFollowersLoaded(true);
     }
   }, []);
 
@@ -298,7 +339,8 @@ export default function Leaderboard({ user, streak }: Props) {
 
   useEffect(() => {
     void loadFollowing();
-  }, [loadFollowing, user.id]);
+    void loadFollowers();
+  }, [loadFollowing, loadFollowers, user.id]);
 
   useEffect(() => {
     void loadSquads();
@@ -313,7 +355,7 @@ export default function Leaderboard({ user, streak }: Props) {
     }
     setLeaveArmed(false);
     setCopied(false);
-    setTrendMember(null);
+    setTrendView("squad");
     void loadSquadBoard(selectedSquadId);
   }, [selectedSquadId, loadSquadBoard]);
 
@@ -325,8 +367,12 @@ export default function Leaderboard({ user, streak }: Props) {
   const summary = useMemo(() => squadSummary(squadMembers, squadWindow, todayKey), [squadMembers, squadWindow, todayKey]);
   const grid = useMemo(() => consistencyGrid(squadMembers, todayKey), [squadMembers, todayKey]);
   const trendPoints = useMemo(
-    () => squadTrendPoints(squadMembers, squadWindow, todayKey, trendMember),
-    [squadMembers, squadWindow, todayKey, trendMember],
+    () => squadTrendPoints(squadMembers, squadWindow, todayKey),
+    [squadMembers, squadWindow, todayKey],
+  );
+  const trendSeries = useMemo(
+    () => squadMemberTrendSeries(squadMembers, squadWindow, todayKey),
+    [squadMembers, squadWindow, todayKey],
   );
   const subjectMix = useMemo(() => squadSubjectShares(squadMembers), [squadMembers]);
 
@@ -366,19 +412,24 @@ export default function Leaderboard({ user, streak }: Props) {
 
   const toggleFollow = async () => {
     if (!profile?.username || profile.isSelf) return;
+    const previous = profile;
+    const nextFollowing = !profile.isFollowing;
+    setProfile({ ...profile, isFollowing: nextFollowing });
     setProfileBusy(true);
     setFollowError(null);
     try {
-      const result = profile.isFollowing
-        ? await window.electronAPI.unfollowUser(profile.username)
-        : await window.electronAPI.followUser(profile.username);
+      const result = nextFollowing
+        ? await window.electronAPI.followUser(profile.username)
+        : await window.electronAPI.unfollowUser(profile.username);
       if (!result.ok) {
+        setProfile(previous);
         setFollowError(apiStatusMessage(result.error));
         return;
       }
-      await openProfile(profile.username);
       await loadFollowing();
+      await loadFollowers();
     } catch (error) {
+      setProfile(previous);
       setFollowError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
     } finally {
       setProfileBusy(false);
@@ -468,7 +519,7 @@ export default function Leaderboard({ user, streak }: Props) {
     <div className="page">
       <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       <div className={styles.content}>
-        <h1 className={styles.title}>Squads</h1>
+        <h1 className={styles.title}>Social</h1>
         {!username && (
           <UsernameClaim
             currentUsername={null}
@@ -478,26 +529,7 @@ export default function Leaderboard({ user, streak }: Props) {
             }}
           />
         )}
-        <div className={styles.segmented} role="tablist" aria-label="Squads and friends">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "squads"}
-            className={tab === "squads" ? styles.segmentActive : styles.segment}
-            onClick={() => setTab("squads")}
-          >
-            Squads
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "friends"}
-            className={tab === "friends" ? styles.segmentActive : styles.segment}
-            onClick={() => setTab("friends")}
-          >
-            Friends
-          </button>
-        </div>
+        <SegmentedControl options={TABS} value={tab} onChange={setTab} ariaLabel="Squads and friends" />
 
         {tab === "friends" ? (
           <>
@@ -508,16 +540,33 @@ export default function Leaderboard({ user, streak }: Props) {
                 void openProfile(lookup);
               }}
             >
-              <input
-                className={styles.input}
-                type="text"
-                value={lookup}
-                placeholder="Look up @username"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label="Look up a public username"
-                onChange={(event) => setLookup(event.target.value)}
-              />
+              <div className={styles.lookupField}>
+                <input
+                  className={styles.input}
+                  type="text"
+                  value={lookup}
+                  placeholder="Look up @username"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Look up a public username"
+                  onChange={(event) => setLookup(event.target.value)}
+                />
+                {lookup && (
+                  <button
+                    type="button"
+                    className={styles.clearLookup}
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setLookup("");
+                      setLookupError(null);
+                      setProfile(null);
+                      setFollowError(null);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
               <button type="submit" className={styles.secondaryBtn}>
                 Look up
               </button>
@@ -529,6 +578,76 @@ export default function Leaderboard({ user, streak }: Props) {
               profile && (
                 <PublicCard profile={profile} busy={profileBusy} error={followError} onFollow={() => void toggleFollow()} />
               )
+            )}
+            <div className={styles.boardHead}>
+              <h2 className={styles.sectionTitle}>Followers</h2>
+              <button type="button" className={styles.secondaryBtn} onClick={() => void loadFollowers()}>
+                Refresh
+              </button>
+            </div>
+            {!followersLoaded ? (
+              <Skeleton height={72} />
+            ) : followersError ? (
+              <div className={styles.empty}>{followersError}</div>
+            ) : followers.length === 0 ? (
+              <div className={styles.empty}>No one is following you yet.</div>
+            ) : (
+              <div className={styles.list}>
+                {followers.map((row) => (
+                  <article key={row.username ?? "follower"} className={styles.followerRow}>
+                    <Avatar name={row.username ?? "Follower"} src={row.avatarUrl} size={36} />
+                    <div className={styles.who}>
+                      {row.username ? (
+                        <button
+                          type="button"
+                          className={styles.handleBtn}
+                          onClick={() => void openProfile(row.username ?? "")}
+                        >
+                          {displayHandle(row.username)}
+                        </button>
+                      ) : (
+                        <span className={styles.handle}>{displayHandle(row.username)}</span>
+                      )}
+                    </div>
+                    {row.username && !row.isFollowing && (
+                      <button
+                        type="button"
+                        className={styles.followBtn}
+                        disabled={followBackBusy === row.username}
+                        onClick={() => {
+                          const name = row.username;
+                          if (!name) return;
+                          setFollowBackBusy(name);
+                          setFollowers((current) =>
+                            current.map((entry) =>
+                              entry.username === name ? { ...entry, isFollowing: true } : entry,
+                            ),
+                          );
+                          void window.electronAPI
+                            .followUser(name)
+                            .then(async (result) => {
+                              if (!result.ok) {
+                                setFollowers((current) =>
+                                  current.map((entry) =>
+                                    entry.username === name ? { ...entry, isFollowing: false } : entry,
+                                  ),
+                                );
+                                setFollowersError(apiStatusMessage(result.error));
+                                return;
+                              }
+                              await loadFollowers();
+                              await loadFollowing();
+                            })
+                            .finally(() => setFollowBackBusy(null));
+                        }}
+                      >
+                        Follow back
+                      </button>
+                    )}
+                    {row.isFollowing && <span className={styles.muted}>Following</span>}
+                  </article>
+                ))}
+              </div>
             )}
             <div className={styles.boardHead}>
               <h2 className={styles.sectionTitle}>Friends</h2>
@@ -695,19 +814,13 @@ export default function Leaderboard({ user, streak }: Props) {
                 ) : (
                   <>
                     <div className={styles.windowRow}>
-                      <div className={styles.segmented} role="group" aria-label="Squad window">
-                        {WINDOWS.map((item) => (
-                          <button
-                            key={item}
-                            type="button"
-                            className={squadWindow === item ? styles.segmentActive : styles.segment}
-                            aria-pressed={squadWindow === item}
-                            onClick={() => setSquadWindow(item)}
-                          >
-                            {item}
-                          </button>
-                        ))}
-                      </div>
+                      <SegmentedControl
+                        options={WINDOWS}
+                        value={squadWindow}
+                        onChange={setSquadWindow}
+                        ariaLabel="Squad window"
+                        role="group"
+                      />
                     </div>
                     <section className={styles.summaryBar} aria-label="Squad summary">
                       <div>
@@ -719,7 +832,7 @@ export default function Leaderboard({ user, streak }: Props) {
                         <strong>{summary.averageGrade}</strong>
                       </div>
                       <div>
-                        <span>Active members</span>
+                        <span title="Members with any study time in this window">Studied this window</span>
                         <strong>
                           {summary.activeMembers} / {summary.memberCount}
                         </strong>
@@ -754,42 +867,28 @@ export default function Leaderboard({ user, streak }: Props) {
                     <section className={styles.panel} aria-label="Squad trend">
                       <div className={styles.boardHead}>
                         <h2 className={styles.sectionTitle}>Trend</h2>
-                        <div className={styles.segmented} role="group" aria-label="Trend metric">
-                          {TREND_METRICS.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              className={trendMetric === item.id ? styles.segmentActive : styles.segment}
-                              aria-pressed={trendMetric === item.id}
-                              onClick={() => setTrendMetric(item.id)}
-                            >
-                              {item.label}
-                            </button>
-                          ))}
+                        <div className={styles.trendToggles}>
+                          <SegmentedControl
+                            options={TREND_VIEWS}
+                            value={trendView}
+                            onChange={setTrendView}
+                            ariaLabel="Trend view"
+                            role="group"
+                          />
+                          <SegmentedControl
+                            options={TREND_METRICS}
+                            value={trendMetric}
+                            onChange={setTrendMetric}
+                            ariaLabel="Trend metric"
+                            role="group"
+                          />
                         </div>
                       </div>
-                      <div className={styles.pills} role="group" aria-label="Trend member">
-                        <button
-                          type="button"
-                          className={trendMember === null ? styles.pillActive : styles.pill}
-                          aria-pressed={trendMember === null}
-                          onClick={() => setTrendMember(null)}
-                        >
-                          Squad
-                        </button>
-                        {squadMembers.map((member) => (
-                          <button
-                            key={member.username ?? "self"}
-                            type="button"
-                            className={trendMember === member.username ? styles.pillActive : styles.pill}
-                            aria-pressed={trendMember === member.username}
-                            onClick={() => setTrendMember(member.username)}
-                          >
-                            {member.isSelf ? "You" : displayHandle(member.username)}
-                          </button>
-                        ))}
-                      </div>
-                      <SquadTrendChart points={trendPoints} metric={trendMetric} />
+                      <SquadTrendChart
+                        points={trendPoints}
+                        series={trendView === "individual" ? trendSeries : undefined}
+                        metric={trendMetric}
+                      />
                     </section>
                     <section className={styles.panel} aria-label="Squad subjects">
                       <h2 className={styles.sectionTitle}>Subject mix</h2>

@@ -1,15 +1,24 @@
 import styles from "./MiniSession.module.css";
 
+type LatestLabel = "on_task" | "off_task" | "ambiguous" | null;
+
 type Props = {
   timeLeft: number;
   pointsEarned: number;
-  isOnTask: boolean | null;
+  latestLabel: LatestLabel;
   trackingPaused: boolean;
   onExpand: () => void;
-  onBreak: () => void;        // add this
-  breakDisabled: boolean;     // add this
+  onBreak: () => void;
+  breakDisabled: boolean;
   onEnd: () => void;
 };
+
+function latestDotClass(label: LatestLabel, styles: Record<string, string>): string {
+  if (label === "on_task") return styles.dotOn;
+  if (label === "off_task") return styles.dotOff;
+  if (label === "ambiguous") return styles.dotAmbiguous;
+  return "";
+}
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -20,7 +29,7 @@ function formatTime(seconds: number): string {
 export default function MiniSession({
   timeLeft,
   pointsEarned,
-  isOnTask,
+  latestLabel,
   trackingPaused,
   onExpand,
   onBreak,
@@ -35,7 +44,18 @@ export default function MiniSession({
           <span className={styles.points}>+{pointsEarned} points</span>
         </div>
         <span
-          className={`${styles.dot} ${isOnTask === null ? "" : isOnTask ? styles.dotOn : styles.dotOff}`}
+          className={`${styles.dot} ${latestDotClass(latestLabel, styles)}`}
+          title={
+            trackingPaused
+              ? "Tracking paused"
+              : latestLabel === "on_task"
+                ? "Latest check: on task"
+                : latestLabel === "off_task"
+                  ? "Latest check: off task"
+                  : latestLabel === "ambiguous"
+                    ? "Latest check: ambiguous"
+                    : "No checks yet"
+          }
         />
       </div>
 

@@ -35,9 +35,17 @@ export type SquadTrendPoint = {
   sessionCount: number;
 };
 
+export type SquadMemberTrendSeries = {
+  id: string;
+  label: string;
+  isSelf: boolean;
+  points: SquadTrendPoint[];
+};
+
 export type MemberWindowStats = {
   minutes: number;
   sessions: number;
+  gradedMinutes: number;
   averageGrade: string;
   averageGradeScore: number;
   studiedToday: boolean;
@@ -55,6 +63,27 @@ function bucket(rollup: DailyRollup, day: string): DayBucket | null {
   return rollup[day] ?? null;
 }
 
+function dayBucketFor(
+  entry: {
+    dailyRollup: DailyRollup;
+    todayMinutes: number;
+  },
+  day: string,
+  todayKey: string,
+): DayBucket | null {
+  const existing = bucket(entry.dailyRollup, day);
+  if (existing && (existing.minutes > 0 || existing.sessions > 0)) return existing;
+  if (day === todayKey && entry.todayMinutes > 0) {
+    return {
+      minutes: entry.todayMinutes,
+      sessions: existing?.sessions ?? 0,
+      focusSum: existing?.focusSum ?? 0,
+      gradeSum: existing?.gradeSum ?? 0,
+    };
+  }
+  return existing;
+}
+
 export function memberWindowStats(
   entry: {
     dailyRollup: DailyRollup;
@@ -66,19 +95,24 @@ export function memberWindowStats(
 ): MemberWindowStats {
   let minutes = 0;
   let sessions = 0;
-  let gradeSum = 0;
+  let gradedMinutes = 0;
+  let weightedGrade = 0;
   for (const day of windowKeys(window, todayKey)) {
-    const dayBucket = bucket(entry.dailyRollup, day);
+    const dayBucket = dayBucketFor(entry, day, todayKey);
     if (!dayBucket) continue;
     minutes += dayBucket.minutes;
     sessions += dayBucket.sessions;
-    gradeSum += dayBucket.gradeSum;
+    if (dayBucket.minutes <= 0 || dayBucket.sessions <= 0) continue;
+    const dailyScore = dayBucket.gradeSum / dayBucket.sessions;
+    weightedGrade += dailyScore * dayBucket.minutes;
+    gradedMinutes += dayBucket.minutes;
   }
-  const averageGradeScore = sessions > 0 ? Math.round(gradeSum / sessions) : 0;
+  const averageGradeScore = gradedMinutes > 0 ? Math.round(weightedGrade / gradedMinutes) : 0;
   return {
     minutes,
     sessions,
-    averageGrade: sessions > 0 ? focusGrade(averageGradeScore) : "—",
+    gradedMinutes,
+    averageGrade: gradedMinutes > 0 ? focusGrade(averageGradeScore) : "—",
     averageGradeScore,
     studiedToday:
       entry.studiedToday === true || (bucket(entry.dailyRollup, todayKey)?.minutes ?? 0) > 0 || entry.todayMinutes > 0,
@@ -91,20 +125,22 @@ export function squadSummary(
   todayKey: string,
 ): SquadSummaryStats {
   let totalMinutes = 0;
-  let sessions = 0;
-  let gradeSum = 0;
+  let gradedMinutes = 0;
+  let weightedGrade = 0;
   let activeMembers = 0;
   for (const member of members) {
     const stats = memberWindowStats(member, window, todayKey);
     totalMinutes += stats.minutes;
-    sessions += stats.sessions;
-    gradeSum += stats.averageGradeScore * stats.sessions;
+    if (stats.gradedMinutes > 0) {
+      weightedGrade += stats.averageGradeScore * stats.gradedMinutes;
+      gradedMinutes += stats.gradedMinutes;
+    }
     if (stats.minutes > 0) activeMembers += 1;
   }
-  const averageGradeScore = sessions > 0 ? Math.round(gradeSum / sessions) : 0;
+  const averageGradeScore = gradedMinutes > 0 ? Math.round(weightedGrade / gradedMinutes) : 0;
   return {
     totalMinutes,
-    averageGrade: sessions > 0 ? focusGrade(averageGradeScore) : "—",
+    averageGrade: gradedMinutes > 0 ? focusGrade(averageGradeScore) : "—",
     averageGradeScore,
     activeMembers,
     memberCount: members.length,
@@ -121,7 +157,7 @@ export function consistencyGrid(
     isSelf: member.isSelf,
     streak: member.streak,
     days: days.map((key) => {
-      const minutes = bucket(member.dailyRollup, key)?.minutes ?? 0;
+      const minutes = dayBucketFor(member, key, todayKey)?.minutes ?? 0;
       return { key, studied: minutes > 0, minutes };
     }),
   }));
@@ -141,13 +177,13 @@ export function squadTrendPoints(
     let sessions = 0;
     let gradeSum = 0;
     for (const member of selected) {
-      const dayBucket = bucket(member.dailyRollup, key);
+      const dayBucket = dayBucketFor(member, key, todayKey);
       if (!dayBucket) continue;
       minutes += dayBucket.minutes;
       sessions += dayBucket.sessions;
       gradeSum += dayBucket.gradeSum;
     }
-    const gradeScore = sessions > 0 ? Math.round(gradeSum / sessions) : null;
+    const gradeScore = sessions > 0 && minutes > 0 ? Math.round(gradeSum / sessions) : null;
     return {
       key,
       minutes,
@@ -158,8 +194,44 @@ export function squadTrendPoints(
   });
 }
 
+export function squadMemberTrendSeries(
+  members: readonly LeaderboardEntry[],
+  window: SquadWindow,
+  todayKey: string,
+): SquadMemberTrendSeries[] {
+  return members.map((member, index) => ({
+    id: member.username ?? `self-${index}`,
+    label: member.isSelf ? "You" : member.username ? `@${member.username}` : "No username",
+    isSelf: member.isSelf,
+    points: windowKeys(window, todayKey).map((key) => {
+      const dayBucket = dayBucketFor(member, key, todayKey);
+      const sessions = dayBucket?.sessions ?? 0;
+      const minutes = dayBucket?.minutes ?? 0;
+      const gradeScore =
+        sessions > 0 && minutes > 0 && dayBucket ? Math.round(dayBucket.gradeSum / sessions) : null;
+      return {
+        key,
+        minutes,
+        gradeScore,
+        grade: gradeScore === null ? null : focusGrade(gradeScore),
+        sessionCount: sessions,
+      };
+    }),
+  }));
+}
+
 export function squadTrendDaysWithData(points: readonly SquadTrendPoint[]): number {
-  return points.filter((point) => point.sessionCount > 0).length;
+  return points.filter((point) => point.sessionCount > 0 || point.minutes > 0).length;
+}
+
+export function squadSeriesDaysWithData(series: readonly SquadMemberTrendSeries[]): number {
+  const days = new Set<string>();
+  for (const row of series) {
+    for (const point of row.points) {
+      if (point.sessionCount > 0 || point.minutes > 0) days.add(point.key);
+    }
+  }
+  return days.size;
 }
 
 export function squadTrendValue(point: SquadTrendPoint, metric: SquadTrendMetric): number | null {

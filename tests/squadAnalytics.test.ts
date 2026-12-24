@@ -7,6 +7,8 @@ import {
   squadSubjectShares,
   squadSummary,
   squadTrendDaysWithData,
+  squadMemberTrendSeries,
+  squadSeriesDaysWithData,
   squadTrendPoints,
   squadTrendTooltip,
   windowKeys,
@@ -81,6 +83,21 @@ describe("squad window helpers", () => {
     expect(memberWindowStats(ethan, "7D", today).averageGrade).toBe("B");
   });
 
+  it("weights average grade by study minutes and skips days with no study time", () => {
+    const mixed = member({
+      username: "riley",
+      dailyRollup: {
+        "2026-12-17": { minutes: 0, sessions: 1, focusSum: 10, gradeSum: 10 },
+        "2026-12-18": { minutes: 30, sessions: 1, focusSum: 90, gradeSum: 90 },
+        "2026-12-19": { minutes: 10, sessions: 1, focusSum: 70, gradeSum: 70 },
+      },
+    });
+    const stats = memberWindowStats(mixed, "7D", today);
+    expect(stats.averageGradeScore).toBe(85);
+    expect(stats.averageGrade).toBe("B");
+    expect(stats.gradedMinutes).toBe(40);
+  });
+
   it("builds a 7-day consistency grid with studied cells", () => {
     const grid = consistencyGrid([maya, ethan], today);
     expect(grid).toHaveLength(2);
@@ -103,6 +120,32 @@ describe("squad window helpers", () => {
 
     const onlyMaya = squadTrendPoints([maya, ethan], "7D", today, "maya");
     expect(onlyMaya[6].minutes).toBe(40);
+
+    const series = squadMemberTrendSeries([maya, ethan], "7D", today);
+    expect(series.map((row) => row.label)).toEqual(["@maya", "You"]);
+    expect(series[0]?.points[6]?.minutes).toBe(40);
+    expect(squadSeriesDaysWithData(series)).toBe(3);
+  });
+
+  it("counts a single study day and fills today from todayMinutes when the rollup is missing", () => {
+    const onlyToday = member({
+      username: "ethan",
+      isSelf: true,
+      streak: 1,
+      todayMinutes: 25,
+      studiedToday: true,
+      dailyRollup: {},
+    });
+    const points = squadTrendPoints([onlyToday], "7D", today);
+    expect(points[6]).toMatchObject({ key: today, minutes: 25, sessionCount: 0, gradeScore: null });
+    expect(squadTrendDaysWithData(points)).toBe(1);
+    expect(memberWindowStats(onlyToday, "7D", today).averageGrade).toBe("—");
+    expect(consistencyGrid([onlyToday], today)[0].days[6]).toMatchObject({
+      key: today,
+      studied: true,
+      minutes: 25,
+    });
+    expect(consistencyGrid([onlyToday], today)[0].streak).toBe(1);
   });
 
   it("combines subject minutes into donut shares and ranks by window hours", () => {

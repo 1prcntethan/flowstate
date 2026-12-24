@@ -22,6 +22,7 @@ Globals:
         FOLLOWS_TABLE: !Ref FollowsTable
         GROUPS_TABLE: !Ref GroupsTable
         AVATARS_BUCKET: !Ref AvatarsBucket
+        USER_POOL_ID: !Ref UserPool
 
 Resources:
   UserPool:
@@ -319,8 +320,11 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
-              Action: [dynamodb:PutItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:TransactWriteItems]
               Resource: !GetAtt SessionsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:TransactWriteItems]
+              Resource: !GetAtt UsersTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -481,6 +485,39 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints: [src/handlers/followingLeaderboard.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  FollowersLeaderboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/followersLeaderboard.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:BatchGetItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt FollowsTable.Arn
+                - !Sub "${FollowsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [s3:GetObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /leaderboard/followers
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/followersLeaderboard.ts]
         Target: es2022
         Format: cjs
         Sourcemap: false
@@ -685,6 +722,80 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints: [src/handlers/confirmAvatar.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  DeleteSessionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/deleteSessions.handler
+      Timeout: 30
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource: !GetAtt SessionsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /sessions
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/deleteSessions.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  DeleteMeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/deleteMe.handler
+      Timeout: 30
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource:
+                - !GetAtt UsersTable.Arn
+                - !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource:
+                - !GetAtt SessionsTable.Arn
+                - !GetAtt FollowsTable.Arn
+                - !Sub "${FollowsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:DeleteItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !Sub "${GroupsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [s3:DeleteObject]
+              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+            - Effect: Allow
+              Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
+              Resource: !GetAtt UserPool.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /me
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/deleteMe.ts]
         Target: es2022
         Format: cjs
         Sourcemap: false

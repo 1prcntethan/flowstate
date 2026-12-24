@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { User } from "../types";
 import NavBarTop from "../components/NavBarTop";
 import Skeleton from "../components/Skeleton";
+import SegmentedControl from "../components/SegmentedControl";
 import SubjectDonut from "../components/SubjectDonut";
 import TrendChart from "../components/TrendChart";
 import {
@@ -32,29 +33,40 @@ type Props = {
 
 type ViewProps = {
   sessions: HistorySession[];
-  subject: string | null;
-  onSubject: (subject: string | null) => void;
+  selectedSubjects: string[];
+  onToggleSubject: (subject: string | null) => void;
   historyWindow?: HistoryWindow;
   onWindow?: (window: HistoryWindow) => void;
   streak?: number;
   now?: Date;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 };
 
-const WINDOWS: HistoryWindow[] = ["7D", "30D", "All"];
+const WINDOWS: { id: HistoryWindow; label: string }[] = [
+  { id: "7D", label: "7D" },
+  { id: "30D", label: "30D" },
+  { id: "All", label: "All" },
+];
 const METRICS: { id: TrendMetric; label: string }[] = [
   { id: "time", label: "Study Time" },
   { id: "focus", label: "Focus %" },
   { id: "grade", label: "Grade" },
+  { id: "coins", label: "Coins" },
 ];
 
 export function HistoryView({
   sessions,
-  subject,
-  onSubject,
+  selectedSubjects,
+  onToggleSubject,
   historyWindow = "30D",
   onWindow,
   streak = 0,
   now = new Date(),
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
 }: ViewProps) {
   const [metric, setMetric] = useState<TrendMetric>("time");
   const windowed = useMemo(
@@ -62,7 +74,7 @@ export function HistoryView({
     [sessions, historyWindow, now],
   );
   const subjects = historySubjects(windowed);
-  const visible = filterHistory(windowed, subject);
+  const visible = filterHistory(windowed, selectedSubjects);
   const summary = summarizeAnalytics(visible, sessions, now);
   const trend = useMemo(() => buildDailyTrend(visible, historyWindow, now), [visible, historyWindow, now]);
   const shares = useMemo(() => subjectShares(visible), [visible]);
@@ -71,20 +83,12 @@ export function HistoryView({
     <div className={styles.content}>
       <div className={styles.head}>
         <h1 className={styles.title}>History</h1>
-        <div className={styles.segmented} role="tablist" aria-label="History window">
-          {WINDOWS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={historyWindow === item}
-              className={historyWindow === item ? styles.segmentActive : styles.segment}
-              onClick={() => onWindow?.(item)}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          options={WINDOWS}
+          value={historyWindow}
+          onChange={(next) => onWindow?.(next)}
+          ariaLabel="History window"
+        />
       </div>
       <div className={styles.summary}>
         <div className={styles.stat}>
@@ -93,14 +97,19 @@ export function HistoryView({
         </div>
         <div className={styles.stat}>
           <span>Average grade</span>
-          <strong>
+          <strong
+            className={styles.gradeValue}
+            title={summary.averageGrade !== "—" ? `${summary.averageGradeScore}%` : undefined}
+          >
             {summary.averageGrade}
-            {summary.sessionCount > 0 ? ` · ${summary.averageGradeScore}` : ""}
+            {summary.averageGrade !== "—" && (
+              <span className={styles.gradeExact}>{summary.averageGradeScore}%</span>
+            )}
           </strong>
         </div>
         <div className={styles.stat}>
-          <span>Average focus</span>
-          <strong>{summary.averageFocus}%</strong>
+          <span>Coins earned</span>
+          <strong>+{summary.coinsEarned}</strong>
         </div>
         <div className={styles.stat}>
           <span>Streak</span>
@@ -110,20 +119,12 @@ export function HistoryView({
       <section className={styles.card} aria-label="Daily trends">
         <div className={styles.cardHead}>
           <h2 className={styles.cardTitle}>Daily trends</h2>
-          <div className={styles.segmented} role="tablist" aria-label="Trend metric">
-            {METRICS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={metric === item.id}
-                className={metric === item.id ? styles.segmentActive : styles.segment}
-                onClick={() => setMetric(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            options={METRICS}
+            value={metric}
+            onChange={setMetric}
+            ariaLabel="Trend metric"
+          />
         </div>
         <TrendChart points={trend} metric={metric} />
       </section>
@@ -137,9 +138,9 @@ export function HistoryView({
         <div className={styles.filters} role="group" aria-label="Filter by subject">
           <button
             type="button"
-            className={subject === null ? styles.pillActive : styles.pill}
-            aria-pressed={subject === null}
-            onClick={() => onSubject(null)}
+            className={selectedSubjects.length === 0 ? styles.pillActive : styles.pill}
+            aria-pressed={selectedSubjects.length === 0}
+            onClick={() => onToggleSubject(null)}
           >
             All
           </button>
@@ -147,9 +148,9 @@ export function HistoryView({
             <button
               key={name}
               type="button"
-              className={subject === name ? styles.pillActive : styles.pill}
-              aria-pressed={subject === name}
-              onClick={() => onSubject(name)}
+              className={selectedSubjects.includes(name) ? styles.pillActive : styles.pill}
+              aria-pressed={selectedSubjects.includes(name)}
+              onClick={() => onToggleSubject(name)}
             >
               {name}
             </button>
@@ -189,26 +190,42 @@ export function HistoryView({
           })}
         </div>
       )}
+      {hasMore && (
+        <button type="button" className={styles.loadMore} onClick={onLoadMore} disabled={loadingMore}>
+          {loadingMore ? "Loading…" : "Load more sessions"}
+        </button>
+      )}
     </div>
   );
 }
 
+const HISTORY_PAGE = 50;
+
 export default function History({ user, streak }: Props) {
   const [sessions, setSessions] = useState<HistorySession[]>([]);
-  const [subject, setSubject] = useState<string | null>(null);
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [historyWindow, setHistoryWindow] = useState<HistoryWindow>("30D");
   const [loaded, setLoaded] = useState(false);
+  const [nextToken, setNextToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const readRows = (rows: Record<string, unknown>[]) =>
+    rows.map(readHistorySession).filter((row): row is HistorySession => row !== null);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const result = await window.electronAPI.getSessions();
+        const result = await window.electronAPI.getSessionsPage(HISTORY_PAGE);
         if (cancelled) return;
         const rows = Array.isArray(result.sessions) ? result.sessions : [];
-        setSessions(rows.map(readHistorySession).filter((row): row is HistorySession => row !== null));
+        setSessions(readRows(rows));
+        setNextToken(result.nextToken);
       } catch {
-        if (!cancelled) setSessions([]);
+        if (!cancelled) {
+          setSessions([]);
+          setNextToken(null);
+        }
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -217,6 +234,19 @@ export default function History({ user, streak }: Props) {
       cancelled = true;
     };
   }, [user.id]);
+
+  const loadMore = async () => {
+    if (!nextToken || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await window.electronAPI.getSessionsPage(HISTORY_PAGE, nextToken);
+      const rows = Array.isArray(result.sessions) ? result.sessions : [];
+      setSessions((current) => [...current, ...readRows(rows)]);
+      setNextToken(result.nextToken);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const body = useMemo(() => {
     if (!loaded) {
@@ -243,14 +273,25 @@ export default function History({ user, streak }: Props) {
     return (
       <HistoryView
         sessions={sessions}
-        subject={subject}
-        onSubject={setSubject}
+        selectedSubjects={selectedSubjects}
+        onToggleSubject={(name) => {
+          if (name === null) {
+            setSelectedSubjects([]);
+            return;
+          }
+          setSelectedSubjects((current) =>
+            current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
+          );
+        }}
         historyWindow={historyWindow}
         onWindow={setHistoryWindow}
         streak={streak}
+        hasMore={Boolean(nextToken)}
+        loadingMore={loadingMore}
+        onLoadMore={() => void loadMore()}
       />
     );
-  }, [loaded, sessions, subject, historyWindow, streak]);
+  }, [loaded, sessions, selectedSubjects, historyWindow, streak]);
 
   return (
     <div className="page">

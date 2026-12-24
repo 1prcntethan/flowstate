@@ -28,7 +28,8 @@
 }
 
 .dashboardCards {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   width: 100%;
 }
@@ -38,13 +39,48 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  font-size: 16px;
   font-family: var(--body-text);
   color: var(--orange-cream);
 }
 
+.recentHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recentTitle {
+  margin: 0;
+  font-family: var(--heading-text);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  color: var(--orange-cream);
+}
+
+.recentLink {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--orange-cream-60);
+  font-family: var(--body-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.recentLink:hover {
+  color: var(--orange-cream);
+}
+
+.recentList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .emptyState {
-  min-height: 90px;
+  min-height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -183,7 +183,7 @@ function emptyCell(key: string): HeatmapDay {
 }
 
 function formatShortDate(date: Date): string {
-  return `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()} ${date.getFullYear()}`;
+  return `${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
 }
 
 /** GitHub-style grid for the rolling year that ends today (local time), both ends included. */
@@ -249,7 +249,7 @@ export function buildYearHeatmap(sessions: readonly HeatmapSession[], now: Date)
   return {
     startKey,
     endKey,
-    label: `${formatShortDate(start)} - ${formatShortDate(end)}`,
+    label: `${formatShortDate(start)} – ${formatShortDate(end)}`,
     weeks,
     monthLabels,
   };

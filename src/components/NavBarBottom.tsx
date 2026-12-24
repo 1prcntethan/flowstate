@@ -45,7 +45,7 @@ export default function NavBarBottom({ nav, current }: Props) {
         onClick={() => nav("leaderboard")}
       >
         <img className={styles.icon} src="/trophy.svg" alt="" />
-        <span>Squads</span>
+        <span>Social</span>
       </button>
       {SHOW_COLLECTION && (
         <button type="button" className={styles.item} onClick={() => undefined}>

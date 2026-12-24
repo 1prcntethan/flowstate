@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { splitSubjectLabels } from "../history";
 import { isoWeekKey, localDayKey, todaySessionBounds } from "../localDay";
 import { AuthRequiredError, getValidIdToken } from "./auth";
 import { BackendConfigError, readBackendConfig } from "./backendConfig";
@@ -114,6 +115,7 @@ export function toClientSession(row: SessionRow): SessionRow {
   return {
     sessionId: row.sessionId,
     subject: row.subject,
+    subjects: row.subjects,
     durationMinutes: row.durationMinutes,
     focusScore,
     pointsEarned,
@@ -126,39 +128,51 @@ export function toClientSession(row: SessionRow): SessionRow {
   };
 }
 
-export function sessionWriteBody(result: Record<string, unknown>, now = new Date(), streak = 0) {
+export function sessionWriteBody(result: Record<string, unknown>, now = new Date()) {
   const focusScore = typeof result.focusScore === "number" ? result.focusScore : 0;
-  const pointsEarned = typeof result.pointsEarned === "number" ? result.pointsEarned : 0;
   const durationMinutes = typeof result.durationMinutes === "number" ? result.durationMinutes : 0;
-  const subject = typeof result.subject === "string" ? result.subject : "";
+  const subjects = splitSubjectLabels(
+    Array.isArray(result.subjects) && result.subjects.length > 0 ? result.subjects : result.subject,
+  );
+  const subject = subjects.join(", ");
+  const endedAt = typeof result.endedAt === "string" ? result.endedAt : now.toISOString();
   const body: Record<string, unknown> = {
     durationMinutes,
     subject,
+    subjects,
     onTaskPercent: Math.max(0, Math.min(100, focusScore)),
-    coinsDelta: pointsEarned,
-    newStreak: typeof result.newStreak === "number" ? result.newStreak : streak,
     todayKey: localDayKey(now),
     weekKey: isoWeekKey(now),
+    endedAt,
   };
   if (typeof result.todosCompleted === "number") body.completedTodosCount = result.todosCompleted;
   if (typeof result.startedAt === "string") body.startedAt = result.startedAt;
-  if (typeof result.endedAt === "string") body.endedAt = result.endedAt;
+  if (typeof result.clientSessionId === "string" && result.clientSessionId.trim()) {
+    body.clientSessionId = result.clientSessionId.trim();
+  }
+  if (Array.isArray(result.todos)) body.todos = result.todos;
   return body;
 }
 
-async function listSessions(query: string): Promise<SessionRow[]> {
+async function fetchSessionPage(query: string): Promise<{ sessions: SessionRow[]; nextToken: string | null }> {
+  const page = asRecord(await request("GET", `/sessions?${query}`));
+  const rows = Array.isArray(page.sessions) ? page.sessions : [];
+  return {
+    sessions: rows.flatMap((row) => (row && typeof row === "object" ? [toClientSession(row as SessionRow)] : [])),
+    nextToken: typeof page.nextToken === "string" ? page.nextToken : null,
+  };
+}
+
+async function listSessions(query: string, cap = Number.POSITIVE_INFINITY): Promise<SessionRow[]> {
   const sessions: SessionRow[] = [];
   let nextToken: string | null = null;
   do {
     const suffix = nextToken ? `${query}&nextToken=${encodeURIComponent(nextToken)}` : query;
-    const page = asRecord(await request("GET", `/sessions?${suffix}`));
-    const rows = Array.isArray(page.sessions) ? page.sessions : [];
-    for (const row of rows) {
-      if (row && typeof row === "object") sessions.push(toClientSession(row as SessionRow));
-    }
-    nextToken = typeof page.nextToken === "string" ? page.nextToken : null;
-  } while (nextToken);
-  return sessions;
+    const page = await fetchSessionPage(suffix);
+    sessions.push(...page.sessions);
+    nextToken = page.nextToken;
+  } while (nextToken && sessions.length < cap);
+  return sessions.slice(0, cap);
 }
 
 export async function getUserProfile(): Promise<
@@ -201,12 +215,28 @@ export async function updateUserTodos(todos: unknown[]): Promise<ApiResult<{ pro
 
 export async function saveSession(result: Record<string, unknown>): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
   try {
-    const current = asRecord(await request("GET", `/me?${periodQuery()}`));
-    const streak = typeof current.streak === "number" ? current.streak : 0;
-    const saved = asRecord(await request("POST", "/sessions", sessionWriteBody(result, new Date(), streak)));
+    const saved = asRecord(await request("POST", "/sessions", sessionWriteBody(result)));
     return { ok: true, profile: asRecord(saved.profile) };
   } catch (error) {
     return fail(error);
+  }
+}
+
+export async function getSessionsPage(
+  limit = 50,
+  nextToken?: string | null,
+): Promise<
+  | { ok: true; sessions: SessionRow[]; nextToken: string | null }
+  | { ok: false; error: string; sessions: SessionRow[]; nextToken: null }
+> {
+  try {
+    const size = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const params = new URLSearchParams({ range: "all", limit: String(size) });
+    if (nextToken) params.set("nextToken", nextToken);
+    const page = await fetchSessionPage(params.toString());
+    return { ok: true, sessions: page.sessions, nextToken: page.nextToken };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [], nextToken: null };
   }
 }
 
@@ -217,6 +247,36 @@ export async function getSessions(): Promise<
     return { ok: true, sessions: await listSessions("range=all&limit=100") };
   } catch (error) {
     return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+const HEATMAP_SESSION_CAP = 800;
+
+export async function getHeatmapSessions(): Promise<
+  { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
+> {
+  try {
+    return { ok: true, sessions: await listSessions("range=all&limit=100", HEATMAP_SESSION_CAP) };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+export async function deleteSessionHistory(): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("DELETE", "/sessions"));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteAccount(): Promise<ApiResult<{ deleted: true }>> {
+  try {
+    await request("DELETE", "/me");
+    return { ok: true, deleted: true };
+  } catch (error) {
+    return fail(error);
   }
 }
 
@@ -297,6 +357,21 @@ export async function getFollowingLeaderboard(): Promise<
 > {
   try {
     const body = asRecord(await request("GET", `/leaderboard/following?${periodQuery()}`));
+    const entries = Array.isArray(body.entries)
+      ? body.entries.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+      : [];
+    return { ok: true as const, entries };
+  } catch (error) {
+    return { ok: false as const, error: fail(error).error, entries: [] };
+  }
+}
+
+export async function getFollowersLeaderboard(): Promise<
+  | { ok: true; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+  | { ok: false; error: string; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+> {
+  try {
+    const body = asRecord(await request("GET", `/leaderboard/followers?${periodQuery()}`));
     const entries = Array.isArray(body.entries)
       ? body.entries.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
       : [];

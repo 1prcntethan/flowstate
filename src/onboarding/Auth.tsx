@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import styles from "./Auth.module.css";
 
-type Mode = "login" | "signup-details" | "signup-verify";
+type Mode = "login" | "signup-details" | "signup-verify" | "forgot" | "forgot-code";
 
 type Props = {
   onExistingAccount: () => void;
@@ -10,21 +10,25 @@ type Props = {
 };
 
 export default function Auth({ onExistingAccount, onNewAccount }: Props) {
-  const { login, signUp, confirmSignUp } = useAuth();
+  const { login, signUp, confirmSignUp, forgotPassword, confirmPassword } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   const run = async (fn: () => Promise<void>) => {
     setError("");
+    setNotice("");
     setLoading(true);
     try {
       await fn();
-    } catch (err: any) {
-      setError(err?.message ?? String(err));
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -43,57 +47,75 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
   const handleVerify = () =>
     run(async () => {
       await confirmSignUp(email, code);
-      await login(email, password); // Cognito requires a real sign-in after confirmation
+      await login(email, password);
       onNewAccount();
-      console.log("signup and login and account creation complete")
+    });
+  const handleForgot = () =>
+    run(async () => {
+      await forgotPassword(email);
+      setMode("forgot-code");
+      setNotice("If that email has an account, we sent a reset code.");
+    });
+  const handleReset = () =>
+    run(async () => {
+      await confirmPassword(email, code, newPassword);
+      setPassword(newPassword);
+      setMode("login");
+      setNotice("Password updated. Sign in with your new password.");
     });
 
-  const isSignup = mode === "signup-details";
+  const title =
+    mode === "login"
+      ? "Welcome back"
+      : mode === "forgot" || mode === "forgot-code"
+        ? "Reset your password"
+        : "Create your account";
+  const subtitle =
+    mode === "login"
+      ? "Sign in to sync your points and streaks."
+      : mode === "forgot" || mode === "forgot-code"
+        ? "We’ll email a code so you can choose a new password."
+        : "Sync points, add friends, and track points across devices.";
 
   return (
     <div className="page">
       <div className={styles.container}>
-        <h1 className={styles.title}>
-          {mode === "login" ? "Welcome back" : "Create your account"}
-        </h1>
-        <p className={styles.subtitle}>
-          {mode === "login"
-            ? "Sign in to sync your points and streaks."
-            : "Sync points, add friends, and track points across devices."}
-        </p>
+        <h1 className={styles.title}>{title}</h1>
+        <p className={styles.subtitle}>{subtitle}</p>
 
-        {mode !== "signup-verify" && (
+        {(mode === "login" || mode === "signup-details") && (
           <>
-            <button
-              className={styles.googleBtn}
-              disabled
-              title="Coming soon"
-            >
+            <button className={styles.googleBtn} disabled title="Coming soon">
               Continue with Google
             </button>
 
             <div className={styles.divider}>
               <span>or</span>
             </div>
-
-            <input
-              className={styles.input}
-              type="email"
-              placeholder="Email address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <input
-              className={styles.input}
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
           </>
         )}
 
-        {mode === "signup-verify" && (
+        {(mode === "login" || mode === "signup-details" || mode === "forgot" || mode === "forgot-code") && (
+          <input
+            className={styles.input}
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        )}
+
+        {(mode === "login" || mode === "signup-details") && (
+          <input
+            className={styles.input}
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
+
+        {(mode === "signup-verify" || mode === "forgot-code") && (
           <>
             <p className={styles.helper}>Enter the code sent to {email}</p>
             <input
@@ -106,6 +128,17 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
           </>
         )}
 
+        {mode === "forgot-code" && (
+          <input
+            className={styles.input}
+            type="password"
+            placeholder="New password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+        )}
+
+        {notice && <p className={styles.helper}>{notice}</p>}
         {error && <p className={styles.error}>{error}</p>}
 
         <button
@@ -114,34 +147,74 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
           onClick={
             mode === "login"
               ? handleLogin
-              : isSignup
+              : mode === "signup-details"
                 ? handleSignUp
-                : handleVerify
+                : mode === "signup-verify"
+                  ? handleVerify
+                  : mode === "forgot"
+                    ? handleForgot
+                    : handleReset
           }
         >
           {loading
             ? "Please wait…"
             : mode === "login"
               ? "Sign in"
-              : isSignup
+              : mode === "signup-details"
                 ? "Continue with email →"
-                : "Verify"}
+                : mode === "signup-verify"
+                  ? "Verify"
+                  : mode === "forgot"
+                    ? "Send reset code"
+                    : "Update password"}
         </button>
 
         {mode === "login" && (
-          <button
-            className={styles.linkBtn}
-            onClick={() => { setMode("signup-details"); setError(""); }}
-          >
-            Don't have an account? Sign up
-          </button>
+          <>
+            <button
+              className={styles.linkBtn}
+              onClick={() => {
+                setMode("forgot");
+                setError("");
+                setNotice("");
+              }}
+            >
+              Forgot password?
+            </button>
+            <button
+              className={styles.linkBtn}
+              onClick={() => {
+                setMode("signup-details");
+                setError("");
+                setNotice("");
+              }}
+            >
+              Don't have an account? Sign up
+            </button>
+          </>
         )}
-        {isSignup && (
+        {mode === "signup-details" && (
           <button
             className={styles.linkBtn}
-            onClick={() => { setMode("login"); setError(""); }}
+            onClick={() => {
+              setMode("login");
+              setError("");
+              setNotice("");
+            }}
           >
             Already have an account? Sign in
+          </button>
+        )}
+        {(mode === "forgot" || mode === "forgot-code" || mode === "signup-verify") && (
+          <button
+            className={styles.linkBtn}
+            onClick={() => {
+              setMode("login");
+              setError("");
+              setNotice("");
+            }}
+          >
+            Back to sign in
           </button>
         )}
       </div>

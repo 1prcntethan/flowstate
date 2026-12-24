@@ -4,6 +4,7 @@ import { badRequest, json, notFound, type ApiResult } from "../http";
 import { asProfile } from "../profile";
 import { publicRollups } from "../rollups";
 import { freshMinutes, pathUsername, readPeriodKeys, resolveUsername } from "../social";
+import { visibleStreak } from "../streak";
 import { dynamoStore, tableNames, type Store } from "../store";
 import { requireCaller } from "./shared";
 
@@ -22,17 +23,19 @@ export async function handleGetUser(event: ApiEvent, store: Store, avatars: Avat
   const profile = asProfile(targetId, item);
   const minutes = freshMinutes(profile, keys.todayKey, keys.weekKey);
   const follow = await store.get(tableNames().follows, { followerId: caller.userId, followeeId: targetId });
+  const followsYou = await store.get(tableNames().follows, { followerId: targetId, followeeId: caller.userId });
   const rollups = publicRollups(profile, keys.todayKey);
 
   return json(200, {
     username: profile.username,
-    streak: profile.streak,
+    streak: visibleStreak(profile, keys.todayKey),
     todayMinutes: minutes.todayMinutes,
     weekMinutes: minutes.weekMinutes,
     lastStudiedAt: profile.lastStudiedAt,
     followerCount: profile.followerCount,
     followingCount: profile.followingCount,
     isFollowing: Boolean(follow),
+    followsYou: Boolean(followsYou) && targetId !== caller.userId,
     isSelf: targetId === caller.userId,
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,

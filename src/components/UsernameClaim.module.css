@@ -4,7 +4,7 @@
 .compactClaimed {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .card,
@@ -34,25 +34,33 @@
 .helper {
   font-family: var(--body-text);
   font-size: 13px;
+  line-height: 1.35;
   color: var(--orange-cream-50);
 }
 
 .row {
   display: flex;
-  gap: 10px;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.input,
+.claim,
+.change,
+.cancel {
+  height: 36px;
+  border-radius: 8px;
+  font-family: var(--body-text);
+  font-size: 13px;
 }
 
 .input {
   flex: 1;
   min-width: 0;
-  height: 40px;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 0 12px;
   border: 1px solid var(--orange-cream-30);
   background: var(--orange-cream-10);
   color: var(--orange-cream);
-  font-family: var(--body-text);
-  font-size: 15px;
 }
 
 .input::placeholder {
@@ -60,14 +68,10 @@
 }
 
 .claim {
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 8px;
+  padding: 0 14px;
   border: 1px solid var(--pink);
   background: var(--pink-30);
-  color: var(--orange-cream);
-  font-family: var(--body-text);
-  font-size: 15px;
+  color: #fff;
   cursor: pointer;
 }
 
@@ -80,7 +84,36 @@
   cursor: default;
 }
 
+.changeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.change,
+.cancel {
+  width: fit-content;
+  padding: 0 12px;
+  border: 1px solid var(--orange-cream-30);
+  background: transparent;
+  color: var(--orange-cream);
+  cursor: pointer;
+}
+
+.change:hover:not(:disabled),
+.cancel:hover:not(:disabled) {
+  background: var(--orange-cream-10);
+}
+
+.change:disabled,
+.cancel:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .error {
+  margin: 0;
   font-family: var(--body-text);
   font-size: 13px;
   color: var(--status-red-text);

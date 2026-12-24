@@ -131,6 +131,7 @@ describe("leaderboard display helpers", () => {
       followerCount: 3,
       followingCount: 1,
       isFollowing: true,
+      followsYou: false,
       isSelf: false,
       dailyRollup: {},
       recentSubjects: [],
@@ -196,15 +197,16 @@ describe("leaderboard display helpers", () => {
 });
 
 describe("bottom nav", () => {
-  it("opens Squads, hides Collection, and keeps History wired", () => {
+  it("opens Social, hides Collection, and keeps History wired", () => {
     const html = renderToStaticMarkup(
       createElement(NavBarBottom, {
         nav: () => undefined,
         current: "leaderboard",
       }),
     );
-    expect(html).toContain("Squads");
+    expect(html).toContain("Social");
     expect(html).toContain("History");
+    expect(html).not.toContain("Squads");
     expect(html).not.toContain("Leaderboard");
     expect(html).not.toContain("Coming soon");
     expect(html).not.toContain('aria-disabled="true"');

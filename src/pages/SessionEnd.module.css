@@ -283,6 +283,33 @@
   opacity: 0.88;
 }
 
+.dashBtn:disabled {
+  opacity: 0.6;
+}
+
+.saveError {
+  width: 100%;
+  margin: 8px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--orange-cream-20);
+  color: #e38c8c;
+  font-family: var(--body-text);
+  font-size: 14px;
+  text-align: center;
+}
+
+.retryBtn {
+  margin-top: 10px;
+  background: transparent;
+  border: 1px solid var(--orange-cream-20);
+  border-radius: 10px;
+  color: var(--orange-cream);
+  font-family: var(--body-text);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
 .shareBtn {
   width: 100%;
   height: auto;

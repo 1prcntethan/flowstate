@@ -56,6 +56,30 @@ export function withOrder(todos: readonly TodoItem[]): TodoItem[] {
   return todos.map((todo, order) => ({ ...todo, order }));
 }
 
+export function readTodos(raw: unknown): TodoItem[] {
+  if (!Array.isArray(raw)) return [];
+  const todos: TodoItem[] = [];
+  for (const [index, item] of raw.entries()) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as StoredTodo;
+    const text = typeof row.text === "string" ? cleanText(row.text) : "";
+    if (!text) continue;
+    const todo: TodoItem = {
+      id: typeof row.id === "string" && row.id.trim() ? row.id.trim() : `todo-${index + 1}`,
+      text,
+      done: isTodoDone(row),
+      order: typeof row.order === "number" && Number.isFinite(row.order) ? row.order : index,
+    };
+    if (typeof row.completedAt === "string" && row.completedAt) todo.completedAt = row.completedAt;
+    todos.push(todo);
+  }
+  return withOrder(todos);
+}
+
+export function resetTodosForNextSession(todos: readonly TodoItem[]): TodoItem[] {
+  return withOrder(todos.map((todo) => ({ id: todo.id, text: todo.text, done: false, order: todo.order })));
+}
+
 /**
  * UI limits. Phase 4 must reject the same rules in the Lambda
  * (max 10, max length, empty and control characters).

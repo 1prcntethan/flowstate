@@ -8,6 +8,7 @@ import Skeleton from "../components/Skeleton";
 import { useEffect, useState } from "react";
 import { SessionItem } from "../components/SessionItem";
 import type { HeatmapSession } from "../heatmap";
+import { splitSubjectLabels } from "../history";
 
 type Props = {
   nav: (p: Page) => void;
@@ -19,7 +20,7 @@ function asSession(row: Record<string, unknown>): Session | null {
   if (typeof row.sessionId !== "string") return null;
   return {
     sessionId: row.sessionId,
-    subject: typeof row.subject === "string" ? row.subject : "",
+    subject: splitSubjectLabels(row.subjects).join(", ") || (typeof row.subject === "string" ? splitSubjectLabels(row.subject).join(", ") : ""),
     durationMinutes: typeof row.durationMinutes === "number" ? row.durationMinutes : 0,
     focusScore: typeof row.focusScore === "number" ? row.focusScore : 0,
     pointsEarned: typeof row.pointsEarned === "number" ? row.pointsEarned : 0,
@@ -79,16 +80,14 @@ export default function Dashboard({ nav, user, streak }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        const result = await window.electronAPI.getSessions();
+        const [heatmap, recent] = await Promise.all([
+          window.electronAPI.getHeatmapSessions(),
+          window.electronAPI.getRecentSessions(5),
+        ]);
         if (cancelled) return;
-        const rows = Array.isArray(result.sessions) ? result.sessions : [];
-        setAllSessions(rows);
-        setRecentSessions(
-          rows
-            .slice(0, 5)
-            .map(asSession)
-            .filter((session): session is Session => session !== null),
-        );
+        setAllSessions(Array.isArray(heatmap.sessions) ? heatmap.sessions : []);
+        const rows = Array.isArray(recent.sessions) ? recent.sessions : [];
+        setRecentSessions(rows.map(asSession).filter((session): session is Session => session !== null));
       } catch {
         if (!cancelled) {
           setAllSessions([]);
@@ -133,9 +132,9 @@ export default function Dashboard({ nav, user, streak }: Props) {
             </>
           ) : (
             <>
-              <Skeleton height={118} width="33%" />
-              <Skeleton height={118} width="33%" />
-              <Skeleton height={118} width="33%" />
+              <Skeleton height={118} />
+              <Skeleton height={118} />
+              <Skeleton height={118} />
             </>
           )}
         </div>
@@ -145,19 +144,30 @@ export default function Dashboard({ nav, user, streak }: Props) {
           <Skeleton height={170} />
         )}
         <div className={styles.recentSessions}>
-          <span>Recent Sessions</span>
+          <div className={styles.recentHead}>
+            <h2 className={styles.recentTitle}>Recent sessions</h2>
+            {recentSessions.length > 0 && (
+              <button type="button" className={styles.recentLink} onClick={openHistory}>
+                View history
+              </button>
+            )}
+          </div>
           {!sessionsLoaded ? (
             <>
-              <Skeleton height={90} />
-              <Skeleton height={90} />
-              <Skeleton height={90} />
+              <Skeleton height={68} />
+              <Skeleton height={68} />
+              <Skeleton height={68} />
             </>
           ) : recentSessions.length === 0 ? (
             <div className={styles.emptyState}>
-              No sessions yet. Start your first session to see it here!
+              No sessions yet. Start your first session to see it here.
             </div>
           ) : (
-            recentSessions.map((session) => <SessionItem key={session.sessionId} session={session} />)
+            <div className={styles.recentList}>
+              {recentSessions.map((session) => (
+                <SessionItem key={session.sessionId} session={session} />
+              ))}
+            </div>
           )}
         </div>
       </div>

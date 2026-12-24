@@ -1,6 +1,13 @@
 import { useState, useRef } from "react";
 import { SessionConfig, BreakMode } from "../types";
-import { addSubject, addTodo, listIssueMessage, withOrder, type TodoItem } from "../todos";
+import {
+  addSubject,
+  addTodo,
+  listIssueMessage,
+  resetTodosForNextSession,
+  withOrder,
+  type TodoItem,
+} from "../todos";
 import type { Page } from "../App";
 import styles from "./PreSession.module.css";
 
@@ -9,6 +16,8 @@ type Props = {
   onStart: (config: SessionConfig) => void;
   subjects: string[];
   setSubjects: React.Dispatch<React.SetStateAction<string[]>>;
+  initialTodos?: TodoItem[];
+  onTodosChange?: (todos: TodoItem[]) => Promise<void> | void;
 };
 
 export default function PreSession({
@@ -16,6 +25,8 @@ export default function PreSession({
   onStart,
   subjects,
   setSubjects,
+  initialTodos = [],
+  onTodosChange,
 }: Props) {
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [showSubjectInput, setShowSubjectInput] = useState(false);
@@ -26,7 +37,7 @@ export default function PreSession({
   const [showCustomDuration, setShowCustomDuration] = useState(false);
 
   const [breakMode, setBreakMode] = useState<BreakMode>("manual");
-  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [todos, setTodos] = useState<TodoItem[]>(() => resetTodosForNextSession(initialTodos));
   const [todoInput, setTodoInput] = useState("");
   const [listError, setListError] = useState<string | null>(null);
   const [trackingEnabled, setTracking] = useState(true);
@@ -64,11 +75,16 @@ export default function PreSession({
       return;
     }
     setTodos(result.todos);
+    void onTodosChange?.(result.todos);
     setTodoInput("");
     setListError(null);
   };
 
-  const removeTodo = (id: string) => setTodos(todos.filter((t) => t.id !== id));
+  const removeTodo = (id: string) => {
+    const next = todos.filter((t) => t.id !== id);
+    setTodos(next);
+    void onTodosChange?.(next);
+  };
 
   // drag and drop
   const handleDragStart = (index: number) => {
@@ -83,7 +99,9 @@ export default function PreSession({
     const dragged = updated.splice(dragItem.current, 1)[0];
     if (!dragged) return;
     updated.splice(dragOverItem.current, 0, dragged);
-    setTodos(withOrder(updated));
+    const next = withOrder(updated);
+    setTodos(next);
+    void onTodosChange?.(next);
     dragItem.current = null;
     dragOverItem.current = null;
   };
@@ -97,11 +115,13 @@ export default function PreSession({
   const handleStart = () => {
     const config: SessionConfig = {
       subject: selectedSubjects.join(", "),
+      subjects: selectedSubjects,
       durationMinutes: getFinalDuration(),
       breakMode,
       todos: withOrder(todos),
       trackingEnabled,
     };
+    void onTodosChange?.(config.todos);
     onStart(config);
     nav("session");
   };

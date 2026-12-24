@@ -34,7 +34,7 @@ const NAV_SECTIONS = [
 const DEFAULT_APPS = ["Spotify", "Apple Music", "Finder"];
 
 export default function Settings({ nav, user, subjects, setSubjects }: Props) {
-  const { signOut, refreshProfile, applyAvatarUrl } = useAuth();
+  const { signOut, refreshProfile, applyAvatarUrl, applyProfile } = useAuth();
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [activeSection, setActiveSection] = useState<string>("Profile");
   const [showCollectModal, setShowCollectModal] = useState(false);
@@ -60,6 +60,9 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"history" | "account" | null>(null);
+  const [dangerBusy, setDangerBusy] = useState(false);
+  const [dangerError, setDangerError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -80,9 +83,36 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
   }, []);
 
   const persistAllowed = (apps: string[]) => {
+    const previous = allowedApps;
     const cleaned = normalizeAllowedApps(apps);
     setAllowedApps(cleaned);
-    void window.electronAPI.setAllowedApps(cleaned);
+    void window.electronAPI.setAllowedApps(cleaned).catch(() => {
+      setAllowedApps(previous);
+      setAllowedError("Could not save allowed apps. Try again.");
+    });
+  };
+
+  const runDanger = async () => {
+    if (!confirmAction) return;
+    setDangerBusy(true);
+    setDangerError(null);
+    try {
+      if (confirmAction === "history") {
+        const result = await window.electronAPI.deleteSessionHistory();
+        if (!result.ok) throw new Error(result.error ?? "Could not delete session history.");
+        if (result.profile) applyProfile(result.profile);
+        else await refreshProfile();
+        setConfirmAction(null);
+        return;
+      }
+      const result = await window.electronAPI.deleteAccount();
+      if (!result.ok) throw new Error(result.error ?? "Could not delete this account.");
+      await signOut();
+    } catch (error) {
+      setDangerError(error instanceof Error ? error.message : "Something went wrong. Try again.");
+    } finally {
+      setDangerBusy(false);
+    }
   };
 
   const removeSubject = (s: string) =>
@@ -213,8 +243,10 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           <div className={styles.profileRow}>
             <Avatar name={user.username ?? user.name} src={user.avatarUrl} size={72} />
             <div className={styles.profileInfo}>
-              <span className={styles.username}>{user.username ? `@${user.username}` : user.name}</span>
-              <span className={styles.email}>{user.id}</span>
+              <div className={styles.profileIdentity}>
+                <span className={styles.username}>{user.username ? `@${user.username}` : user.name}</span>
+                <span className={styles.email}>{user.id}</span>
+              </div>
               <div className={styles.photoActions}>
                 <button
                   type="button"
@@ -226,7 +258,7 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
                 </button>
                 {user.avatarUrl && (
                   <button type="button" className={styles.removePhotoBtn} onClick={() => void removeAvatar()} disabled={avatarBusy}>
-                    Remove
+                    Remove photo
                   </button>
                 )}
               </div>
@@ -241,15 +273,16 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
                 }}
               />
               {avatarError && <p className={styles.inlineError}>{avatarError}</p>}
-              {!user.username && (
-                <UsernameClaim
-                  currentUsername={null}
-                  compact
-                  onClaimed={async () => {
-                    await refreshProfile();
-                  }}
-                />
-              )}
+              <UsernameClaim
+                currentUsername={user.username}
+                compact
+                hideHandle
+                allowChange={Boolean(user.username)}
+                usernameChangedAt={user.usernameChangedAt}
+                onClaimed={async () => {
+                  await refreshProfile();
+                }}
+              />
             </div>
             <button className={styles.signOutBtn} onClick={() => signOut()}>
               Sign out
@@ -476,6 +509,13 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           >
             What we collect
           </button>
+          <button
+            className={styles.textLink}
+            type="button"
+            onClick={() => void window.electronAPI.openExternal("https://getflowstate.org/privacy")}
+          >
+            Privacy policy
+          </button>
 
           {/* <button className={styles.actionRow}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -486,7 +526,14 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
             Export session data to CSV
           </button> */}
 
-          <button className={`${styles.actionRow} ${styles.actionAmber}`}>
+          <button
+            type="button"
+            className={`${styles.actionRow} ${styles.actionAmber}`}
+            onClick={() => {
+              setDangerError(null);
+              setConfirmAction("history");
+            }}
+          >
             <svg
               width="16"
               height="16"
@@ -503,7 +550,14 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
             Delete session history
           </button>
 
-          <button className={`${styles.actionRow} ${styles.actionRed}`}>
+          <button
+            type="button"
+            className={`${styles.actionRow} ${styles.actionRed}`}
+            onClick={() => {
+              setDangerError(null);
+              setConfirmAction("account");
+            }}
+          >
             <svg
               width="16"
               height="16"
@@ -530,6 +584,30 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
           onCancel={() => setCropFile(null)}
           onSave={saveCroppedAvatar}
         />
+      )}
+
+      {confirmAction && (
+        <div className={styles.modalOverlay} onClick={() => !dangerBusy && setConfirmAction(null)}>
+          <div className={styles.modalCard} onClick={(event) => event.stopPropagation()}>
+            <h2 className={styles.modalTitle}>
+              {confirmAction === "history" ? "Delete session history?" : "Delete this account?"}
+            </h2>
+            <p className={styles.modalText}>
+              {confirmAction === "history"
+                ? "This removes saved sessions, coins, streaks, and study totals. Your username, subjects, todos, friends, and squads stay."
+                : "This permanently deletes your Flowstate account, sessions, friends, squads, and profile photo."}
+            </p>
+            {dangerError && <p className={styles.inlineError}>{dangerError}</p>}
+            <div className={styles.confirmActions}>
+              <button type="button" className={styles.photoBtn} onClick={() => setConfirmAction(null)} disabled={dangerBusy}>
+                Cancel
+              </button>
+              <button type="button" className={styles.dangerBtn} onClick={() => void runDanger()} disabled={dangerBusy}>
+                {dangerBusy ? "Working…" : confirmAction === "history" ? "Delete history" : "Delete account"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── What We Collect modal ── */}
@@ -580,14 +658,15 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
                 Stored in our database
               </h3>
               <p className={styles.modalText}>
-                <strong>Focus numbers</strong> — focus time, focus percentage,
-                and whether each recorded check was on-task, off-task, or
-                ambiguous. No URLs and no app names.
+                <strong>Focus numbers</strong> — session duration, curved focus
+                score, coins, streak, and subject tags. Per-check labels, URLs,
+                and app names are not stored.
               </p>
               <p className={styles.modalText}>
-                <strong>Todos</strong> — the task text you type for a session
-                (up to 10), whether each task is done, and how many were
-                completed. This is text you entered, not text from your screen.
+                <strong>Todos</strong> — the task text you type (up to 10),
+                whether each task is done, and how many were completed. This is
+                text you entered, not text from your screen. Todos sync with
+                your account so they can carry into the next session.
               </p>
               <p className={styles.modalText}>
                 <strong>Profile photo</strong> — if you choose one, FlowState
@@ -603,7 +682,8 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
               <p className={styles.modalText}>
                 Screenshots and text read from your screen never leave your
                 computer and are not kept after each check. Todo text you type
-                is saved with the session so you can see what you planned.
+                is saved to your account so the next session can start with the
+                same list.
               </p>
             </section>
           </div>

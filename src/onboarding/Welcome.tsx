@@ -2,6 +2,8 @@ import styles from "./Welcome.module.css";
 
 type Props = { onNext: () => void };
 
+const PRIVACY_URL = "https://getflowstate.org/privacy";
+
 export default function Welcome({ onNext }: Props) {
   return (
     <div className="page">
@@ -47,7 +49,13 @@ export default function Welcome({ onNext }: Props) {
         </div>
 
         <div className={styles.buttonContainer}>
-          <button className={styles.privacyBtn}>Read privacy policy</button>
+          <button
+            className={styles.privacyBtn}
+            type="button"
+            onClick={() => void window.electronAPI.openExternal(PRIVACY_URL)}
+          >
+            Read privacy policy
+          </button>
           <button className={styles.continueBtn} onClick={onNext}>
             Get Started →
           </button>

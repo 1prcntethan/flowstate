@@ -1,4 +1,5 @@
 import { readAvatarKey } from "./avatars";
+import { visibleStreak } from "./streak";
 import {
   emptyRollups,
   pruneDailyRollup,
@@ -28,6 +29,7 @@ export type Profile = {
   recentSubjects: string[];
   subjectDaily: SubjectDaily;
   avatarKey: string | null;
+  usernameChangedAt: string | null;
 };
 
 export type TodoRecord = {
@@ -55,6 +57,7 @@ export function emptyProfile(userId: string): Profile {
     followingCount: 0,
     ...emptyRollups(),
     avatarKey: null,
+    usernameChangedAt: null,
   };
 }
 
@@ -65,6 +68,7 @@ export function publicProfile(profile: Profile, todayKey?: string, weekKey?: str
   if (todayKey) {
     view.dailyRollup = pruneDailyRollup(profile.dailyRollup, todayKey);
     view.subjectDaily = pruneSubjectDaily(profile.subjectDaily, todayKey);
+    view.streak = visibleStreak(profile, todayKey);
   }
   return view;
 }
@@ -90,5 +94,6 @@ export function asProfile(userId: string, item: Record<string, unknown> | undefi
     recentSubjects: readRecentSubjects(item.recentSubjects),
     subjectDaily: readSubjectDaily(item.subjectDaily),
     avatarKey: readAvatarKey(item.avatarKey),
+    usernameChangedAt: typeof item.usernameChangedAt === "string" ? item.usernameChangedAt : null,
   };
 }

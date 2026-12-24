@@ -7,6 +7,7 @@ export type BreakMode = 'pomodoro' | 'manual'
 
 export type SessionConfig = {
   subject: string
+  subjects: string[]
   durationMinutes: number
   breakMode: BreakMode
   todos: TodoItem[]
@@ -23,6 +24,8 @@ export type User = {
   streak: number
   subjects: string[]
   avatarUrl: string | null
+  usernameChangedAt: string | null
+  todos: TodoItem[]
 }
 
 export type UserCosmetics = {

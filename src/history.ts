@@ -17,13 +17,26 @@ function asFiniteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+export function splitSubjectLabels(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? [value] : [];
+  const seen = new Set<string>();
+  const subjects: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    for (const part of item.split(",")) {
+      const subject = part.trim();
+      if (!subject || seen.has(subject)) continue;
+      seen.add(subject);
+      subjects.push(subject);
+    }
+  }
+  return subjects;
+}
+
 function readSubjects(row: Record<string, unknown>): string[] {
-  const listed = Array.isArray(row.subjects)
-    ? row.subjects.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    : [];
-  if (listed.length > 0) return listed.map((item) => item.trim());
-  if (typeof row.subject === "string" && row.subject.trim()) return [row.subject.trim()];
-  return [];
+  const listed = splitSubjectLabels(row.subjects);
+  if (listed.length > 0) return listed;
+  return splitSubjectLabels(row.subject);
 }
 
 export function readHistorySession(row: unknown): HistorySession | null {
@@ -59,9 +72,9 @@ export function historySubjects(sessions: HistorySession[]): string[] {
   return [...seen].sort((left, right) => left.localeCompare(right));
 }
 
-export function filterHistory(sessions: HistorySession[], subject: string | null): HistorySession[] {
-  if (!subject) return sessions;
-  return sessions.filter((session) => session.subjects.includes(subject));
+export function filterHistory(sessions: HistorySession[], subjects: readonly string[]): HistorySession[] {
+  if (subjects.length === 0) return sessions;
+  return sessions.filter((session) => subjects.every((subject) => session.subjects.includes(subject)));
 }
 
 export function summarizeHistory(sessions: HistorySession[]): HistorySummary {

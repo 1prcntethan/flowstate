@@ -31,6 +31,7 @@ export type PublicProfile = {
   followerCount: number;
   followingCount: number;
   isFollowing: boolean;
+  followsYou: boolean;
   isSelf: boolean;
   dailyRollup: DailyRollup;
   recentSubjects: string[];
@@ -51,6 +52,8 @@ export type LeaderboardEntry = {
   subjectMinutes: Record<string, number>;
   avatarUrl: string | null;
 };
+
+export type FollowerEntry = LeaderboardEntry & { isFollowing: boolean };
 
 export type RankedLeaderboardEntry = LeaderboardEntry & { rank: number };
 
@@ -218,6 +221,7 @@ export function readPublicProfile(value: unknown): PublicProfile | null {
     followerCount: asCount(row.followerCount),
     followingCount: asCount(row.followingCount),
     isFollowing: row.isFollowing === true,
+    followsYou: row.followsYou === true,
     isSelf: row.isSelf === true,
     dailyRollup: readDailyRollup(row.dailyRollup),
     recentSubjects: readRecentSubjects(row.recentSubjects),
@@ -246,6 +250,12 @@ export function readLeaderboardEntry(value: unknown): LeaderboardEntry | null {
     subjectMinutes: readSubjectMinutes(row.subjectMinutes),
     avatarUrl: readAvatarUrl(row.avatarUrl),
   };
+}
+
+export function readFollowerEntry(value: unknown): FollowerEntry | null {
+  const row = readLeaderboardEntry(value);
+  if (!row || !value || typeof value !== "object") return null;
+  return { ...row, isFollowing: (value as Record<string, unknown>).isFollowing === true };
 }
 
 export function sortLeaderboard(rows: LeaderboardEntry[]): LeaderboardEntry[] {

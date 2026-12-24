@@ -64,7 +64,25 @@ describe("history summary math", () => {
       averageGradeScore: 89,
       streak: 2,
       sessionCount: 3,
+      coinsEarned: 30,
     });
+  });
+
+  it("weights study time across the window and ignores empty or zero-length days", () => {
+    const withGap = [
+      session("2026-12-21", 60, 94, ["Calculus"]),
+      session("2026-12-20", 0, 10, ["History"]),
+      session("2026-12-16", 40, 88, ["Physics"]),
+    ];
+    expect(weightedAverageFocus(withGap)).toBe(92);
+    expect(summarizeAnalytics(withGap, withGap, now).averageGrade).toBe("A-");
+    const trend = buildDailyTrend(withGap, "7D", now);
+    expect(trend.find((point) => point.key === "2026-12-20")).toMatchObject({
+      minutes: 0,
+      focus: null,
+      sessionCount: 1,
+    });
+    expect(trend.find((point) => point.key === "2026-12-18")?.focus).toBeNull();
   });
 
   it("returns zeros when the window is empty", () => {
@@ -74,6 +92,7 @@ describe("history summary math", () => {
       averageGrade: "—",
       sessionCount: 0,
       streak: 2,
+      coinsEarned: 0,
     });
   });
 });
@@ -89,11 +108,13 @@ describe("daily trend buckets", () => {
       focus: 94,
       grade: "A",
       sessionCount: 1,
+      coins: 10,
     });
     expect(trend.find((point) => point.key === "2026-12-18")).toMatchObject({
       minutes: 0,
       focus: null,
       sessionCount: 0,
+      coins: 0,
     });
     expect(trendDaysWithData(trend)).toBe(3);
   });

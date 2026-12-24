@@ -6,8 +6,8 @@ export type SmoothState = {
 };
 
 /**
- * Recorded label is the majority of the last 3 raw screen checks.
- * A tie keeps the previous recorded label, so one stray check cannot flip it.
+ * Delay only an on-task to off-task drop, using the majority of the last 3
+ * raw checks. Recovery from off-task or ambiguous to on-task is immediate.
  * The first check is recorded as itself.
  */
 export function smoothCheck(
@@ -15,15 +15,19 @@ export function smoothCheck(
   raw: CheckLabel,
 ): { label: CheckLabel; state: SmoothState } {
   const window = [...state.window, raw].slice(-3);
+  if (state.recorded === null) {
+    return { label: raw, state: { window, recorded: raw } };
+  }
+  if (!(state.recorded === "on_task" && raw === "off_task")) {
+    return { label: raw, state: { window, recorded: raw } };
+  }
   const counts: Record<CheckLabel, number> = { on_task: 0, off_task: 0, ambiguous: 0 };
   for (const label of window) counts[label] += 1;
   const labels: CheckLabel[] = ["on_task", "off_task", "ambiguous"];
   const best = Math.max(...labels.map((label) => counts[label]));
   const leaders = labels.filter((label) => counts[label] === best);
-  let recorded = state.recorded;
-  if (leaders.length === 1) recorded = leaders[0];
-  else if (recorded === null) recorded = raw;
-  return { label: recorded ?? raw, state: { window, recorded } };
+  const recorded = leaders.length === 1 ? leaders[0] : state.recorded;
+  return { label: recorded, state: { window, recorded } };
 }
 
 export const CHECK_WEIGHT: Record<CheckLabel, number> = {
