@@ -125,53 +125,115 @@
   gap: 14px;
 }
 
+.card {
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--orange-cream-20);
+  background: var(--card-surface);
+  box-shadow: inset 0 1px 0 var(--card-highlight);
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .sectionTitle {
   font-family: var(--body-text);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--orange-cream);
+  text-transform: uppercase;
+}
+
+.count {
+  font-family: var(--body-text);
+  font-size: 13px;
+  color: var(--orange-cream-50);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Profile ── */
 .profileRow {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: 16px;
 }
 
-.avatarBtn {
-  width: 64px;
-  height: 64px;
-  border-radius: 12px;
-  background: var(--gradeCard-bg);
-  border: 1px solid var(--status-green);
-  color: var(--status-green);
+.profileIdentity {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.photoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photoBtn,
+.removePhotoBtn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-family: var(--body-text);
+  font-size: 13px;
   cursor: pointer;
-  flex-shrink: 0;
+}
+
+.photoBtn {
+  border: 1px solid var(--pink-40);
+  background: var(--pink-10);
+  color: var(--orange-cream);
+}
+
+.removePhotoBtn {
+  border: 1px solid rgba(224, 85, 85, 0.3);
+  background: transparent;
+  color: var(--status-red-text);
+}
+
+.hiddenFile {
+  display: none;
+}
+
+.inlineError {
+  margin: 0;
+  font-family: var(--body-text);
+  font-size: 13px;
+  color: var(--status-red-text);
+}
+
+.emptyState {
+  margin: 0;
+  font-family: var(--body-text);
+  font-size: 14px;
+  color: var(--orange-cream-50);
 }
 
 .profileInfo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1;
+  gap: 10px;
   min-width: 0;
 }
 
 .username {
   font-family: var(--body-text);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--orange-cream);
+  line-height: 1.2;
 }
 
 .email {
   font-family: var(--body-text);
-  font-size: 15px;
+  font-size: 13px;
   color: var(--orange-cream-60);
 }
 
@@ -200,19 +262,24 @@
 }
 
 .chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 8px 16px 8px 20px;
+  max-width: 100%;
+  padding: 6px 8px 6px 14px;
   border-radius: 20px;
   background: var(--pink-10);
   border: 1px solid var(--pink-40);
   color: var(--pink);
   font-family: var(--body-text);
   font-size: 14px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chipLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chipAdd {
@@ -232,26 +299,32 @@
 }
 
 .chipX {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pink);
   font-size: 16px;
   line-height: 1;
-  opacity: 0;
-  transition: opacity 0.15s;
-  margin-left: 2px;
+  cursor: pointer;
 }
 
-.chip:hover .chipX {
-  opacity: 1;
+.chipX:hover {
+  background: var(--pink-20);
 }
 
-.subjectInput {
+.addRow {
   display: flex;
   flex-direction: row;
-  height: 40px;
+  align-items: stretch;
+  min-height: 40px;
   gap: 10px;
 }
 
-.subjectInput > input {
+.addRow > input {
   flex: 1;
+  min-width: 0;
   padding: 6px 12px;
   background-color: var(--orange-cream-10);
   color: var(--orange-cream);
@@ -261,24 +334,31 @@
   border: 1px solid var(--orange-cream-50);
 }
 
-.subjectInput > input::placeholder {
+.addRow > input::placeholder {
   color: var(--orange-cream-40);
 }
 
-.subjectInput > button {
-  border: 1px solid var(--orange-cream-50);
+.addBtn {
+  border: 1px solid var(--pink);
   border-radius: 8px;
-  background: transparent;
-  color: var(--orange-cream);
+  background: var(--pink);
+  color: #fff;
   font-family: var(--body-text);
   font-size: 15px;
+  font-weight: 700;
   cursor: pointer;
   width: 80px;
-  height: 40px;
+  min-height: 40px;
 }
 
-.subjectInput > button:hover {
-  background: var(--orange-cream-10);
+.addBtn:hover {
+  background: var(--pink-80);
+}
+
+.addBtn:disabled,
+.addRow > input:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* ── Rows ── */
@@ -422,6 +502,29 @@
   opacity: 0.8;
 }
 
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.dangerBtn {
+  background: var(--status-red, #c44);
+  border: none;
+  border-radius: 10px;
+  color: white;
+  font-family: var(--body-text);
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.dangerBtn:disabled,
+.photoBtn:disabled {
+  opacity: 0.6;
+}
+
 /* ── What We Collect modal ── */
 .modalOverlay {
   position: fixed;
@@ -514,7 +617,7 @@
   font-size: 13px;
   padding: 9px 16px;
   cursor: pointer;
-  margin-top: 12px;
+  margin-top: 0;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   font-family: var(--body-text);
 }

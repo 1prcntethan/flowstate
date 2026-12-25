@@ -31,6 +31,7 @@ describe("SAM template", () => {
       "/users/{username}",
       "/follows/{username}",
       "/leaderboard/following",
+      "/leaderboard/followers",
       "/squads",
       "/squads/join",
       "/squads/{squadId}/leave",
@@ -41,5 +42,27 @@ describe("SAM template", () => {
     expect(template).toContain("FOLLOWS_TABLE");
     expect(template).toContain("GROUPS_TABLE");
     expect(template).toContain("dynamodb:BatchGetItem");
+    expect(template).toContain("AvatarsBucket:");
+    expect(template).toContain("BlockPublicAcls: true");
+    expect(template).toContain("RestrictPublicBuckets: true");
+    expect(template).toContain("SSEAlgorithm: AES256");
+    expect(template).toContain("/me/avatar-upload-url");
+    expect(template).toContain("/me/avatar/confirm");
+    expect(template).toContain("/me/avatar");
+    expect(template).toContain("s3:PutObject");
+    expect(template).toContain("s3:GetObject");
+    expect(template).toContain("s3:HeadObject");
+    expect(template).toContain("s3:DeleteObject");
+    expect(template).toContain("${AvatarsBucket.Arn}/avatars/*");
+    expect(template).toContain("AVATARS_BUCKET");
+    expect(template).toContain("ThrottlingRateLimit: 50");
+    expect(template).toContain("ThrottlingBurstLimit: 100");
+    expect(template).toContain("POST /sessions");
+    expect(template).toContain("DetailedMetricsEnabled: true");
+    expect(template).toContain("flowstate-alarms-${Stage}");
+    expect(template).toContain("flowstate-api-5xx-${Stage}");
+    expect(template).toContain("flowstate-api-latency-${Stage}");
+    expect(template).toContain("flowstate-post-session-errors-${Stage}");
+    expect(template).toContain("AlarmTopicArn:");
   });
 });

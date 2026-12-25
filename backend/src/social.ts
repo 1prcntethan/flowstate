@@ -1,7 +1,8 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { ApiEvent } from "./auth";
 import { asProfile, type Profile } from "./profile";
-import { publicRollups, type DailyRollup } from "./rollups";
+import { publicRollups, type DailyRollup, type SubjectDaily } from "./rollups";
+import { visibleStreak } from "./streak";
 import { tableNames, type Store } from "./store";
 import { isDayKey, isWeekKey } from "./validate";
 
@@ -22,6 +23,8 @@ export type LeaderboardRow = {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  subjectDaily: SubjectDaily;
+  avatarUrl: string | null;
 };
 
 export function pathUsername(raw: string | undefined): string | null {
@@ -65,13 +68,15 @@ export function leaderboardRow(
     username: profile.username,
     todayMinutes: minutes.todayMinutes,
     weekMinutes: minutes.weekMinutes,
-    streak: profile.streak,
+    streak: visibleStreak(profile, todayKey),
     studiedToday: minutes.todayMinutes > 0,
     lastStudiedAt: profile.lastStudiedAt,
     isSelf: profile.userId === callerId,
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectMinutes: rollups.subjectMinutes,
+    subjectDaily: rollups.subjectDaily,
+    avatarUrl: null,
   };
 }
 

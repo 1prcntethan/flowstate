@@ -1,5 +1,7 @@
 import "dotenv/config";
-import { isoWeekKey, localDayKey, todaySessionBounds } from "../localDay";
+import { rollingYearStart, sessionStudyDay } from "../heatmap";
+import { splitSubjectLabels } from "../history";
+import { isoWeekKey, localDayKey, sessionBoundsForDayKeys, todaySessionBounds } from "../localDay";
 import { AuthRequiredError, getValidIdToken } from "./auth";
 import { BackendConfigError, readBackendConfig } from "./backendConfig";
 
@@ -99,6 +101,8 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 export function toClientSession(row: SessionRow): SessionRow {
+  const noData = row.noData === true;
+  const trackingEnabled = row.trackingEnabled !== false;
   const focusScore =
     typeof row.focusScore === "number"
       ? row.focusScore
@@ -114,8 +118,9 @@ export function toClientSession(row: SessionRow): SessionRow {
   return {
     sessionId: row.sessionId,
     subject: row.subject,
+    subjects: row.subjects,
     durationMinutes: row.durationMinutes,
-    focusScore,
+    focusScore: !trackingEnabled || noData ? null : focusScore,
     pointsEarned,
     onTaskPercent: row.onTaskPercent,
     coinsDelta: row.coinsDelta,
@@ -123,42 +128,69 @@ export function toClientSession(row: SessionRow): SessionRow {
     weekKey: row.weekKey,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
+    trackingEnabled,
+    noData,
   };
 }
 
-export function sessionWriteBody(result: Record<string, unknown>, now = new Date(), streak = 0) {
+export function sessionWriteBody(result: Record<string, unknown>, now = new Date()) {
   const focusScore = typeof result.focusScore === "number" ? result.focusScore : 0;
-  const pointsEarned = typeof result.pointsEarned === "number" ? result.pointsEarned : 0;
   const durationMinutes = typeof result.durationMinutes === "number" ? result.durationMinutes : 0;
-  const subject = typeof result.subject === "string" ? result.subject : "";
+  const subjects = splitSubjectLabels(
+    Array.isArray(result.subjects) && result.subjects.length > 0 ? result.subjects : result.subject,
+  );
+  const subject = subjects.join(", ");
+  const endedAt = typeof result.endedAt === "string" ? result.endedAt : now.toISOString();
+  const endedDate = new Date(endedAt);
+  const daySource = Number.isNaN(endedDate.getTime()) ? now : endedDate;
+  const trackingEnabled = result.trackingEnabled !== false;
+  const noData = result.noData === true;
   const body: Record<string, unknown> = {
     durationMinutes,
     subject,
-    onTaskPercent: Math.max(0, Math.min(100, focusScore)),
-    coinsDelta: pointsEarned,
-    newStreak: typeof result.newStreak === "number" ? result.newStreak : streak,
-    todayKey: localDayKey(now),
-    weekKey: isoWeekKey(now),
+    subjects,
+    onTaskPercent: trackingEnabled && !noData ? Math.max(0, Math.min(100, focusScore)) : 0,
+    todayKey: localDayKey(daySource),
+    weekKey: isoWeekKey(daySource),
+    endedAt,
+    trackingEnabled,
+    noData,
   };
   if (typeof result.todosCompleted === "number") body.completedTodosCount = result.todosCompleted;
   if (typeof result.startedAt === "string") body.startedAt = result.startedAt;
-  if (typeof result.endedAt === "string") body.endedAt = result.endedAt;
+  if (typeof result.clientSessionId === "string" && result.clientSessionId.trim()) {
+    body.clientSessionId = result.clientSessionId.trim();
+  }
+  if (Array.isArray(result.todos)) body.todos = result.todos;
   return body;
 }
 
-async function listSessions(query: string): Promise<SessionRow[]> {
+async function fetchSessionPage(query: string): Promise<{ sessions: SessionRow[]; nextToken: string | null }> {
+  const page = asRecord(await request("GET", `/sessions?${query}`));
+  const rows = Array.isArray(page.sessions) ? page.sessions : [];
+  return {
+    sessions: rows.flatMap((row) => (row && typeof row === "object" ? [toClientSession(row as SessionRow)] : [])),
+    nextToken: typeof page.nextToken === "string" ? page.nextToken : null,
+  };
+}
+
+async function listSessions(
+  query: string,
+  options: { cap?: number; stopBeforeDay?: string } = {},
+): Promise<SessionRow[]> {
+  const cap = options.cap ?? Number.POSITIVE_INFINITY;
   const sessions: SessionRow[] = [];
   let nextToken: string | null = null;
   do {
     const suffix = nextToken ? `${query}&nextToken=${encodeURIComponent(nextToken)}` : query;
-    const page = asRecord(await request("GET", `/sessions?${suffix}`));
-    const rows = Array.isArray(page.sessions) ? page.sessions : [];
-    for (const row of rows) {
-      if (row && typeof row === "object") sessions.push(toClientSession(row as SessionRow));
-    }
-    nextToken = typeof page.nextToken === "string" ? page.nextToken : null;
-  } while (nextToken);
-  return sessions;
+    const page = await fetchSessionPage(suffix);
+    sessions.push(...page.sessions);
+    nextToken = page.nextToken;
+    const oldest = page.sessions[page.sessions.length - 1];
+    const oldestDay = oldest ? sessionStudyDay(oldest) : null;
+    if (options.stopBeforeDay && oldestDay && oldestDay < options.stopBeforeDay) break;
+  } while (nextToken && sessions.length < cap);
+  return sessions.slice(0, cap);
 }
 
 export async function getUserProfile(): Promise<
@@ -201,12 +233,36 @@ export async function updateUserTodos(todos: unknown[]): Promise<ApiResult<{ pro
 
 export async function saveSession(result: Record<string, unknown>): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
   try {
-    const current = asRecord(await request("GET", `/me?${periodQuery()}`));
-    const streak = typeof current.streak === "number" ? current.streak : 0;
-    const saved = asRecord(await request("POST", "/sessions", sessionWriteBody(result, new Date(), streak)));
+    const saved = asRecord(await request("POST", "/sessions", sessionWriteBody(result)));
     return { ok: true, profile: asRecord(saved.profile) };
   } catch (error) {
     return fail(error);
+  }
+}
+
+export async function getSessionsPage(
+  limit = 50,
+  nextToken?: string | null,
+  span?: { startKey: string; endKey: string } | null,
+): Promise<
+  | { ok: true; sessions: SessionRow[]; nextToken: string | null }
+  | { ok: false; error: string; sessions: SessionRow[]; nextToken: null }
+> {
+  try {
+    const size = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
+    const params = span
+      ? new URLSearchParams({
+          range: "span",
+          start: sessionBoundsForDayKeys(span.startKey, span.endKey).start,
+          end: sessionBoundsForDayKeys(span.startKey, span.endKey).end,
+          limit: String(size),
+        })
+      : new URLSearchParams({ range: "all", limit: String(size) });
+    if (nextToken) params.set("nextToken", nextToken);
+    const page = await fetchSessionPage(params.toString());
+    return { ok: true, sessions: page.sessions, nextToken: page.nextToken };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [], nextToken: null };
   }
 }
 
@@ -217,6 +273,67 @@ export async function getSessions(): Promise<
     return { ok: true, sessions: await listSessions("range=all&limit=100") };
   } catch (error) {
     return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+const YEAR_SESSION_CAP = 20000;
+
+function spanQuery(startKey: string, endKey: string): string {
+  const bounds = sessionBoundsForDayKeys(startKey, endKey);
+  const params = new URLSearchParams({
+    range: "span",
+    start: bounds.start,
+    end: bounds.end,
+    limit: "100",
+  });
+  return params.toString();
+}
+
+export async function getSessionsInRange(
+  startKey: string,
+  endKey: string,
+): Promise<{ ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }> {
+  try {
+    return {
+      ok: true,
+      sessions: await listSessions(spanQuery(startKey, endKey), { cap: YEAR_SESSION_CAP }),
+    };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+export async function getHeatmapSessions(): Promise<
+  { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
+> {
+  try {
+    const now = new Date();
+    const startKey = localDayKey(rollingYearStart(now));
+    const endKey = localDayKey(now);
+    return {
+      ok: true,
+      sessions: await listSessions(spanQuery(startKey, endKey), { cap: YEAR_SESSION_CAP }),
+    };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
+
+export async function deleteSessionHistory(): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("DELETE", "/sessions"));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteAccount(): Promise<ApiResult<{ deleted: true }>> {
+  try {
+    await request("DELETE", "/me");
+    return { ok: true, deleted: true };
+  } catch (error) {
+    return fail(error);
   }
 }
 
@@ -264,6 +381,7 @@ export type SocialRollupFields = {
   dailyRollup: Record<string, DayBucket>;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  subjectDaily: Record<string, Record<string, number>>;
 };
 
 export async function getPublicProfile(username: string) {
@@ -306,6 +424,21 @@ export async function getFollowingLeaderboard(): Promise<
   }
 }
 
+export async function getFollowersLeaderboard(): Promise<
+  | { ok: true; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+  | { ok: false; error: string; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
+> {
+  try {
+    const body = asRecord(await request("GET", `/leaderboard/followers?${periodQuery()}`));
+    const entries = Array.isArray(body.entries)
+      ? body.entries.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+      : [];
+    return { ok: true as const, entries };
+  } catch (error) {
+    return { ok: false as const, error: fail(error).error, entries: [] };
+  }
+}
+
 export async function createSquad(name: string) {
   try {
     return { ok: true as const, squad: await request("POST", "/squads", { name }) };
@@ -337,6 +470,77 @@ export async function getSquads() {
   } catch (error) {
     return { ok: false as const, error: fail(error).error, squads: [] };
   }
+}
+
+const AVATAR_MAX_BYTES = 102400;
+const AVATAR_CONTENT_TYPE = "image/webp";
+
+function asAvatarBytes(value: unknown): Uint8Array | null {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  return null;
+}
+
+export async function requestAvatarUploadUrl(): Promise<
+  ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>
+> {
+  try {
+    const body = asRecord(await request("POST", "/me/avatar-upload-url"));
+    const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl : "";
+    const key = typeof body.key === "string" ? body.key : "";
+    const contentType = typeof body.contentType === "string" ? body.contentType : AVATAR_CONTENT_TYPE;
+    const maxBytes = typeof body.maxBytes === "number" ? body.maxBytes : AVATAR_MAX_BYTES;
+    if (!uploadUrl.startsWith("https://") || !key) {
+      throw new Error("Avatar upload is not available");
+    }
+    return { ok: true, uploadUrl, key, contentType, maxBytes };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function confirmAvatar(key: string): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("POST", "/me/avatar/confirm", { key }));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteAvatar(): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  try {
+    const profile = asRecord(await request("DELETE", "/me/avatar"));
+    return { ok: true, profile };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function saveAvatar(bytes: unknown): Promise<ApiResult<{ profile: Record<string, unknown> }>> {
+  const payload = asAvatarBytes(bytes);
+  if (!payload || payload.byteLength === 0) return { ok: false, error: "Choose a photo to upload." };
+  if (payload.byteLength > AVATAR_MAX_BYTES) return { ok: false, error: "Avatar must be at most 100 KB." };
+
+  const signed = await requestAvatarUploadUrl();
+  if (!signed.ok) return signed;
+  if (payload.byteLength > signed.maxBytes) return { ok: false, error: "Avatar must be at most 100 KB." };
+
+  try {
+    const uploaded = await fetch(signed.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": signed.contentType || AVATAR_CONTENT_TYPE },
+      body: payload,
+    });
+    if (!uploaded.ok) return { ok: false, error: "Could not upload the photo. Try again." };
+  } catch {
+    return { ok: false, error: "Could not upload the photo. Try again." };
+  }
+
+  return confirmAvatar(signed.key);
 }
 
 export async function getSquadLeaderboard(squadId: string): Promise<

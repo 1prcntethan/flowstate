@@ -4,22 +4,30 @@ import { store } from "./store";
 import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
-import { signUp, confirmSignUp, signIn, getSession, signOut } from "./auth";
+import { signUp, confirmSignUp, signIn, getSession, signOut, forgotPassword, confirmPassword } from "./auth";
 import { normalizeAllowedApps } from "../allowedApps";
 import {
   claimUsername,
   createSquad,
+  deleteAccount,
+  deleteAvatar,
+  deleteSessionHistory,
   followUser,
+  getFollowersLeaderboard,
   getFollowingLeaderboard,
+  getHeatmapSessions,
   getPublicProfile,
   getRecentSessions,
   getSessions,
+  getSessionsInRange,
+  getSessionsPage,
   getSquadLeaderboard,
   getSquads,
   getTodaySessions,
   getUserProfile,
   joinSquad,
   leaveSquad,
+  saveAvatar,
   saveSession,
   unfollowUser,
   updateUserSubjects,
@@ -93,9 +101,25 @@ export function registerIpc() {
   ipcMain.handle("permissions:checkScreenAccess", () => readScreenAccessStatus());
 
   ipcMain.handle("permissions:openScreenSettings", () => {
-    shell.openExternal(
+    if (process.platform === "win32") {
+      return shell.openExternal("ms-settings:privacy");
+    }
+    return shell.openExternal(
       "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
     );
+  });
+
+  ipcMain.handle("shell:openExternal", (_, url: unknown) => {
+    if (typeof url !== "string") return;
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return;
+    }
+    if (parsed.protocol !== "https:") return;
+    if (parsed.hostname !== "getflowstate.org" && parsed.hostname !== "www.getflowstate.org") return;
+    return shell.openExternal(parsed.toString());
   });
 
   ipcMain.handle("auth:signUp", (_, { email, password }) =>
@@ -114,6 +138,12 @@ export function registerIpc() {
 
   ipcMain.handle("auth:signOut", () => signOut());
 
+  ipcMain.handle("auth:forgotPassword", (_, email: string) => forgotPassword(email));
+
+  ipcMain.handle("auth:confirmPassword", (_, payload: { email: string; code: string; password: string }) =>
+    confirmPassword(payload.email, payload.code, payload.password),
+  );
+
   ipcMain.handle("api:getUserProfile", () => getUserProfile());
 
   ipcMain.handle("api:claimUsername", (_, username: string) => claimUsername(username));
@@ -123,6 +153,28 @@ export function registerIpc() {
   ipcMain.handle("api:getRecentSessions", (_, length: number) => getRecentSessions(length));
 
   ipcMain.handle("api:getSessions", () => getSessions());
+
+  ipcMain.handle(
+    "api:getSessionsPage",
+    (
+      _,
+      payload: {
+        limit?: number;
+        nextToken?: string | null;
+        span?: { startKey: string; endKey: string } | null;
+      } = {},
+    ) => getSessionsPage(payload.limit, payload.nextToken, payload.span),
+  );
+
+  ipcMain.handle("api:getSessionsInRange", (_, payload: { startKey?: string; endKey?: string } = {}) =>
+    getSessionsInRange(String(payload.startKey ?? ""), String(payload.endKey ?? "")),
+  );
+
+  ipcMain.handle("api:getHeatmapSessions", () => getHeatmapSessions());
+
+  ipcMain.handle("api:deleteSessionHistory", () => deleteSessionHistory());
+
+  ipcMain.handle("api:deleteAccount", () => deleteAccount());
 
   ipcMain.handle("api:getTodaySessions", () => getTodaySessions());
 
@@ -138,6 +190,8 @@ export function registerIpc() {
 
   ipcMain.handle("api:getFollowingLeaderboard", () => getFollowingLeaderboard());
 
+  ipcMain.handle("api:getFollowersLeaderboard", () => getFollowersLeaderboard());
+
   ipcMain.handle("api:createSquad", (_, name: string) => createSquad(name));
 
   ipcMain.handle("api:joinSquad", (_, inviteCode: string) => joinSquad(inviteCode));
@@ -147,4 +201,8 @@ export function registerIpc() {
   ipcMain.handle("api:getSquads", () => getSquads());
 
   ipcMain.handle("api:getSquadLeaderboard", (_, squadId: string) => getSquadLeaderboard(squadId));
+
+  ipcMain.handle("api:saveAvatar", (_, bytes: unknown) => saveAvatar(bytes));
+
+  ipcMain.handle("api:deleteAvatar", () => deleteAvatar());
 }

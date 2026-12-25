@@ -62,11 +62,39 @@ describe("history sessions", () => {
       pointsEarned: 40,
     });
     expect(readHistorySession({ sessionId: "SESSION#2026-12-18T15:04:00.000Z" })).toBeNull();
+    expect(
+      readHistorySession({
+        sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+        subject: "Calculus",
+        durationMinutes: 20,
+        focusScore: null,
+        pointsEarned: 0,
+        trackingEnabled: true,
+        noData: true,
+      }),
+    ).toEqual({
+      sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+      subjects: ["Calculus"],
+      durationMinutes: 20,
+      focusScore: null,
+      pointsEarned: 0,
+      noData: true,
+    });
+    expect(
+      readHistorySession({
+        sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+        subject: "Math, CS",
+        durationMinutes: 50,
+        focusScore: 94,
+        pointsEarned: 40,
+      })?.subjects,
+    ).toEqual(["Math", "CS"]);
   });
 
   it("filters by subject and summarizes the visible sessions", () => {
     expect(historySubjects(sessions)).toEqual(["Calculus", "History", "Physics"]);
-    const calculus = filterHistory(sessions, "Calculus");
+    const calculus = filterHistory(sessions, ["Calculus"]);
+    expect(filterHistory(sessions, ["Calculus", "Physics"])).toHaveLength(1);
     expect(calculus).toHaveLength(2);
     expect(summarizeHistory(calculus)).toEqual({
       sessionCount: 2,
@@ -86,8 +114,8 @@ describe("history page", () => {
     const html = renderToStaticMarkup(
       createElement(HistoryView, {
         sessions,
-        subject: null,
-        onSubject: () => undefined,
+        selectedSubjects: [],
+        onToggleSubject: () => undefined,
         now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
@@ -103,14 +131,17 @@ describe("history page", () => {
     expect(html).toContain("30D");
     expect(html).toContain("Total study hours");
     expect(html).toContain("Average grade");
+    expect(html).toContain("Coins earned");
+    expect(html).toContain("Streak");
+    expect(html).not.toContain("Average focus");
   });
 
   it("shows an empty state when no sessions exist", () => {
     const html = renderToStaticMarkup(
       createElement(HistoryView, {
         sessions: [],
-        subject: null,
-        onSubject: () => undefined,
+        selectedSubjects: [],
+        onToggleSubject: () => undefined,
         now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
@@ -123,8 +154,8 @@ describe("history page", () => {
     const html = renderToStaticMarkup(
       createElement(HistoryView, {
         sessions,
-        subject: "History",
-        onSubject: () => undefined,
+        selectedSubjects: ["History"],
+        onToggleSubject: () => undefined,
         now: new Date(2026, 11, 21, 15, 0, 0),
       }),
     );
@@ -138,7 +169,7 @@ describe("history page", () => {
 });
 
 describe("bottom nav", () => {
-  it("wires History, hides Collection, and labels the squads tab", () => {
+  it("wires History, hides Collection, and labels the social tab", () => {
     const html = renderToStaticMarkup(
       createElement(NavBarBottom, {
         nav: () => undefined,
@@ -148,7 +179,8 @@ describe("bottom nav", () => {
     expect(html).toContain("History");
     expect(html).toContain("Dashboard");
     expect(html).toContain("Settings");
-    expect(html).toContain("Squads");
+    expect(html).toContain("Social");
+    expect(html).not.toContain("Squads");
     expect(html).not.toContain("Leaderboard");
     expect(html).not.toContain("Coming soon");
     expect(html).not.toContain('aria-disabled="true"');

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { handleDeleteMe } from "../src/handlers/deleteMe";
+import { handleDeleteSessions } from "../src/handlers/deleteSessions";
 import { handleGetMe } from "../src/handlers/getMe";
 import { handleGetSessions } from "../src/handlers/getSessions";
 import { handlePostSession } from "../src/handlers/postSession";
@@ -6,11 +8,14 @@ import { handleSetSubjects } from "../src/handlers/setSubjects";
 import { handleSetTodos } from "../src/handlers/setTodos";
 import { handleSetUsername } from "../src/handlers/setUsername";
 import type { ApiEvent } from "../src/auth";
+import { pointsFromScore, pointsFromUntracked } from "../src/scoring";
 import { MemoryStore } from "./memoryStore";
 
 process.env.USERS_TABLE = "users";
 process.env.USERNAMES_TABLE = "usernames";
 process.env.SESSIONS_TABLE = "sessions";
+process.env.FOLLOWS_TABLE = "follows";
+process.env.GROUPS_TABLE = "groups";
 
 const SUB = "user-sub-1";
 
@@ -29,6 +34,29 @@ function body(statusBody: { statusCode: number; body: string }) {
   return JSON.parse(statusBody.body) as Record<string, unknown>;
 }
 
+function withClock(payload: Record<string, unknown>): Record<string, unknown> {
+  const duration = typeof payload.durationMinutes === "number" ? payload.durationMinutes : 30;
+  const endedAt = typeof payload.endedAt === "string" ? payload.endedAt : "2026-12-19T18:00:00.000Z";
+  return {
+    ...payload,
+    endedAt,
+    startedAt:
+      typeof payload.startedAt === "string"
+        ? payload.startedAt
+        : new Date(Date.parse(endedAt) - duration * 60_000).toISOString(),
+  };
+}
+
+function postSession(store: MemoryStore, payload: Record<string, unknown>, sub?: string) {
+  const bodyPayload = withClock(payload);
+  const ended = Date.parse(String(bodyPayload.endedAt));
+  return handlePostSession(
+    event({ ...(sub ? { sub } : {}), body: JSON.stringify(bodyPayload) }),
+    store,
+    () => new Date(ended + 60_000),
+  );
+}
+
 describe("auth", () => {
   it("returns 401 when the JWT sub is missing", async () => {
     const store = new MemoryStore();
@@ -39,6 +67,8 @@ describe("auth", () => {
     expect((await handleSetTodos(missing, store)).statusCode).toBe(401);
     expect((await handlePostSession(missing, store)).statusCode).toBe(401);
     expect((await handleGetSessions(missing, store)).statusCode).toBe(401);
+    expect((await handleDeleteSessions(missing, store)).statusCode).toBe(401);
+    expect((await handleDeleteMe(missing, store)).statusCode).toBe(401);
   });
 });
 
@@ -100,7 +130,30 @@ describe("GET /me", () => {
       event({ queryStringParameters: { todayKey: "2026-12-19", weekKey: "2026-W51" } }),
       store,
     );
-    expect(body(result)).toMatchObject({ todayMinutes: 0, weekMinutes: 0, todayKey: "2026-12-18" });
+    expect(body(result)).toMatchObject({ todayMinutes: 0, weekMinutes: 0, todayKey: "2026-12-18", streak: 2 });
+  });
+
+  it("shows a zero streak after a missed day", async () => {
+    await store.put("users", {
+      userId: SUB,
+      username: "ethan",
+      subjects: [],
+      coins: 4,
+      streak: 4,
+      todos: [],
+      todayKey: "2026-12-17",
+      todayMinutes: 40,
+      weekKey: "2026-W50",
+      weekMinutes: 90,
+      lastStudiedAt: "2026-12-17T12:00:00.000Z",
+      followerCount: 0,
+      followingCount: 0,
+    });
+    const result = await handleGetMe(
+      event({ queryStringParameters: { todayKey: "2026-12-19", weekKey: "2026-W51" } }),
+      store,
+    );
+    expect(body(result).streak).toBe(0);
   });
 });
 
@@ -136,6 +189,30 @@ describe("POST /me/username", () => {
       store,
     );
     expect(taken.statusCode).toBe(200);
+  });
+
+  it("blocks another username change for 14 days", async () => {
+    const store = new MemoryStore();
+    const start = new Date("2026-12-01T00:00:00.000Z");
+    await handleSetUsername(event({ body: JSON.stringify({ username: "first_name" }) }), store, () => start);
+    const firstChange = await handleSetUsername(
+      event({ body: JSON.stringify({ username: "second_name" }) }),
+      store,
+      () => start,
+    );
+    expect(firstChange.statusCode).toBe(200);
+    const tooSoon = await handleSetUsername(
+      event({ body: JSON.stringify({ username: "third_name" }) }),
+      store,
+      () => new Date("2026-12-10T00:00:00.000Z"),
+    );
+    expect(tooSoon.statusCode).toBe(400);
+    const later = await handleSetUsername(
+      event({ body: JSON.stringify({ username: "third_name" }) }),
+      store,
+      () => new Date("2026-12-16T00:00:00.000Z"),
+    );
+    expect(later.statusCode).toBe(200);
   });
 });
 
@@ -192,51 +269,57 @@ describe("sessions", () => {
 
   it("adds minutes on the same day and resets them after a rollover", async () => {
     const store = new MemoryStore();
-    const first = await handlePostSession(event({ body: JSON.stringify(session) }), store);
+    const firstCoins = pointsFromScore(91, 30);
+    const secondCoins = pointsFromScore(91, 15);
+    const first = await postSession(store, session);
     expect(first.statusCode).toBe(200);
-    expect(body(first).profile).toMatchObject({ coins: 12, streak: 3, todayMinutes: 30, weekMinutes: 30 });
+    expect(body(first).profile).toMatchObject({ coins: firstCoins, streak: 1, todayMinutes: 30, weekMinutes: 30 });
+    expect(body(first).session).toMatchObject({ coinsDelta: firstCoins, newStreak: 1 });
 
-    const second = await handlePostSession(
-      event({ body: JSON.stringify({ ...session, durationMinutes: 15, coinsDelta: 4, endedAt: "2026-12-19T19:00:00.000Z" }) }),
-      store,
-    );
-    expect(body(second).profile).toMatchObject({ coins: 16, todayMinutes: 45, weekMinutes: 45 });
+    const second = await postSession(store, { ...session, durationMinutes: 15, coinsDelta: 4, endedAt: "2026-12-19T19:00:00.000Z" });
+    expect(body(second).profile).toMatchObject({ coins: firstCoins + secondCoins, streak: 1, todayMinutes: 45, weekMinutes: 45 });
 
-    const nextDay = await handlePostSession(
-      event({
-        body: JSON.stringify({
-          ...session,
-          durationMinutes: 20,
-          todayKey: "2026-12-20",
-          weekKey: "2026-W51",
-          endedAt: "2026-12-20T18:00:00.000Z",
-        }),
-      }),
-      store,
-    );
-    expect(body(nextDay).profile).toMatchObject({ todayKey: "2026-12-20", todayMinutes: 20, weekMinutes: 65 });
+    const nextDay = await postSession(store, {
+      ...session,
+      durationMinutes: 20,
+      todayKey: "2026-12-20",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-20T18:00:00.000Z",
+    });
+    expect(body(nextDay).profile).toMatchObject({ todayKey: "2026-12-20", todayMinutes: 20, weekMinutes: 65, streak: 2 });
 
-    const nextWeek = await handlePostSession(
-      event({
-        body: JSON.stringify({
-          ...session,
-          durationMinutes: 10,
-          todayKey: "2026-12-21",
-          weekKey: "2026-W52",
-          endedAt: "2026-12-21T18:00:00.000Z",
-        }),
-      }),
-      store,
-    );
-    expect(body(nextWeek).profile).toMatchObject({ weekKey: "2026-W52", weekMinutes: 10, todayMinutes: 10 });
+    const nextWeek = await postSession(store, {
+      ...session,
+      durationMinutes: 10,
+      todayKey: "2026-12-21",
+      weekKey: "2026-W52",
+      endedAt: "2026-12-21T18:00:00.000Z",
+    });
+    expect(body(nextWeek).profile).toMatchObject({ weekKey: "2026-W52", weekMinutes: 10, todayMinutes: 10, streak: 3 });
     expect(body(first).profile).toMatchObject({
       dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
       recentSubjects: ["Calculus"],
       subjectDaily: { "2026-12-19": { Calculus: 30 } },
     });
+    expect(body(first).session).toMatchObject({ subject: "Calculus", subjects: ["Calculus"] });
   });
 
-  it("keeps 14-day rollups when an older user record has no rollup fields", async () => {
+  it("stores multi-subject sessions as separate labels", async () => {
+    const store = new MemoryStore();
+    const saved = await postSession(store, {
+      ...session,
+      subject: "Math, CS",
+      subjects: ["Math", "CS"],
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).session).toMatchObject({ subject: "Math, CS", subjects: ["Math", "CS"] });
+    expect(body(saved).profile).toMatchObject({
+      recentSubjects: ["Math", "CS"],
+      subjectDaily: { "2026-12-19": { Math: 15, CS: 15 } },
+    });
+  });
+
+  it("keeps year rollups when an older user record has no rollup fields", async () => {
     const store = new MemoryStore();
     await store.put("users", {
       userId: SUB,
@@ -253,21 +336,16 @@ describe("sessions", () => {
       followerCount: 0,
       followingCount: 0,
     });
-    const saved = await handlePostSession(
-      event({
-        body: JSON.stringify({
-          durationMinutes: 25,
-          subject: "Biology",
-          onTaskPercent: 84,
-          coinsDelta: 8,
-          newStreak: 2,
-          todayKey: "2026-12-19",
-          weekKey: "2026-W51",
-          endedAt: "2026-12-19T18:00:00.000Z",
-        }),
-      }),
-      store,
-    );
+    const saved = await postSession(store, {
+      durationMinutes: 25,
+      subject: "Biology",
+      onTaskPercent: 84,
+      coinsDelta: 8,
+      newStreak: 2,
+      todayKey: "2026-12-19",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-19T18:00:00.000Z",
+    });
     expect(saved.statusCode).toBe(200);
     expect(body(saved).profile).toMatchObject({
       dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 84, gradeSum: 84 } },
@@ -277,21 +355,13 @@ describe("sessions", () => {
 
   it("lists today and all sessions for the caller only", async () => {
     const store = new MemoryStore();
-    await handlePostSession(event({ body: JSON.stringify(session) }), store);
-    await handlePostSession(
-      event({
-        body: JSON.stringify({
-          ...session,
-          todayKey: "2026-12-18",
-          endedAt: "2026-12-18T18:00:00.000Z",
-        }),
-      }),
-      store,
-    );
-    await handlePostSession(
-      event({ sub: "user-sub-2", body: JSON.stringify({ ...session, endedAt: "2026-12-19T20:00:00.000Z" }) }),
-      store,
-    );
+    await postSession(store, session);
+    await postSession(store, {
+      ...session,
+      todayKey: "2026-12-18",
+      endedAt: "2026-12-18T18:00:00.000Z",
+    });
+    await postSession(store, { ...session, endedAt: "2026-12-19T20:00:00.000Z" }, "user-sub-2");
 
     const today = await handleGetSessions(
       event({ queryStringParameters: { range: "today", todayKey: "2026-12-19" } }),
@@ -314,6 +384,21 @@ describe("sessions", () => {
     );
     expect((body(ranged).sessions as unknown[]).length).toBe(1);
 
+    const span = await handleGetSessions(
+      event({
+        queryStringParameters: {
+          range: "span",
+          start: "2026-12-19T00:00:00.000Z",
+          end: "2026-12-19T23:59:59.999Z",
+        },
+      }),
+      store,
+    );
+    expect((body(span).sessions as unknown[]).length).toBe(1);
+    expect(
+      (await handleGetSessions(event({ queryStringParameters: { range: "span" } }), store)).statusCode,
+    ).toBe(400);
+
     const all = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
     expect((body(all).sessions as unknown[]).length).toBe(2);
 
@@ -326,6 +411,150 @@ describe("sessions", () => {
       store,
     );
     expect((body(next).sessions as unknown[]).length).toBe(1);
+  });
+
+  it("ignores client coins and streak and does not double-apply a retry", async () => {
+    const store = new MemoryStore();
+    const first = await postSession(store, { ...session, coinsDelta: 9999, newStreak: 40 });
+    expect(body(first).profile).toMatchObject({ coins: pointsFromScore(91, 30), streak: 1 });
+    const retry = await postSession(store, { ...session, coinsDelta: 9999, newStreak: 40 });
+    expect(retry.statusCode).toBe(200);
+    expect(body(retry).duplicate).toBe(true);
+    expect(body(retry).profile).toMatchObject({ coins: pointsFromScore(91, 30), streak: 1, todayMinutes: 30 });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(1);
+  });
+
+  it("stores todos with the session when they are sent", async () => {
+    const store = new MemoryStore();
+    const saved = await postSession(store, {
+      ...session,
+      todos: [{ id: "t1", text: "Read chapter 4", done: false, order: 0 }],
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).profile).toMatchObject({
+      todos: [{ id: "t1", text: "Read chapter 4", done: false, order: 0 }],
+    });
+  });
+
+  it("awards reduced coins and skips focus rollups when tracking is off", async () => {
+    const store = new MemoryStore();
+    const saved = await postSession(store, {
+      ...session,
+      trackingEnabled: false,
+      onTaskPercent: 100,
+      coinsDelta: 9999,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).session).toMatchObject({
+      trackingEnabled: false,
+      coinsDelta: pointsFromUntracked(30),
+    });
+    expect(body(saved).profile).toMatchObject({
+      coins: pointsFromUntracked(30),
+      streak: 1,
+      todayMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 0, focusSum: 0, gradeSum: 0 } },
+    });
+  });
+
+  it("rejects inflated duration, missing timestamps, and mismatched day keys", async () => {
+    const store = new MemoryStore();
+    const missingTimes = await handlePostSession(
+      event({ body: JSON.stringify(session) }),
+      store,
+      () => new Date("2026-12-19T18:01:00.000Z"),
+    );
+    expect(missingTimes.statusCode).toBe(400);
+
+    const inflated = await postSession(store, {
+      ...session,
+      durationMinutes: 90,
+      startedAt: "2026-12-19T17:30:00.000Z",
+    });
+    expect(inflated.statusCode).toBe(400);
+
+    const wrongDay = await postSession(store, { ...session, todayKey: "2026-12-10" });
+    expect(wrongDay.statusCode).toBe(400);
+
+    const future = await handlePostSession(
+      event({
+        body: JSON.stringify(withClock({ ...session, endedAt: "2026-12-21T18:00:00.000Z", todayKey: "2026-12-21" })),
+      }),
+      store,
+      () => new Date("2026-12-19T18:00:00.000Z"),
+    );
+    expect(future.statusCode).toBe(400);
+  });
+
+  it("saves tracking-on no-data sessions without coins, streak, or focus rollups", async () => {
+    const store = new MemoryStore();
+    await postSession(store, session);
+    const saved = await postSession(store, {
+      ...session,
+      durationMinutes: 20,
+      endedAt: "2026-12-19T19:00:00.000Z",
+      noData: true,
+      onTaskPercent: 99,
+      coinsDelta: 9999,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).session).toMatchObject({
+      noData: true,
+      coinsDelta: 0,
+      onTaskPercent: 0,
+      durationMinutes: 20,
+    });
+    expect(body(saved).profile).toMatchObject({
+      coins: pointsFromScore(91, 30),
+      streak: 1,
+      todayMinutes: 50,
+      dailyRollup: { "2026-12-19": { minutes: 50, sessions: 1, focusSum: 91, gradeSum: 91 } },
+    });
+  });
+});
+
+describe("DELETE /sessions and /me", () => {
+  it("clears session history and study totals", async () => {
+    const store = new MemoryStore();
+    await postSession(store, {
+      durationMinutes: 30,
+      subject: "Calculus",
+      onTaskPercent: 91,
+      todayKey: "2026-12-19",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-19T18:00:00.000Z",
+    });
+    const cleared = await handleDeleteSessions(event(), store);
+    expect(cleared.statusCode).toBe(200);
+    expect(body(cleared)).toMatchObject({ coins: 0, streak: 0, todayMinutes: 0, weekMinutes: 0 });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(0);
+  });
+
+  it("deletes the profile, username, and sessions", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    await postSession(store, {
+      durationMinutes: 20,
+      subject: "History",
+      onTaskPercent: 80,
+      todayKey: "2026-12-19",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-19T18:00:00.000Z",
+    });
+    const deletedUsers: string[] = [];
+    const result = await handleDeleteMe(event(), store, { delete: async () => undefined } as never, {
+      deleteUser: async (userId) => {
+        deletedUsers.push(userId);
+      },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(deletedUsers).toEqual([SUB]);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
+    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(0);
   });
 });
 

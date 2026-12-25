@@ -57,6 +57,56 @@
   gap: 10px;
 }
 
+.lookupField {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.lookupField .input {
+  width: 100%;
+  padding-right: 36px;
+}
+
+.clearLookup {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: var(--orange-cream-10);
+  color: var(--orange-cream-70);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clearLookup:hover {
+  background: var(--orange-cream-20);
+  color: var(--orange-cream);
+}
+
+.trendToggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.followerRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--orange-cream-20);
+  background: var(--card-surface);
+}
+
 .boardHead,
 .squadHead,
 .profileHead {
@@ -152,6 +202,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
 .profileName,
@@ -332,7 +389,9 @@
 
 .windowRow {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 
 .summaryBar,

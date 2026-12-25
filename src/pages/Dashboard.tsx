@@ -8,6 +8,7 @@ import Skeleton from "../components/Skeleton";
 import { useEffect, useState } from "react";
 import { SessionItem } from "../components/SessionItem";
 import type { HeatmapSession } from "../heatmap";
+import { splitSubjectLabels } from "../history";
 
 type Props = {
   nav: (p: Page) => void;
@@ -19,10 +20,16 @@ function asSession(row: Record<string, unknown>): Session | null {
   if (typeof row.sessionId !== "string") return null;
   return {
     sessionId: row.sessionId,
-    subject: typeof row.subject === "string" ? row.subject : "",
+    subject: splitSubjectLabels(row.subjects).join(", ") || (typeof row.subject === "string" ? splitSubjectLabels(row.subject).join(", ") : ""),
     durationMinutes: typeof row.durationMinutes === "number" ? row.durationMinutes : 0,
-    focusScore: typeof row.focusScore === "number" ? row.focusScore : 0,
+    focusScore:
+      row.noData === true || row.trackingEnabled === false
+        ? null
+        : typeof row.focusScore === "number"
+          ? row.focusScore
+          : null,
     pointsEarned: typeof row.pointsEarned === "number" ? row.pointsEarned : 0,
+    trackingEnabled: row.trackingEnabled !== false,
   };
 }
 
@@ -36,19 +43,33 @@ export default function Dashboard({ nav, user, streak }: Props) {
   });
   const [recentSessions, setRecentSessions] = useState<Session[]>([]);
   const [allSessions, setAllSessions] = useState<HeatmapSession[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [todayError, setTodayError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { sessions: result } = await window.electronAPI.getTodaySessions();
+        const today = await window.electronAPI.getTodaySessions();
         if (cancelled) return;
-        const rows = Array.isArray(result) ? result : [];
+        if (!today.ok) {
+          setLoadError(today.error ?? "Could not load today's sessions.");
+          setTodayError(true);
+          setTodayLoaded(true);
+          return;
+        }
+        const rows = Array.isArray(today.sessions) ? today.sessions : [];
         const totalMinutes = rows.reduce(
           (sum: number, session) => sum + (typeof session.durationMinutes === "number" ? session.durationMinutes : 0),
           0,
         );
-        const weightedFocusSum = rows.reduce((sum: number, session) => {
+        const scored = rows.filter((session) => session.trackingEnabled !== false && typeof session.focusScore === "number");
+        const scoredMinutes = scored.reduce(
+          (sum: number, session) => sum + (typeof session.durationMinutes === "number" ? session.durationMinutes : 0),
+          0,
+        );
+        const weightedFocusSum = scored.reduce((sum: number, session) => {
           const minutes = typeof session.durationMinutes === "number" ? session.durationMinutes : 0;
           const focus = typeof session.focusScore === "number" ? session.focusScore : 0;
           return sum + focus * minutes;
@@ -58,13 +79,16 @@ export default function Dashboard({ nav, user, streak }: Props) {
           0,
         );
         setStats({
-          focusPercentage: totalMinutes > 0 ? Math.round(weightedFocusSum / totalMinutes) : 0,
+          focusPercentage: scoredMinutes > 0 ? Math.round(weightedFocusSum / scoredMinutes) : 0,
           hoursStudied: totalMinutes / 60,
           coinsEarned,
         });
+        setTodayError(false);
+        setLoadError(null);
       } catch {
         if (!cancelled) {
-          setStats({ focusPercentage: 0, hoursStudied: 0, coinsEarned: 0 });
+          setLoadError("Could not load today's sessions.");
+          setTodayError(true);
         }
       } finally {
         if (!cancelled) setTodayLoaded(true);
@@ -73,24 +97,29 @@ export default function Dashboard({ nav, user, streak }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [user.id]);
+  }, [user.id, reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const result = await window.electronAPI.getSessions();
+        const [heatmap, recent] = await Promise.all([
+          window.electronAPI.getHeatmapSessions(),
+          window.electronAPI.getRecentSessions(5),
+        ]);
         if (cancelled) return;
-        const rows = Array.isArray(result.sessions) ? result.sessions : [];
-        setAllSessions(rows);
-        setRecentSessions(
-          rows
-            .slice(0, 5)
-            .map(asSession)
-            .filter((session): session is Session => session !== null),
-        );
+        if (!heatmap.ok || !recent.ok) {
+          setLoadError(heatmap.error ?? recent.error ?? "Could not load sessions.");
+          setAllSessions([]);
+          setRecentSessions([]);
+          return;
+        }
+        setAllSessions(Array.isArray(heatmap.sessions) ? heatmap.sessions : []);
+        const rows = Array.isArray(recent.sessions) ? recent.sessions : [];
+        setRecentSessions(rows.map(asSession).filter((session): session is Session => session !== null));
       } catch {
         if (!cancelled) {
+          setLoadError("Could not load sessions.");
           setAllSessions([]);
           setRecentSessions([]);
         }
@@ -101,19 +130,36 @@ export default function Dashboard({ nav, user, streak }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [user.id]);
+  }, [user.id, reloadKey]);
 
   const openHistory = () => nav("history");
 
   return (
     <div className="page">
-      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} />
+      <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       <div className={styles.dashboardContent}>
         <button className={styles.startSessionButton} onClick={() => nav("presession")}>
           Start session
         </button>
+        {loadError && (
+          <div className={styles.emptyState}>
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className={styles.recentLink}
+              onClick={() => {
+                setTodayLoaded(false);
+                setSessionsLoaded(false);
+                setTodayError(false);
+                setReloadKey((key) => key + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
         <div className={styles.dashboardCards}>
-          {todayLoaded ? (
+          {todayLoaded && !todayError ? (
             <>
               <DashboardStatCard
                 statName="Today's Focus Percentage"
@@ -131,33 +177,44 @@ export default function Dashboard({ nav, user, streak }: Props) {
                 onViewDetails={openHistory}
               />
             </>
-          ) : (
+          ) : todayError ? null : (
             <>
-              <Skeleton height={118} width="33%" />
-              <Skeleton height={118} width="33%" />
-              <Skeleton height={118} width="33%" />
+              <Skeleton height={118} />
+              <Skeleton height={118} />
+              <Skeleton height={118} />
             </>
           )}
         </div>
         {sessionsLoaded ? (
           <MonthHeatmap sessions={allSessions} />
         ) : (
-          <Skeleton height={280} />
+          <Skeleton height={170} />
         )}
         <div className={styles.recentSessions}>
-          <span>Recent Sessions</span>
+          <div className={styles.recentHead}>
+            <h2 className={styles.recentTitle}>Recent sessions</h2>
+            {recentSessions.length > 0 && (
+              <button type="button" className={styles.recentLink} onClick={openHistory}>
+                View history
+              </button>
+            )}
+          </div>
           {!sessionsLoaded ? (
             <>
-              <Skeleton height={90} />
-              <Skeleton height={90} />
-              <Skeleton height={90} />
+              <Skeleton height={68} />
+              <Skeleton height={68} />
+              <Skeleton height={68} />
             </>
           ) : recentSessions.length === 0 ? (
             <div className={styles.emptyState}>
-              No sessions yet. Start your first session to see it here!
+              No sessions yet. Start your first session to see it here.
             </div>
           ) : (
-            recentSessions.map((session) => <SessionItem key={session.sessionId} session={session} />)
+            <div className={styles.recentList}>
+              {recentSessions.map((session) => (
+                <SessionItem key={session.sessionId} session={session} />
+              ))}
+            </div>
           )}
         </div>
       </div>

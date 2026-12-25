@@ -18,11 +18,19 @@ const HEIGHT = 220;
 const PAD = { top: 16, right: 16, bottom: 32, left: 40 };
 
 function yMax(points: TrendPoint[], metric: TrendMetric): number {
-  if (metric !== "time") return 100;
-  const peak = Math.max(0, ...points.map((point) => point.minutes));
-  if (peak <= 0) return 30;
-  const step = peak <= 60 ? 15 : peak <= 180 ? 30 : 60;
-  return Math.ceil(peak / step) * step;
+  if (metric === "time") {
+    const peak = Math.max(0, ...points.map((point) => point.minutes));
+    if (peak <= 0) return 30;
+    const step = peak <= 60 ? 15 : peak <= 180 ? 30 : 60;
+    return Math.ceil(peak / step) * step;
+  }
+  if (metric === "coins") {
+    const peak = Math.max(0, ...points.map((point) => point.coins));
+    if (peak <= 0) return 20;
+    const step = peak <= 40 ? 10 : peak <= 100 ? 20 : 50;
+    return Math.ceil(peak / step) * step;
+  }
+  return 100;
 }
 
 function xLabel(key: string): string {
@@ -32,7 +40,13 @@ function xLabel(key: string): string {
 export default function TrendChart({ points, metric }: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const plotted = useMemo(() => {
-    if (metric === "time") return points.map((point, index) => ({ point, index, value: point.minutes }));
+    if (metric === "time" || metric === "coins") {
+      return points.map((point, index) => ({
+        point,
+        index,
+        value: metric === "time" ? point.minutes : point.coins,
+      }));
+    }
     return points
       .map((point, index) => ({ point, index, value: trendValue(point, metric) }))
       .filter((item): item is { point: TrendPoint; index: number; value: number } => item.value !== null);
@@ -75,7 +89,7 @@ export default function TrendChart({ points, metric }: Props) {
             <g key={tick}>
               <line className={styles.grid} x1={PAD.left} x2={WIDTH - PAD.right} y1={y} y2={y} />
               <text className={styles.axis} x={PAD.left - 8} y={y + 4} textAnchor="end">
-                {metric === "time" ? `${tick}m` : `${tick}`}
+                {metric === "time" ? `${tick}m` : metric === "coins" ? `${tick}` : `${tick}`}
               </text>
             </g>
           );

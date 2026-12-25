@@ -1,12 +1,12 @@
 # FlowState backend
 
-Phase 4 API: Cognito sign-in, profile, sessions, public profiles, follows, following leaderboard, and study squads. The Electron app reads the public stack outputs from `.env`.
+Phase 4 API: Cognito sign-in, profile, sessions, public profiles, follows, following leaderboard, study squads, and private avatars. The Electron app reads the public stack outputs from `.env`.
 
 This folder is self-contained. Install and test it from `backend/`. Do not add these packages to the root Electron app.
 
 ## Deploy from a Mac
 
-Install the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) and sign in with credentials that can create Cognito, API Gateway, Lambda, and DynamoDB resources.
+Install the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) and sign in with credentials that can create Cognito, API Gateway, Lambda, DynamoDB, and S3 resources.
 
 ```bash
 cd backend
@@ -26,7 +26,7 @@ When `sam deploy --guided` asks, use:
 
 `samconfig.toml` is local and should not be committed if it contains account details. The example file only sets `us-west-1`.
 
-After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, and the five table names.
+After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, the five table names, and `AvatarsBucketName`.
 
 Copy the three public outputs into the repo-root `.env` (see `.env.example`):
 
@@ -43,9 +43,10 @@ These values are public client config. Do not put AWS access keys in `.env`.
 Use region `us-west-1`.
 
 - Cognito: User pools, open `flowstate-dev`. The app client is `flowstate-desktop-dev`. Sign-in is email, and the client has no secret.
-- API Gateway: APIs, open the HTTP API from this stack. Routes are `GET /me`, `POST /me/username`, `PUT /me/subjects`, `PUT /me/todos`, `POST /sessions`, `GET /sessions`, `GET /users/{username}`, `POST /follows/{username}`, `DELETE /follows/{username}`, `GET /leaderboard/following`, `POST /squads`, `POST /squads/join`, `DELETE /squads/{squadId}/leave`, `GET /squads`, and `GET /squads/{squadId}/leaderboard`. Each route uses the Cognito JWT authorizer.
-- Lambda: Functions whose names start with the stack name. Each function has its own DynamoDB permissions.
+- API Gateway: APIs, open the HTTP API from this stack. Routes are `GET /me`, `DELETE /me`, `POST /me/username`, `PUT /me/subjects`, `PUT /me/todos`, `POST /me/avatar-upload-url`, `POST /me/avatar/confirm`, `DELETE /me/avatar`, `POST /sessions`, `GET /sessions`, `DELETE /sessions`, `GET /users/{username}`, `POST /follows/{username}`, `DELETE /follows/{username}`, `GET /leaderboard/following`, `POST /squads`, `POST /squads/join`, `DELETE /squads/{squadId}/leave`, `GET /squads`, and `GET /squads/{squadId}/leaderboard`. Each route uses the Cognito JWT authorizer.
+- Lambda: Functions whose names start with the stack name. Each function has its own DynamoDB permissions. Avatar Lambdas can only touch `avatars/*` in the private bucket.
 - DynamoDB: Tables `flowstate-users-v2-dev`, `flowstate-usernames-dev`, `flowstate-sessions-v2-dev`, `flowstate-follows-dev`, and `flowstate-groups-dev`. All are on-demand with encryption at rest.
+- S3: Bucket `flowstate-avatars-dev-<account>` is encrypted, blocks all public access, and stores only user-chosen 256×256 WebP photos under `avatars/{userId}/`.
 
 ## Local checks
 

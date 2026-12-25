@@ -1,0 +1,67 @@
+.line {
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--dark-purple);
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+.dotActive {
+  fill: currentColor;
+}
+
+.series0 {
+  stroke: var(--pink);
+  color: var(--pink);
+}
+
+.series1 {
+  stroke: var(--status-green);
+  color: var(--status-green);
+}
+
+.series2 {
+  stroke: var(--status-amber);
+  color: var(--status-amber);
+}
+
+.series3 {
+  stroke: var(--orange-cream);
+  color: var(--orange-cream);
+}
+
+.series4 {
+  stroke: #7aa2d6;
+  color: #7aa2d6;
+}
+
+.series5 {
+  stroke: #c084c8;
+  color: #c084c8;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--body-text);
+  font-size: 12px;
+  color: var(--orange-cream-70);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}

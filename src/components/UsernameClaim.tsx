@@ -6,25 +6,39 @@ import {
 } from "../leaderboard";
 import styles from "./UsernameClaim.module.css";
 
+const COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+
 type Props = {
   currentUsername: string | null;
   onClaimed: (username: string) => Promise<void> | void;
   compact?: boolean;
+  allowChange?: boolean;
+  usernameChangedAt?: string | null;
+  hideHandle?: boolean;
 };
 
-export default function UsernameClaim({ currentUsername, onClaimed, compact = false }: Props) {
+function cooldownCopy(changedAt: string | null | undefined): string | null {
+  if (!changedAt) return null;
+  const changed = Date.parse(changedAt);
+  if (!Number.isFinite(changed)) return null;
+  const available = changed + COOLDOWN_MS;
+  if (available <= Date.now()) return null;
+  return `You can change your username again on ${new Date(available).toLocaleDateString()}.`;
+}
+
+export default function UsernameClaim({
+  currentUsername,
+  onClaimed,
+  compact = false,
+  allowChange = false,
+  usernameChangedAt = null,
+  hideHandle = false,
+}: Props) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  if (currentUsername) {
-    return (
-      <div className={compact ? styles.compactClaimed : styles.claimed}>
-        <span className={styles.handle}>@{currentUsername}</span>
-        <span className={styles.helper}>This is the public name shown on leaderboards.</span>
-      </div>
-    );
-  }
+  const [editing, setEditing] = useState(false);
+  const blocked = cooldownCopy(usernameChangedAt);
 
   const submit = async () => {
     const checked = validateUsername(value);
@@ -41,6 +55,7 @@ export default function UsernameClaim({ currentUsername, onClaimed, compact = fa
         return;
       }
       setValue("");
+      setEditing(false);
       await onClaimed(checked.username);
     } catch (error) {
       setError(usernameClaimError(error instanceof Error ? error.message : String(error)));
@@ -49,12 +64,47 @@ export default function UsernameClaim({ currentUsername, onClaimed, compact = fa
     }
   };
 
+  if (currentUsername && !allowChange) {
+    return (
+      <div className={compact ? styles.compactClaimed : styles.claimed}>
+        {!hideHandle && <span className={styles.handle}>@{currentUsername}</span>}
+        <span className={styles.helper}>This is the public name shown on leaderboards.</span>
+      </div>
+    );
+  }
+
+  if (currentUsername && allowChange && !editing) {
+    return (
+      <div className={compact ? styles.compactClaimed : styles.claimed}>
+        {!hideHandle && <span className={styles.handle}>@{currentUsername}</span>}
+        <div className={styles.changeRow}>
+          <button
+            type="button"
+            className={styles.change}
+            onClick={() => setEditing(true)}
+            disabled={Boolean(blocked)}
+          >
+            Change username
+          </button>
+          <span className={styles.helper}>
+            {blocked ?? "Once every 2 weeks"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={compact ? styles.compact : styles.card}>
-      <div className={styles.copy}>
-        <strong className={styles.title}>Claim your public @username</strong>
-        <span className={styles.helper}>{USERNAME_HELP}</span>
-      </div>
+      {!compact && (
+        <div className={styles.copy}>
+          <strong className={styles.title}>
+            {currentUsername ? "Change your public @username" : "Claim your public @username"}
+          </strong>
+          <span className={styles.helper}>{USERNAME_HELP}</span>
+        </div>
+      )}
+      {compact && <span className={styles.helper}>{USERNAME_HELP}</span>}
       <div className={styles.row}>
         <input
           className={styles.input}
@@ -74,8 +124,13 @@ export default function UsernameClaim({ currentUsername, onClaimed, compact = fa
           }}
         />
         <button type="button" className={styles.claim} onClick={() => void submit()} disabled={saving}>
-          {saving ? "Claiming…" : "Claim"}
+          {saving ? (currentUsername ? "Saving…" : "Claiming…") : currentUsername ? "Save" : "Claim"}
         </button>
+        {currentUsername && (
+          <button type="button" className={styles.cancel} onClick={() => setEditing(false)} disabled={saving}>
+            Cancel
+          </button>
+        )}
       </div>
       {error && <p className={styles.error}>{error}</p>}
     </div>

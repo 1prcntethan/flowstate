@@ -1,12 +1,14 @@
-import styles from './NavBarTop.module.css'
+import Avatar from "./Avatar";
+import styles from "./NavBarTop.module.css";
 
 type Props = {
-  currentCoins: number
-  streak: number
-  userName: string
-}
+  currentCoins: number;
+  streak: number;
+  userName: string;
+  avatarUrl?: string | null;
+};
 
-export default function NavBarTop({ currentCoins, streak, userName }: Props) {
+export default function NavBarTop({ currentCoins, streak, userName, avatarUrl }: Props) {
   return (
     <nav className={styles.nav}>
       <div className={styles.left}>
@@ -15,9 +17,9 @@ export default function NavBarTop({ currentCoins, streak, userName }: Props) {
         <span>{currentCoins} coins</span>
       </div>
       <div className={styles.right}>
-        <img src="/PfpPlaceholder.png" alt="Profile picture" />
+        <Avatar name={userName} src={avatarUrl} size={36} />
         <span>{userName}</span>
       </div>
     </nav>
-  )
+  );
 }

@@ -16,7 +16,13 @@ type Props = {
   totalCaptures: number;
   breakMinutes: number;
   todos: TodoItem[];
+  trackingEnabled?: boolean;
   streak: number;
+  saveError?: string | null;
+  saving?: boolean;
+  saved?: boolean;
+  onRetrySave?: () => void;
+  onCarryChange?: (carryIncomplete: boolean) => void;
 };
 
 export default function SessionEnd({
@@ -31,22 +37,31 @@ export default function SessionEnd({
   totalCaptures,
   breakMinutes,
   todos,
+  trackingEnabled = true,
   streak,
+  saveError = null,
+  saving = false,
+  saved = true,
+  onRetrySave,
+  onCarryChange,
 }: Props) {
   const [carryIncomplete, setCarryIncomplete] = useState(false);
 
   const completedCount = todos.filter((t) => isTodoDone(t)).length;
   const incompleteCount = todos.length - completedCount;
   const focusPoints = pointsEarned + breakPenalty;
+  const untracked = !trackingEnabled;
+  const canLeave = saved && !saving && !saveError;
 
-  const headline =
-    noData || focusScore === null
-      ? "No data"
-      : focusScore >= 90
+  const headline = noData || (focusScore === null && !untracked)
+    ? "No data"
+    : untracked
+      ? "Session saved"
+      : (focusScore ?? 0) >= 90
         ? "Amazing session!"
-        : focusScore >= 75
+        : (focusScore ?? 0) >= 75
           ? "Great session!"
-          : focusScore >= 60
+          : (focusScore ?? 0) >= 60
             ? "Good effort!"
             : "Keep going!";
 
@@ -85,7 +100,7 @@ export default function SessionEnd({
       <div className={styles.scrollArea}>
         {/* ── Card graphic ── */}
         <div className={styles.cardWrap}>
-          {noData || focusScore === null ? (
+          {noData || untracked || focusScore === null ? (
             <span className={styles.sessionAmber}>—</span>
           ) : (
             returnGrade(focusScore)
@@ -97,7 +112,9 @@ export default function SessionEnd({
         <p className={styles.subline}>
           {noData
             ? "No focus checks were recorded, so this session does not change your score, coins, or streak."
-            : `${subject}—${durationMinutes} minutes`}
+            : untracked
+              ? `${subject}—${durationMinutes} minutes. Tracking was off, so coins are sharply reduced.`
+              : `${subject}—${durationMinutes} minutes`}
         </p>
 
         {/* ── Points ── */}
@@ -119,7 +136,7 @@ export default function SessionEnd({
           </div>
           <div className={styles.statCard}>
             <span className={styles.statValue}>
-              {noData || focusScore === null ? "—" : `${focusScore}%`}
+              {noData || untracked || focusScore === null ? "—" : `${focusScore}%`}
             </span>
             <span className={styles.statLabel}>Focus</span>
           </div>
@@ -168,35 +185,28 @@ export default function SessionEnd({
               <input
                 type="checkbox"
                 checked={carryIncomplete}
-                onChange={(e) => setCarryIncomplete(e.target.checked)}
+                onChange={(e) => {
+                  setCarryIncomplete(e.target.checked);
+                  onCarryChange?.(e.target.checked);
+                }}
               />
               <span className={styles.slider} />
             </label>
           </div>
         )}
 
+        {saveError && (
+          <div className={styles.saveError}>
+            <p>{saveError}</p>
+            <button type="button" className={styles.retryBtn} onClick={onRetrySave} disabled={saving}>
+              {saving ? "Saving…" : "Try saving again"}
+            </button>
+          </div>
+        )}
+
         {/* ── Actions ── */}
-        <button className={styles.dashBtn} onClick={() => nav("dashboard")}>
-          Back to dashboard
-        </button>
-        <button className={styles.shareBtn}>
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="18" cy="5" r="3" />
-            <circle cx="6" cy="12" r="3" />
-            <circle cx="18" cy="19" r="3" />
-            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-          </svg>
-          Share session
+        <button className={styles.dashBtn} onClick={() => nav("dashboard")} disabled={!canLeave}>
+          {saving ? "Saving…" : saveError ? "Save this session to continue" : "Back to dashboard"}
         </button>
 
         <div style={{ height: 32 }} />

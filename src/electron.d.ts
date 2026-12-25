@@ -53,6 +53,9 @@ declare interface Window {
     signIn: (email: string, password: string) => Promise<{ email: string }>;
     getSession: () => Promise<{ email: string; sub: string; hasSession: boolean } | null>;
     signOut: () => Promise<void>;
+    forgotPassword: (email: string) => Promise<void>;
+    confirmPassword: (email: string, code: string, password: string) => Promise<void>;
+    openExternal: (url: string) => Promise<void>;
     getOnboardingCompleted: (userId: string) => Promise<boolean>;
     setOnboardingCompleted: (userId: string) => Promise<void>;
     getPlatform: () => Promise<NodeJS.Platform>;
@@ -71,6 +74,18 @@ declare interface Window {
       length: number,
     ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
     getSessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    getSessionsPage: (
+      limit?: number,
+      nextToken?: string | null,
+      span?: { startKey: string; endKey: string } | null,
+    ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; nextToken: string | null; error?: string }>;
+    getSessionsInRange: (
+      startKey: string,
+      endKey: string,
+    ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    getHeatmapSessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
+    deleteSessionHistory: () => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    deleteAccount: () => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
     getTodaySessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
     updateUserSubjects: (
       subjects: string[],
@@ -100,6 +115,27 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
+        avatarUrl: string | null;
+      }>;
+      error?: string;
+    }>;
+    getFollowersLeaderboard: () => Promise<{
+      ok: boolean;
+      entries: Array<{
+        username: string | null;
+        todayMinutes: number;
+        weekMinutes: number;
+        streak: number;
+        studiedToday: boolean;
+        lastStudiedAt: string | null;
+        isSelf: boolean;
+        isFollowing: boolean;
+        dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
+        recentSubjects: string[];
+        subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
+        avatarUrl: string | null;
       }>;
       error?: string;
     }>;
@@ -161,9 +197,15 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
+        avatarUrl: string | null;
       }>;
       error?: string;
     }>;
+    saveAvatar: (
+      bytes: ArrayBuffer,
+    ) => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
+    deleteAvatar: () => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
     getIdleTime: () => Promise<number>;
     getAllowedApps: () => Promise<string[]>;
     setAllowedApps: (apps: string[]) => Promise<string[]>;

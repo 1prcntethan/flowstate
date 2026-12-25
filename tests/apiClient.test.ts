@@ -65,13 +65,11 @@ describe("api client", () => {
   });
 
   it("posts only aggregate session fields", async () => {
-    fetchMock
-      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ streak: 2 }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({ session: {}, profile: { coins: 8 } }),
-      });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ session: {}, profile: { coins: 8 } }),
+    });
     const { saveSession, sessionWriteBody } = await import("../src/main/apiClient");
     const body = sessionWriteBody(
       {
@@ -84,19 +82,25 @@ describe("api client", () => {
         ocrText: "secret",
         focusedApp: "Notes",
         userId: "attacker",
+        endedAt: "2026-12-20T18:00:00.000Z",
+        startedAt: "2026-12-20T17:35:00.000Z",
+        clientSessionId: "session-1",
       },
       new Date("2026-12-20T18:00:00"),
-      2,
     );
     expect(body).toEqual({
       durationMinutes: 25,
       subject: "Calculus",
+      subjects: ["Calculus"],
       onTaskPercent: 91,
-      coinsDelta: 8,
-      newStreak: 2,
       todayKey: localDayKey(new Date("2026-12-20T18:00:00")),
       weekKey: isoWeekKey(new Date("2026-12-20T18:00:00")),
       completedTodosCount: 2,
+      endedAt: "2026-12-20T18:00:00.000Z",
+      startedAt: "2026-12-20T17:35:00.000Z",
+      clientSessionId: "session-1",
+      trackingEnabled: true,
+      noData: false,
     });
     expect(JSON.stringify(body)).not.toContain("screenshot");
     expect(JSON.stringify(body)).not.toContain("ocrText");
@@ -114,7 +118,7 @@ describe("api client", () => {
       focusedApp: "Notes",
     });
     expect(saved.ok).toBe(true);
-    const post = fetchMock.mock.calls[1] as [string, RequestInit];
+    const post = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(post[0]).toContain("/sessions");
     const sent = JSON.parse(String(post[1].body)) as Record<string, unknown>;
     expect(sent.screenshot).toBeUndefined();
@@ -122,6 +126,86 @@ describe("api client", () => {
     expect(sent.focusedApp).toBeUndefined();
     expect(sent.userId).toBeUndefined();
     expect(sent.subject).toBe("Calculus");
+  });
+
+  it("keys the session day from endedAt, not the save clock", async () => {
+    const { sessionWriteBody } = await import("../src/main/apiClient");
+    const endedAt = "2026-12-20T07:50:00.000Z";
+    const body = sessionWriteBody(
+      {
+        subject: "Calculus",
+        durationMinutes: 25,
+        focusScore: 91,
+        endedAt,
+      },
+      new Date("2026-12-21T08:10:00"),
+    );
+    expect(body.todayKey).toBe(localDayKey(new Date(endedAt)));
+    expect(body.weekKey).toBe(isoWeekKey(new Date(endedAt)));
+  });
+
+  it("writes no-data sessions without a focus score", async () => {
+    const { sessionWriteBody, toClientSession } = await import("../src/main/apiClient");
+    const body = sessionWriteBody({
+      subject: "Calculus",
+      durationMinutes: 20,
+      focusScore: null,
+      noData: true,
+      trackingEnabled: true,
+      endedAt: "2026-12-20T18:00:00.000Z",
+      startedAt: "2026-12-20T17:40:00.000Z",
+    });
+    expect(body).toMatchObject({ noData: true, onTaskPercent: 0, trackingEnabled: true });
+    expect(
+      toClientSession({
+        sessionId: "SESSION#2026-12-20T18:00:00.000Z",
+        durationMinutes: 20,
+        onTaskPercent: 0,
+        coinsDelta: 0,
+        trackingEnabled: true,
+        noData: true,
+      }),
+    ).toMatchObject({ focusScore: null, noData: true, pointsEarned: 0 });
+  });
+
+  it("uploads avatar bytes to the presigned URL and confirms with the key", async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            uploadUrl: "https://avatars.example/put",
+            key: "avatars/user-sub-1/1.webp",
+            contentType: "image/webp",
+            maxBytes: 102400,
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ avatarUrl: "https://avatars.example/get", avatarKey: "avatars/user-sub-1/1.webp" }),
+      });
+    const { saveAvatar } = await import("../src/main/apiClient");
+    const result = await saveAvatar(new Uint8Array(32).fill(1));
+    expect(result.ok).toBe(true);
+    const presign = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(presign[0]).toContain("/me/avatar-upload-url");
+    expect(presign[1].body).toBeUndefined();
+    const put = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(put[0]).toBe("https://avatars.example/put");
+    expect(put[1].method).toBe("PUT");
+    expect((put[1].headers as Record<string, string>)["Content-Type"]).toBe("image/webp");
+    expect(put[1].headers).not.toHaveProperty("Authorization");
+    const confirm = fetchMock.mock.calls[2] as [string, RequestInit];
+    expect(confirm[0]).toContain("/me/avatar/confirm");
+    expect(JSON.parse(String(confirm[1].body))).toEqual({ key: "avatars/user-sub-1/1.webp" });
+    expect(JSON.stringify(confirm[1].body)).not.toContain("image");
   });
 
   it("returns a clear error when the API is unconfigured or offline", async () => {

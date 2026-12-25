@@ -1,5 +1,6 @@
 import styles from "./SessionItem.module.css";
 import type { Session } from "../types";
+import { focusGrade, gradeTone } from "../history";
 
 function sessionTimestamp(sessionId: string): Date {
   return new Date(sessionId.replace("SESSION#", ""));
@@ -7,71 +8,49 @@ function sessionTimestamp(sessionId: string): Date {
 
 function formatRelativeTime(date: Date): string {
   const diffMs = Date.now() - date.getTime();
-  const diffMins = Math.round(diffMs / 60000);
+  const diffMins = Math.max(0, Math.round(diffMs / 60000));
+  if (diffMins < 1) return "Just now";
   if (diffMins < 60) return `${diffMins}m ago`;
   const diffHours = Math.round(diffMins / 60);
   if (diffHours < 24) return `${diffHours}h ago`;
   const diffDays = Math.round(diffHours / 24);
+  if (diffDays === 1) return "Yesterday";
   return `${diffDays}d ago`;
 }
 
-function durationHours(minutes: number): number {
-  return Math.floor(minutes / 60);
-}
-
-function durationExtra(minutes: number): number {
-  return minutes % 60;
-}
-
-function returnGrade(score: number) {
-  if (score >= 97) {
-    return <span className={styles.sessionGreen}>A+</span>;
-  } else if (score >= 93) {
-    return <span className={styles.sessionGreen}>A</span>;
-  } else if (score >= 90) {
-    return <span className={styles.sessionGreen}>A-</span>;
-  } else if (score >= 87) {
-    return <span className={styles.sessionAmber}>B+</span>;
-  } else if (score >= 83) {
-    return <span className={styles.sessionAmber}>B</span>;
-  } else if (score >= 80) {
-    return <span className={styles.sessionAmber}>B-</span>;
-  } else if (score >= 77) {
-    return <span className={styles.sessionAmber}>C+</span>;
-  } else if (score >= 73) {
-    return <span className={styles.sessionAmber}>C</span>;
-  } else if (score >= 70) {
-    return <span className={styles.sessionAmber}>C-</span>;
-  } else if (score >= 67) {
-    return <span className={styles.sessionRed}>D+</span>;
-  } else if (score >= 63) {
-    return <span className={styles.sessionRed}>D</span>;
-  } else if (score >= 60) {
-    return <span className={styles.sessionRed}>D-</span>;
-  } else {
-    return <span className={styles.sessionRed}>F</span>;
-  }
+function formatDuration(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(safe / 60);
+  const rest = safe % 60;
+  if (hours === 0) return `${rest}m`;
+  if (rest === 0) return `${hours}h`;
+  return `${hours}h ${rest}m`;
 }
 
 export function SessionItem({ session }: { session: Session }) {
   const time = sessionTimestamp(session.sessionId);
+  const scored = session.focusScore !== null;
+  const tone = scored ? gradeTone(session.focusScore ?? 0) : "amber";
+  const gradeClass =
+    tone === "green" ? styles.gradeGreen : tone === "amber" ? styles.gradeAmber : styles.gradeRed;
+  const subject = session.subject.trim() || "Untitled session";
+  const unscoredLabel = session.noData || session.trackingEnabled !== false ? "No checks" : "Tracking off";
+
   return (
-    <div className={styles.sessionItem}>
-      <div className={styles.sessionItemLeft}>
-        {returnGrade(session.focusScore)}
-        <span className={styles.focusScore}>{session.focusScore}% focus</span>
-      </div>
-      <div className={styles.sessionItemMid}>
-        <span className={styles.sessionSubject}>{session.subject}</span>
-        <span className={styles.sessionDuration}>
-          {durationHours(session.durationMinutes)}h{" "}
-          {durationExtra(session.durationMinutes)}m
+    <article className={styles.sessionItem}>
+      <span className={`${styles.grade} ${gradeClass}`} title={scored ? `${session.focusScore}% focus` : unscoredLabel}>
+        {scored ? focusGrade(session.focusScore ?? 0) : "—"}
+      </span>
+      <div className={styles.main}>
+        <span className={styles.subject}>{subject}</span>
+        <span className={styles.meta}>
+          {formatDuration(session.durationMinutes)} · {scored ? `${session.focusScore}% focus` : unscoredLabel}
         </span>
       </div>
-      <div className={styles.sessionItemRight}>
-        <span className={styles.sessionCoins}>+{session.pointsEarned} coins</span>
-        <span className={styles.sessionTime}>{formatRelativeTime(time)}</span>
+      <div className={styles.side}>
+        <span className={styles.coins}>+{session.pointsEarned}</span>
+        <span className={styles.time}>{formatRelativeTime(time)}</span>
       </div>
-    </div>
+    </article>
   );
 }

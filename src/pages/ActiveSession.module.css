@@ -47,6 +47,37 @@
   height: 40px;
 }
 
+.startError {
+  position: fixed;
+  top: 100px;
+  left: 20px;
+  right: 20px;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--status-red);
+  border-radius: 10px;
+  background: var(--dark-purple);
+  color: var(--orange-cream);
+  font-family: var(--body-text, sans-serif);
+  font-size: 13px;
+}
+
+.startRetry {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid var(--orange-cream-30);
+  border-radius: 8px;
+  color: var(--orange-cream);
+  font-size: 13px;
+  font-family: var(--body-text, sans-serif);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
 .headerButtons {
   display: flex;
   gap: 12px;
@@ -125,9 +156,9 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
-  height: 32px;
+  height: 36px;
   margin-top: 6px;
 }
 
@@ -152,10 +183,12 @@
   flex-shrink: 0;
 }
 .timerDisplayCollapsed {
-  font-size: 36px;
-  width: 100px;
-  align-items: center;
-  line-height: default;
+  font-size: 32px;
+  width: auto;
+  min-width: 5.2ch;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .timerLabel {
@@ -186,6 +219,7 @@
 .inlineBar {
   display: none;
   flex: 1;
+  min-width: 0;
   align-items: center;
 }
 .inlineBarVisible {
@@ -253,6 +287,7 @@
 }
 .sessionSubtitleCollapsed {
   font-size: 12px;
+  align-self: flex-start;
 }
 
 .checkerLine {

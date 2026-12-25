@@ -25,6 +25,8 @@ const emptyRollups = {
   dailyRollup: {},
   recentSubjects: [] as string[],
   subjectMinutes: {},
+  subjectDaily: {},
+  avatarUrl: null as string | null,
 };
 
 const rows: LeaderboardEntry[] = [
@@ -130,14 +132,24 @@ describe("leaderboard display helpers", () => {
       followerCount: 3,
       followingCount: 1,
       isFollowing: true,
+      followsYou: false,
       isSelf: false,
       dailyRollup: {},
       recentSubjects: [],
       subjectMinutes: {},
+      subjectDaily: {},
+      avatarUrl: null,
     });
     expect(JSON.stringify(profile)).not.toContain("maya@example.com");
     expect(JSON.stringify(profile)).not.toContain("secret");
     expect(JSON.stringify(profile)).not.toContain("user-sub-2");
+    expect(profile?.avatarUrl).toBeNull();
+    const withPhoto = readPublicProfile({
+      username: "Maya",
+      avatarUrl: "https://avatars.example/maya.webp",
+    });
+    expect(withPhoto?.avatarUrl).toBe("https://avatars.example/maya.webp");
+    expect(readPublicProfile({ username: "Maya", avatarUrl: "http://insecure.example/x" })?.avatarUrl).toBeNull();
 
     const entry = readLeaderboardEntry({
       username: "ethan",
@@ -187,15 +199,16 @@ describe("leaderboard display helpers", () => {
 });
 
 describe("bottom nav", () => {
-  it("opens Squads, hides Collection, and keeps History wired", () => {
+  it("opens Social, hides Collection, and keeps History wired", () => {
     const html = renderToStaticMarkup(
       createElement(NavBarBottom, {
         nav: () => undefined,
         current: "leaderboard",
       }),
     );
-    expect(html).toContain("Squads");
+    expect(html).toContain("Social");
     expect(html).toContain("History");
+    expect(html).not.toContain("Squads");
     expect(html).not.toContain("Leaderboard");
     expect(html).not.toContain("Coming soon");
     expect(html).not.toContain('aria-disabled="true"');

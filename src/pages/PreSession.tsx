@@ -1,6 +1,13 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { SessionConfig, BreakMode } from "../types";
-import { addSubject, addTodo, listIssueMessage, withOrder, type TodoItem } from "../todos";
+import {
+  addSubject,
+  addTodo,
+  listIssueMessage,
+  resetTodosForNextSession,
+  withOrder,
+  type TodoItem,
+} from "../todos";
 import type { Page } from "../App";
 import styles from "./PreSession.module.css";
 
@@ -8,7 +15,9 @@ type Props = {
   nav: (p: Page) => void;
   onStart: (config: SessionConfig) => void;
   subjects: string[];
-  setSubjects: React.Dispatch<React.SetStateAction<string[]>>;
+  setSubjects: (update: React.SetStateAction<string[]>) => Promise<boolean> | void;
+  initialTodos?: TodoItem[];
+  onTodosChange?: (todos: TodoItem[]) => Promise<boolean> | void;
 };
 
 export default function PreSession({
@@ -16,6 +25,8 @@ export default function PreSession({
   onStart,
   subjects,
   setSubjects,
+  initialTodos = [],
+  onTodosChange,
 }: Props) {
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [showSubjectInput, setShowSubjectInput] = useState(false);
@@ -26,24 +37,33 @@ export default function PreSession({
   const [showCustomDuration, setShowCustomDuration] = useState(false);
 
   const [breakMode, setBreakMode] = useState<BreakMode>("manual");
-  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [todos, setTodos] = useState<TodoItem[]>(() => resetTodosForNextSession(initialTodos));
   const [todoInput, setTodoInput] = useState("");
   const [listError, setListError] = useState<string | null>(null);
+  const [todoSaveError, setTodoSaveError] = useState<string | null>(null);
   const [trackingEnabled, setTracking] = useState(true);
+
+  useEffect(() => {
+    setTodos(resetTodosForNextSession(initialTodos));
+  }, [initialTodos]);
 
   // drag state
   const dragItem = useRef<number | null>(null);
   const dragOverItem = useRef<number | null>(null);
 
   // --- subject ---
-  const handleAddSubject = () => {
+  const handleAddSubject = async () => {
     const result = addSubject(subjects, subjectInput);
     if (!result.ok) {
       if (result.reason !== "duplicate") setListError(listIssueMessage(result.reason, "subject"));
       return;
     }
     const added = result.subjects[result.subjects.length - 1];
-    setSubjects(result.subjects);
+    const saved = await setSubjects(result.subjects);
+    if (saved === false) {
+      setListError("Could not save subjects. Check your connection and try again.");
+      return;
+    }
     if (added) setSelectedSubjects((prev) => [...prev, added]);
     setSubjectInput("");
     setShowSubjectInput(false);
@@ -64,11 +84,29 @@ export default function PreSession({
       return;
     }
     setTodos(result.todos);
+    void persistTodos(result.todos);
     setTodoInput("");
     setListError(null);
   };
 
-  const removeTodo = (id: string) => setTodos(todos.filter((t) => t.id !== id));
+  const persistTodos = async (next: TodoItem[]) => {
+    try {
+      const saved = await onTodosChange?.(next);
+      if (saved === false) {
+        setTodoSaveError("Could not save tasks. Check your connection and try again.");
+        return;
+      }
+      setTodoSaveError(null);
+    } catch {
+      setTodoSaveError("Could not save tasks. Check your connection and try again.");
+    }
+  };
+
+  const removeTodo = (id: string) => {
+    const next = todos.filter((t) => t.id !== id);
+    setTodos(next);
+    void persistTodos(next);
+  };
 
   // drag and drop
   const handleDragStart = (index: number) => {
@@ -83,7 +121,9 @@ export default function PreSession({
     const dragged = updated.splice(dragItem.current, 1)[0];
     if (!dragged) return;
     updated.splice(dragOverItem.current, 0, dragged);
-    setTodos(withOrder(updated));
+    const next = withOrder(updated);
+    setTodos(next);
+    void persistTodos(next);
     dragItem.current = null;
     dragOverItem.current = null;
   };
@@ -97,11 +137,13 @@ export default function PreSession({
   const handleStart = () => {
     const config: SessionConfig = {
       subject: selectedSubjects.join(", "),
+      subjects: selectedSubjects,
       durationMinutes: getFinalDuration(),
       breakMode,
       todos: withOrder(todos),
       trackingEnabled,
     };
+    void persistTodos(config.todos);
     onStart(config);
     nav("session");
   };
@@ -301,7 +343,7 @@ export default function PreSession({
               <div className={styles.toggleText}>
                 <span className={styles.toggleTitle}>Track my screen</span>
                 <span className={styles.toggleDesc}>
-                  Focus tracking earns you coins based on your focus score.
+                  Focus tracking earns full coins. Turning it off still saves the session, but coins are sharply reduced.
                 </span>
               </div>
             </div>
@@ -318,6 +360,7 @@ export default function PreSession({
 
         {/* START */}
         {listError && <span className={styles.breakText}>{listError}</span>}
+        {todoSaveError && <span className={styles.breakText}>{todoSaveError}</span>}
         <button
           className={styles.startButton}
           onClick={handleStart}

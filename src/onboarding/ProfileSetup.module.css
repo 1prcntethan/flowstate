@@ -10,7 +10,20 @@
   font-size: 1.7rem;
   color: var(--orange-cream);
   letter-spacing: 0.05em;
-  margin-bottom: 1.8rem;
+  margin-bottom: 0.5rem;
+}
+
+.lead {
+  font-family: var(--body-text);
+  font-size: 0.88rem;
+  color: var(--orange-cream-60);
+  margin-bottom: 1.6rem;
+  line-height: 1.5;
+}
+
+.claimWrap {
+  text-align: left;
+  margin-bottom: 1.6rem;
 }
 
 .hiddenInput { display: none; }
@@ -123,4 +136,16 @@
   font-size: 15px;
   cursor: pointer;
   margin-top: 24px;
+}
+
+.finishBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.errorText {
+  font-family: var(--body-text);
+  font-size: 0.82rem;
+  color: #e38c8c;
+  margin-top: 12px;
 }

@@ -1,10 +1,15 @@
 import type { ApiEvent } from "../auth";
+import { s3AvatarStore, signedAvatarUrl, type AvatarStore } from "../avatars";
 import { badRequest, forbidden, json, notFound, type ApiResult } from "../http";
 import { leaderboardRow, loadProfiles, memberKey, readPeriodKeys, sortLeaderboard } from "../social";
 import { dynamoStore, tableNames, type Store } from "../store";
 import { requireCaller } from "./shared";
 
-export async function handleSquadLeaderboard(event: ApiEvent, store: Store): Promise<ApiResult> {
+export async function handleSquadLeaderboard(
+  event: ApiEvent,
+  store: Store,
+  avatars: AvatarStore = s3AvatarStore(),
+): Promise<ApiResult> {
   const caller = requireCaller(event, {});
   if (!("userId" in caller)) return caller;
   const keys = readPeriodKeys(event);
@@ -23,7 +28,14 @@ export async function handleSquadLeaderboard(event: ApiEvent, store: Store): Pro
     store,
     members.map((row) => String(row.userId)),
   );
-  const rows = sortLeaderboard(profiles.map((profile) => leaderboardRow(profile, caller.userId, keys.todayKey, keys.weekKey)));
+  const rows = sortLeaderboard(
+    await Promise.all(
+      profiles.map(async (profile) => ({
+        ...leaderboardRow(profile, caller.userId, keys.todayKey, keys.weekKey),
+        avatarUrl: await signedAvatarUrl(avatars, profile.avatarKey),
+      })),
+    ),
+  );
   return json(200, {
     squad: {
       squadId,

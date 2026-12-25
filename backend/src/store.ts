@@ -42,6 +42,7 @@ export interface Store {
   update(table: string, key: Item, values: Item): Promise<void>;
   querySessions(input: QueryInput): Promise<{ items: Item[]; lastKey?: Item }>;
   queryFollows(table: string, followerId: string): Promise<Item[]>;
+  queryFollowers(table: string, followeeId: string): Promise<Item[]>;
   queryUserGroups(table: string, userId: string): Promise<Item[]>;
   queryGroupItems(table: string, groupId: string, prefix?: string): Promise<Item[]>;
   queryInvite(table: string, inviteCode: string): Promise<Item | undefined>;
@@ -136,6 +137,14 @@ export function dynamoStore(): Store {
         TableName: table,
         KeyConditionExpression: "followerId = :f",
         ExpressionAttributeValues: { ":f": followerId },
+      });
+    },
+    async queryFollowers(table, followeeId) {
+      return queryAll(doc, {
+        TableName: table,
+        IndexName: "followeeId-index",
+        KeyConditionExpression: "followeeId = :f",
+        ExpressionAttributeValues: { ":f": followeeId },
       });
     },
     async queryUserGroups(table, userId) {

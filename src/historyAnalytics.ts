@@ -2,7 +2,9 @@ import { localDayKey, streakFromLocalDays } from "./localDay";
 import { focusGrade, sessionDate, type HistorySession } from "./history";
 
 export type HistoryWindow = "7D" | "30D" | "All";
-export type TrendMetric = "time" | "focus" | "grade";
+export type TrendMetric = "time" | "focus" | "grade" | "coins";
+export const HISTORY_RETENTION_DAYS = 365;
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export type AnalyticsSummary = {
   totalMinutes: number;
@@ -11,6 +13,7 @@ export type AnalyticsSummary = {
   averageGradeScore: number;
   streak: number;
   sessionCount: number;
+  coinsEarned: number;
 };
 
 export type TrendPoint = {
@@ -19,6 +22,7 @@ export type TrendPoint = {
   focus: number | null;
   grade: string | null;
   sessionCount: number;
+  coins: number;
 };
 
 export type SubjectShare = {
@@ -62,37 +66,84 @@ export function eachDayKey(start: string, end: string): string[] {
   return keys;
 }
 
-export function windowStartKey(window: HistoryWindow, now: Date): string | null {
+export function historyWindowDays(window: HistoryWindow): number | null {
   if (window === "All") return null;
+  return window === "7D" ? 7 : 30;
+}
+
+export function historyWindowEndKey(window: HistoryWindow, now: Date, offset = 0): string {
   const today = localDayKey(now);
-  return shiftDayKey(today, window === "7D" ? -6 : -29);
+  const days = historyWindowDays(window);
+  if (days === null) return today;
+  return shiftDayKey(today, -Math.max(0, offset) * days);
+}
+
+export function windowStartKey(window: HistoryWindow, now: Date, offset = 0): string | null {
+  const today = localDayKey(now);
+  const days = historyWindowDays(window);
+  if (days === null) return shiftDayKey(today, -(HISTORY_RETENTION_DAYS - 1));
+  return shiftDayKey(historyWindowEndKey(window, now, offset), -(days - 1));
+}
+
+export function historyFetchSpan(
+  window: HistoryWindow,
+  now: Date,
+  offset = 0,
+): { startKey: string; endKey: string } {
+  const endKey = historyWindowEndKey(window, now, offset);
+  const startKey = windowStartKey(window, now, offset) ?? endKey;
+  return { startKey, endKey };
+}
+
+export function canPageHistoryWindow(
+  window: HistoryWindow,
+  now: Date,
+  offset: number,
+): { prev: boolean; next: boolean } {
+  if (window === "All") return { prev: false, next: false };
+  const nextStart = windowStartKey(window, now, offset + 1);
+  const earliest = shiftDayKey(localDayKey(now), -(HISTORY_RETENTION_DAYS - 1));
+  return {
+    prev: Boolean(nextStart && nextStart >= earliest),
+    next: offset > 0,
+  };
+}
+
+export function formatDayRange(startKey: string, endKey: string): string {
+  const start = parseDay(startKey);
+  const end = parseDay(endKey);
+  const left = `${SHORT_MONTHS[start.getMonth()]} ${start.getDate()}`;
+  const right = `${SHORT_MONTHS[end.getMonth()]} ${end.getDate()}`;
+  if (start.getFullYear() !== end.getFullYear()) {
+    return `${left}, ${start.getFullYear()} – ${right}, ${end.getFullYear()}`;
+  }
+  return `${left} – ${right}`;
 }
 
 export function filterSessionsByWindow(
   sessions: readonly HistorySession[],
   window: HistoryWindow,
   now: Date,
+  offset = 0,
 ): HistorySession[] {
-  const today = localDayKey(now);
-  const start = windowStartKey(window, now);
+  const end = historyWindowEndKey(window, now, offset);
+  const start = windowStartKey(window, now, offset);
   return sessions.filter((session) => {
     const day = historySessionDay(session);
-    if (!day || day > today) return false;
+    if (!day || day > end) return false;
     return start === null || day >= start;
   });
 }
 
+function scoredSessions(sessions: readonly HistorySession[]): HistorySession[] {
+  return sessions.filter((session) => session.durationMinutes > 0 && session.focusScore !== null);
+}
+
 export function weightedAverageFocus(sessions: readonly HistorySession[]): number {
-  const totalMinutes = sessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
-  if (sessions.length === 0) return 0;
-  if (totalMinutes <= 0) {
-    const sum = sessions.reduce((total, session) => total + session.focusScore, 0);
-    return Math.round(sum / sessions.length);
-  }
-  const weighted = sessions.reduce(
-    (sum, session) => sum + session.focusScore * Math.max(0, session.durationMinutes),
-    0,
-  );
+  const scored = scoredSessions(sessions);
+  const totalMinutes = scored.reduce((sum, session) => sum + session.durationMinutes, 0);
+  if (scored.length === 0 || totalMinutes <= 0) return 0;
+  const weighted = scored.reduce((sum, session) => sum + (session.focusScore ?? 0) * session.durationMinutes, 0);
   return Math.round(weighted / totalMinutes);
 }
 
@@ -101,7 +152,9 @@ export function summarizeAnalytics(
   allSessions: readonly HistorySession[],
   now: Date,
 ): AnalyticsSummary {
-  const totalMinutes = windowSessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
+  const scored = scoredSessions(windowSessions);
+  const totalMinutes = scored.reduce((sum, session) => sum + session.durationMinutes, 0);
+  const coinsEarned = windowSessions.reduce((sum, session) => sum + Math.max(0, session.pointsEarned), 0);
   const averageFocus = weightedAverageFocus(windowSessions);
   const days = allSessions
     .map(historySessionDay)
@@ -109,10 +162,11 @@ export function summarizeAnalytics(
   return {
     totalMinutes,
     averageFocus,
-    averageGrade: windowSessions.length === 0 ? "—" : focusGrade(averageFocus),
+    averageGrade: scored.length === 0 ? "—" : focusGrade(averageFocus),
     averageGradeScore: averageFocus,
     streak: streakFromLocalDays(days, now),
     sessionCount: windowSessions.length,
+    coinsEarned,
   };
 }
 
@@ -120,9 +174,10 @@ export function buildDailyTrend(
   sessions: readonly HistorySession[],
   window: HistoryWindow,
   now: Date,
+  offset = 0,
 ): TrendPoint[] {
-  const today = localDayKey(now);
-  const windowed = filterSessionsByWindow(sessions, window, now);
+  const end = historyWindowEndKey(window, now, offset);
+  const windowed = filterSessionsByWindow(sessions, window, now, offset);
   const buckets = new Map<string, HistorySession[]>();
   for (const session of windowed) {
     const day = historySessionDay(session);
@@ -132,22 +187,24 @@ export function buildDailyTrend(
     buckets.set(day, list);
   }
 
-  let start = windowStartKey(window, now);
+  let start = window === "All" ? null : windowStartKey(window, now, offset);
   if (start === null) {
     const days = [...buckets.keys()].sort();
-    start = days[0] ?? today;
+    start = days[0] ?? end;
   }
 
-  return eachDayKey(start, today).map((key) => {
+  return eachDayKey(start, end).map((key) => {
     const daySessions = buckets.get(key) ?? [];
     const minutes = daySessions.reduce((sum, session) => sum + Math.max(0, session.durationMinutes), 0);
-    const focus = daySessions.length === 0 ? null : weightedAverageFocus(daySessions);
+    const coins = daySessions.reduce((sum, session) => sum + Math.max(0, session.pointsEarned), 0);
+    const focus = scoredSessions(daySessions).length === 0 ? null : weightedAverageFocus(daySessions);
     return {
       key,
       minutes,
       focus,
       grade: focus === null ? null : focusGrade(focus),
       sessionCount: daySessions.length,
+      coins,
     };
   });
 }
@@ -177,11 +234,13 @@ export function subjectShares(sessions: readonly HistorySession[]): SubjectShare
 
 export function trendValue(point: TrendPoint, metric: TrendMetric): number | null {
   if (metric === "time") return point.minutes;
+  if (metric === "coins") return point.coins;
   return point.focus;
 }
 
 export function trendTooltip(point: TrendPoint, metric: TrendMetric): string {
   if (metric === "time") return `${point.key} · ${Math.round(point.minutes)}m`;
+  if (metric === "coins") return `${point.key} · +${Math.round(point.coins)} coins`;
   if (point.focus === null) return `${point.key} · no sessions`;
   if (metric === "grade") return `${point.key} · ${point.grade} · ${point.focus}`;
   return `${point.key} · ${point.focus}%`;

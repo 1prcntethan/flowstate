@@ -1,144 +1,142 @@
 import { useRef, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import Avatar from "../components/Avatar";
+import AvatarCropModal from "../components/AvatarCropModal";
+import UsernameClaim from "../components/UsernameClaim";
 import { addSubject } from "../todos";
 import styles from "./ProfileSetup.module.css";
 
-const SUBJECTS = [
-  "Math",
-  "Science",
-  "CS",
-  "English",
-  "History",
-  "Language",
-];
+const SUBJECTS = ["Math", "Science", "CS", "English", "History", "Language"];
+const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
 type Props = { onFinish: () => void };
 
 export default function ProfileSetup({ onFinish }: Props) {
-  const { user } = useAuth();
-  const [username, setUsername] = useState("");
+  const { user, refreshProfile, applyAvatarUrl } = useAuth();
   const [selected, setSelected] = useState<string[]>([]);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [claimed, setClaimed] = useState(Boolean(user?.username));
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(user?.avatarUrl ?? null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const toggle = (s: string) =>
+  const toggle = (subject: string) =>
     setSelected((prev) => {
-      if (prev.includes(s)) return prev.filter((x) => x !== s);
-      const result = addSubject(prev, s);
+      if (prev.includes(subject)) return prev.filter((item) => item !== subject);
+      const result = addSubject(prev, subject);
       return result.ok ? result.subjects : prev;
     });
 
-  const handlePhotoClick = () => fileInputRef.current?.click();
-
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const onPickPhoto = (file: File | undefined) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setPhotoPreview(reader.result as string);
-    reader.readAsDataURL(file);
-    // TODO: upload to real storage once backend exists — this is a local preview only
+    if (!PHOTO_TYPES.has(file.type)) {
+      setSaveError("Choose a JPG, PNG, WebP, or GIF photo.");
+      return;
+    }
+    setSaveError(null);
+    setCropFile(file);
+  };
+
+  const saveCroppedAvatar = async (bytes: ArrayBuffer) => {
+    const result = await window.electronAPI.saveAvatar(bytes);
+    if (!result.ok) throw new Error(result.error ?? "Could not save the photo.");
+    const nextUrl =
+      typeof result.profile?.avatarUrl === "string" && result.profile.avatarUrl.startsWith("https://")
+        ? result.profile.avatarUrl
+        : null;
+    applyAvatarUrl(nextUrl);
+    setPhotoPreview(nextUrl);
+    setCropFile(null);
   };
 
   const handleFinish = async () => {
     if (!user) return;
-
+    if (!claimed && !user.username) {
+      setSaveError("Claim a username to continue.");
+      return;
+    }
+    if (selected.length === 0) {
+      setSaveError("Pick at least one subject to continue.");
+      return;
+    }
     setIsSaving(true);
     setSaveError(null);
-
     try {
-      const claimed = await window.electronAPI.claimUsername(username);
-      if (!claimed.ok) throw new Error(claimed.error);
       const subjectsSaved = await window.electronAPI.updateUserSubjects(selected);
       if (!subjectsSaved.ok) throw new Error(subjectsSaved.error);
+      await refreshProfile();
       onFinish();
     } catch (err) {
-      console.error("Failed to create user profile:", err);
-      setSaveError(
-        "Couldn't save your profile — check your connection and try again.",
-      );
+      setSaveError(err instanceof Error ? err.message : "Couldn't save your profile. Check your connection and try again.");
     } finally {
       setIsSaving(false);
     }
   };
 
-  // TODO: replace with a real uniqueness check against the users table
-  const usernameStatus = username.trim().length >= 3 ? "available" : null;
-
   return (
     <div className="page">
       <div className={styles.container}>
         <h1 className={styles.title}>Set up your profile</h1>
+        <p className={styles.lead}>This is how friends see you on Social. You can change it later in Settings.</p>
 
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className={styles.hiddenInput}
-          onChange={handlePhotoChange}
+          onChange={(event) => {
+            onPickPhoto(event.target.files?.[0]);
+            event.target.value = "";
+          }}
         />
-        <button className={styles.photoBtn} onClick={handlePhotoClick}>
+        <button className={styles.photoBtn} type="button" onClick={() => fileInputRef.current?.click()}>
           {photoPreview ? (
             <img src={photoPreview} className={styles.photoPreview} alt="" />
           ) : (
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2Z" />
-              <circle cx="12" cy="13" r="4" />
-            </svg>
+            <Avatar name={user?.username ?? user?.name ?? "You"} src={null} size={88} />
           )}
         </button>
-        <p className={styles.photoLabel}>Choose Photo</p>
+        <p className={styles.photoLabel}>Add a photo</p>
 
-        <div className={styles.usernameRow}>
-          <input
-            className={styles.input}
-            type="text"
-            placeholder="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+        <div className={styles.claimWrap}>
+          <UsernameClaim
+            currentUsername={user?.username ?? null}
+            onClaimed={async () => {
+              setClaimed(true);
+              await refreshProfile();
+            }}
           />
-          {usernameStatus && (
-            <span className={styles.usernameStatus}>{usernameStatus}</span>
-          )}
         </div>
-        <p className={styles.helper}>Shown on the leaderboard</p>
 
         <p className={styles.label}>DEFAULT SUBJECTS</p>
         <div className={styles.chips}>
-          {SUBJECTS.map((s) => (
+          {SUBJECTS.map((subject) => (
             <button
-              key={s}
-              className={selected.includes(s) ? styles.chipActive : styles.chip}
-              onClick={() => toggle(s)}
+              key={subject}
+              type="button"
+              className={selected.includes(subject) ? styles.chipActive : styles.chip}
+              onClick={() => toggle(subject)}
             >
-              {s}
+              {subject}
             </button>
           ))}
         </div>
-        <p className={styles.helper}>
-          Pre-populates keywords in session setup. Editable later.
-        </p>
+        <p className={styles.helper}>These names tag your sessions. You can edit them later.</p>
 
-        {/* Photo stays local. Username and subjects are saved through the API. */}
         {saveError && <p className={styles.errorText}>{saveError}</p>}
         <button
           className={styles.finishBtn}
-          onClick={handleFinish}
-          disabled={!usernameStatus || isSaving}
+          onClick={() => void handleFinish()}
+          disabled={(!claimed && !user?.username) || selected.length === 0 || isSaving}
         >
           {isSaving ? "Saving..." : "Go to dashboard →"}
         </button>
       </div>
+
+      {cropFile && (
+        <AvatarCropModal file={cropFile} onCancel={() => setCropFile(null)} onSave={saveCroppedAvatar} />
+      )}
     </div>
   );
 }

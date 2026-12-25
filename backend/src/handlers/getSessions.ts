@@ -26,7 +26,9 @@ export async function handleGetSessions(event: ApiEvent, store: Store): Promise<
   if (!("userId" in caller)) return caller;
   const query = event.queryStringParameters ?? {};
   const range = query.range ?? "all";
-  if (range !== "all" && range !== "today") return badRequest("range must be today or all");
+  if (range !== "all" && range !== "today" && range !== "span") {
+    return badRequest("range must be today, span, or all");
+  }
 
   let start: string | undefined;
   let end: string | undefined;
@@ -44,6 +46,16 @@ export async function handleGetSessions(event: ApiEvent, store: Store): Promise<
     } else {
       return badRequest("range=today needs todayKey or todayStart and todayEnd");
     }
+  } else if (range === "span") {
+    if (!query.start || !query.end) return badRequest("range=span needs start and end");
+    if (Number.isNaN(Date.parse(query.start)) || Number.isNaN(Date.parse(query.end))) {
+      return badRequest("start and end must be ISO timestamps");
+    }
+    const startIso = new Date(query.start).toISOString();
+    const endIso = new Date(query.end).toISOString();
+    if (startIso > endIso) return badRequest("start must be before end");
+    start = `SESSION#${startIso}`;
+    end = `SESSION#${endIso}`;
   }
 
   const limitRaw = query.limit ? Number(query.limit) : 50;

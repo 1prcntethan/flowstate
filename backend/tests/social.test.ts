@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ApiEvent } from "../src/auth";
 import { handleCreateSquad } from "../src/handlers/createSquad";
 import { handleFollowUser } from "../src/handlers/followUser";
+import { handleFollowersLeaderboard } from "../src/handlers/followersLeaderboard";
 import { handleFollowingLeaderboard } from "../src/handlers/followingLeaderboard";
 import { handleGetUser } from "../src/handlers/getUser";
 import { handleJoinSquad } from "../src/handlers/joinSquad";
@@ -86,6 +87,7 @@ describe("public profiles and follows", () => {
       followerCount: 0,
       followingCount: 0,
       isFollowing: false,
+      followsYou: false,
       isSelf: false,
       dailyRollup: {},
       recentSubjects: [],
@@ -112,6 +114,7 @@ describe("public profiles and follows", () => {
 
     const profile = await handleGetUser(event({ pathParameters: { username: "maya" } }), store);
     expect(body(profile).isFollowing).toBe(true);
+    expect(body(profile).followsYou).toBe(false);
 
     const left = await handleUnfollowUser(event({ pathParameters: { username: "maya" } }), store);
     expect(left.statusCode).toBe(200);
@@ -287,12 +290,17 @@ describe("study squads", () => {
     const profile = body(await handleGetUser(event({ pathParameters: { username: "maya" }, queryStringParameters: keys }), store));
     expect(profile).toMatchObject({
       username: "maya",
-      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
+      dailyRollup: {
+        "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+        "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 },
+      },
       recentSubjects: ["Biology", "History"],
-      subjectMinutes: { Biology: 25 },
+      subjectMinutes: { Old: 40, Biology: 25 },
+      subjectDaily: {
+        "2026-12-05": { Old: 40 },
+        "2026-12-19": { Biology: 25 },
+      },
     });
-    expect(profile.dailyRollup).not.toHaveProperty("2026-12-05");
-    expect(profile.subjectDaily).toBeUndefined();
     expect(JSON.stringify(profile)).not.toContain("secret screen");
     expect(JSON.stringify(profile)).not.toContain("Notes");
 
@@ -302,7 +310,7 @@ describe("study squads", () => {
     const maya = following.find((row) => row.username === "maya");
     expect(maya).toMatchObject({
       recentSubjects: ["Biology", "History"],
-      subjectMinutes: { Biology: 25 },
+      subjectMinutes: { Old: 40, Biology: 25 },
     });
     expect(JSON.stringify(following)).not.toContain("ocrText");
 
@@ -311,9 +319,33 @@ describe("study squads", () => {
     );
     const members = board.members as Array<Record<string, unknown>>;
     expect(members.find((row) => row.username === "maya")).toMatchObject({
-      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
-      subjectMinutes: { Biology: 25 },
+      dailyRollup: {
+        "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+        "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 },
+      },
+      subjectMinutes: { Old: 40, Biology: 25 },
+      subjectDaily: {
+        "2026-12-05": { Old: 40 },
+        "2026-12-19": { Biology: 25 },
+      },
     });
     expect(store.batchChunks.every((size) => size <= 100)).toBe(true);
+  });
+
+  it("lists followers so the caller can follow back without exposing emails", async () => {
+    await handleFollowUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+    const incoming = body(await handleGetUser(event({ pathParameters: { username: "maya" } }), store));
+    expect(incoming.followsYou).toBe(true);
+    expect(incoming.isFollowing).toBe(false);
+
+    const followers = body(await handleFollowersLeaderboard(event(), store)).entries as Array<Record<string, unknown>>;
+    expect(followers).toHaveLength(1);
+    expect(followers[0]).toMatchObject({ username: "maya", isFollowing: false });
+    expect(JSON.stringify(followers)).not.toContain("@");
+    expect(JSON.stringify(followers)).not.toContain("example.com");
+
+    await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    const after = body(await handleFollowersLeaderboard(event(), store)).entries as Array<Record<string, unknown>>;
+    expect(after[0]).toMatchObject({ username: "maya", isFollowing: true });
   });
 });

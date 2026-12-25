@@ -165,3 +165,30 @@ export async function getSession() {
 export function signOut() {
   clearTokens();
 }
+
+export function forgotPassword(email: string) {
+  const user = new CognitoUser({
+    Username: normalizeEmail(email),
+    Pool: pool(),
+  });
+  return new Promise<void>((resolve, reject) => {
+    user.forgotPassword({
+      onSuccess: () => resolve(),
+      onFailure: (err) => reject(err.message),
+      inputVerificationCode: () => resolve(),
+    });
+  });
+}
+
+export function confirmPassword(email: string, code: string, newPassword: string) {
+  const user = new CognitoUser({
+    Username: normalizeEmail(email),
+    Pool: pool(),
+  });
+  return new Promise<void>((resolve, reject) => {
+    user.confirmPassword(code.trim(), newPassword, {
+      onSuccess: () => resolve(),
+      onFailure: (err) => reject(err.message),
+    });
+  });
+}

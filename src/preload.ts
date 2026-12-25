@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("auth:signIn", { email, password }),
   getSession: () => ipcRenderer.invoke("auth:getSession"),
   signOut: () => ipcRenderer.invoke("auth:signOut"),
+  forgotPassword: (email: string) => ipcRenderer.invoke("auth:forgotPassword", email),
+  confirmPassword: (email: string, code: string, password: string) =>
+    ipcRenderer.invoke("auth:confirmPassword", { email, code, password }),
+  openExternal: (url: string) => ipcRenderer.invoke("shell:openExternal", url),
   getOnboardingCompleted: (userId: string) =>
     ipcRenderer.invoke("onboarding:getCompleted", userId),
   setOnboardingCompleted: (userId: string) =>
@@ -32,6 +36,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
   saveSession: (result: Record<string, unknown>) => ipcRenderer.invoke("api:saveSession", result),
   getRecentSessions: (length: number) => ipcRenderer.invoke("api:getRecentSessions", length),
   getSessions: () => ipcRenderer.invoke("api:getSessions"),
+  getSessionsPage: (limit?: number, nextToken?: string | null, span?: { startKey: string; endKey: string } | null) =>
+    ipcRenderer.invoke("api:getSessionsPage", { limit, nextToken, span }),
+  getSessionsInRange: (startKey: string, endKey: string) =>
+    ipcRenderer.invoke("api:getSessionsInRange", { startKey, endKey }),
+  getHeatmapSessions: () => ipcRenderer.invoke("api:getHeatmapSessions"),
+  deleteSessionHistory: () => ipcRenderer.invoke("api:deleteSessionHistory"),
+  deleteAccount: () => ipcRenderer.invoke("api:deleteAccount"),
   getTodaySessions: () => ipcRenderer.invoke("api:getTodaySessions"),
   updateUserSubjects: (subjects: string[]) => ipcRenderer.invoke("api:updateUserSubjects", subjects),
   updateUserTodos: (todos: unknown[]) => ipcRenderer.invoke("api:updateUserTodos", todos),
@@ -39,11 +50,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
   followUser: (username: string) => ipcRenderer.invoke("api:followUser", username),
   unfollowUser: (username: string) => ipcRenderer.invoke("api:unfollowUser", username),
   getFollowingLeaderboard: () => ipcRenderer.invoke("api:getFollowingLeaderboard"),
+  getFollowersLeaderboard: () => ipcRenderer.invoke("api:getFollowersLeaderboard"),
   createSquad: (name: string) => ipcRenderer.invoke("api:createSquad", name),
   joinSquad: (inviteCode: string) => ipcRenderer.invoke("api:joinSquad", inviteCode),
   leaveSquad: (squadId: string) => ipcRenderer.invoke("api:leaveSquad", squadId),
   getSquads: () => ipcRenderer.invoke("api:getSquads"),
   getSquadLeaderboard: (squadId: string) => ipcRenderer.invoke("api:getSquadLeaderboard", squadId),
+  saveAvatar: (bytes: ArrayBuffer) => ipcRenderer.invoke("api:saveAvatar", bytes),
+  deleteAvatar: () => ipcRenderer.invoke("api:deleteAvatar"),
   getIdleTime: () => ipcRenderer.invoke("system:getIdleTime"),
   getAllowedApps: () => ipcRenderer.invoke("settings:getAllowedApps"),
   setAllowedApps: (apps: string[]) =>

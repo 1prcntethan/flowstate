@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
 import PreSession from "./pages/PreSession";
@@ -9,13 +9,13 @@ import History from "./pages/History";
 import Leaderboard from "./pages/Leaderboard";
 import { SessionConfig } from "./types";
 import { useTheme } from "./useTheme";
-import type { User, TodoItem } from "./types";
+import type { TodoItem } from "./types";
 import Onboarding from "./onboarding/Onboarding";
 import { useAuth } from "./auth/AuthContext";
 import styles from "./App.module.css";
 import ModelStatusBanner from "./components/ModelStatusBanner";
 import NavBarBottom from "./components/NavBarBottom";
-import { useLiveStreak } from "./useLiveStreak";
+import { resetTodosForNextSession } from "./todos";
 
 export type Page =
   | "dashboard"
@@ -26,9 +26,9 @@ export type Page =
   | "history"
   | "leaderboard";
 
-// Shape passed from ActiveSession → SessionEnd
 export type SessionResult = {
   subject: string;
+  subjects: string[];
   durationMinutes: number;
   noData: boolean;
   focusScore: number | null;
@@ -40,20 +40,29 @@ export type SessionResult = {
   todos: TodoItem[];
   todosTotal: number;
   todosCompleted: number;
+  clientSessionId: string;
+  startedAt: string;
+  endedAt: string;
+  trackingEnabled: boolean;
 };
 
 export default function App() {
   const {
     user,
     updateCoins,
+    setCoins,
     refreshProfile,
+    applyProfile,
     authChecked,
     hasCompletedOnboarding,
     onboardingChecked,
     isCompletingSignup,
     updateSubjects,
+    updateTodos,
+    bootError,
+    retryBoot,
   } = useAuth();
-  const { themeId, setThemeId } = useTheme();
+  useTheme();
   const [page, setPage] = useState<Page>("dashboard");
   const [sessionConfig, setSessionConfig] = useState<SessionConfig | null>(
     null,
@@ -61,7 +70,11 @@ export default function App() {
   const [sessionResult, setSessionResult] = useState<SessionResult | null>(
     null,
   );
-  const liveStreak = useLiveStreak(user?.id ?? "", page);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savingSession, setSavingSession] = useState(false);
+  const [sessionSaved, setSessionSaved] = useState(false);
+  const [coinsBeforeSave, setCoinsBeforeSave] = useState<number | null>(null);
+  const carryIncompleteRef = useRef(false);
 
   useEffect(() => {
     if (!user) setPage("dashboard");
@@ -73,36 +86,114 @@ export default function App() {
     hasCompletedOnboarding &&
     !isCompletingSignup &&
     (page === "dashboard" || page === "history" || page === "leaderboard" || page === "settings");
-  const handleSessionEnd = async (result: SessionResult) => {
-    console.log("attempt handle session end");
-    setSessionResult(result);
-    setPage("sessionend");
 
-    if (result.noData) return;
-
-    await updateCoins(result.pointsEarned);
-
+  const persistSession = async (result: SessionResult, previousCoins: number) => {
+    setSavingSession(true);
+    setSaveError(null);
     const saved = await window.electronAPI.saveSession({
       subject: result.subject,
+      subjects: result.subjects,
       durationMinutes: result.durationMinutes,
       focusScore: result.focusScore,
       pointsEarned: result.pointsEarned,
       todosCompleted: result.todosCompleted,
+      todos: result.todos,
+      clientSessionId: result.clientSessionId,
+      startedAt: result.startedAt,
+      endedAt: result.endedAt,
+      trackingEnabled: result.trackingEnabled,
+      noData: result.noData,
     });
-    if (!saved.ok) console.error("Failed to save session:", saved.error);
-    await refreshProfile();
+    setSavingSession(false);
+    if (!saved.ok) {
+      setCoins(previousCoins);
+      setSessionSaved(false);
+      setSaveError(saved.error ?? "Could not save this session. Check your connection and try again.");
+      return;
+    }
+    if (saved.profile) applyProfile(saved.profile);
+    else await refreshProfile();
+    const nextTodos = carryIncompleteRef.current
+      ? resetTodosForNextSession(result.todos.filter((todo) => !todo.done))
+      : resetTodosForNextSession(result.todos);
+    const todosSaved = await updateTodos(nextTodos);
+    if (!todosSaved) {
+      setSessionSaved(false);
+      setSaveError("Session saved, but tasks could not be updated. Try again.");
+      return;
+    }
+    setSessionSaved(true);
   };
 
-  if (!authChecked || !onboardingChecked) return null;
+  const handleSessionEnd = async (result: SessionResult) => {
+    setSessionResult(result);
+    setPage("sessionend");
+    setSaveError(null);
+    setSessionSaved(false);
+    carryIncompleteRef.current = false;
+
+    const previousCoins = user?.coins ?? 0;
+    setCoinsBeforeSave(previousCoins);
+    if (!result.noData) await updateCoins(result.pointsEarned);
+    await persistSession(result, previousCoins);
+  };
+
+  const retrySave = async () => {
+    if (!sessionResult || savingSession) return;
+    if (coinsBeforeSave == null) return;
+    if (!sessionResult.noData) setCoins(coinsBeforeSave + sessionResult.pointsEarned);
+    await persistSession(sessionResult, coinsBeforeSave);
+  };
+
+  const handleCarryChange = async (nextCarry: boolean) => {
+    if (!sessionResult) return;
+    carryIncompleteRef.current = nextCarry;
+    const next = nextCarry
+      ? resetTodosForNextSession(sessionResult.todos.filter((todo) => !todo.done))
+      : resetTodosForNextSession(sessionResult.todos);
+    const todosSaved = await updateTodos(next);
+    if (!todosSaved) {
+      setSaveError("Could not save tasks. Check your connection and try again.");
+      return;
+    }
+    if (saveError === "Could not save tasks. Check your connection and try again.") setSaveError(null);
+  };
+
+  if (!authChecked || !onboardingChecked) {
+    return (
+      <div className={styles.appShell}>
+        <div className={styles.titlebar}>
+          <img src="./logo512dark.svg" alt="Flowstate" />
+        </div>
+        <div className={styles.bootScreen}>Loading Flowstate…</div>
+      </div>
+    );
+  }
+
+  if (bootError) {
+    return (
+      <div className={styles.appShell}>
+        <div className={styles.titlebar}>
+          <img src="./logo512dark.svg" alt="Flowstate" />
+        </div>
+        <div className={styles.bootScreen}>
+          <p>{bootError}</p>
+          <button type="button" className={styles.bootRetry} onClick={() => void retryBoot()}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   let content: React.ReactNode;
 
   if (!hasCompletedOnboarding || isCompletingSignup) {
-    content = <Onboarding />; // brand new device — starts at Welcome
+    content = <Onboarding />;
   } else if (!user) {
-    content = <Onboarding startAt="auth" />; // seen this before, just needs to log in
+    content = <Onboarding startAt="auth" />;
   } else if (page === "dashboard") {
-    content = <Dashboard nav={nav} user={user} streak={liveStreak} />;
+    content = <Dashboard nav={nav} user={user} streak={user.streak} />;
   } else if (page === "presession") {
     content = (
       <PreSession
@@ -110,14 +201,25 @@ export default function App() {
         onStart={setSessionConfig}
         subjects={user.subjects}
         setSubjects={updateSubjects}
+        initialTodos={user.todos}
+        onTodosChange={updateTodos}
       />
     );
   } else if (page === "session") {
-    content = (
+    content = sessionConfig ? (
       <ActiveSession
         nav={nav}
-        config={sessionConfig!}
+        config={sessionConfig}
         onEnd={handleSessionEnd}
+      />
+    ) : (
+      <PreSession
+        nav={nav}
+        onStart={setSessionConfig}
+        subjects={user.subjects}
+        setSubjects={updateSubjects}
+        initialTodos={user.todos}
+        onTodosChange={updateTodos}
       />
     );
   } else if (page === "sessionend") {
@@ -134,13 +236,19 @@ export default function App() {
         totalCaptures={sessionResult?.totalCaptures ?? 0}
         breakMinutes={sessionResult?.breakMinutes ?? 0}
         todos={sessionResult?.todos ?? []}
+        trackingEnabled={sessionResult?.trackingEnabled ?? true}
         streak={user.streak}
+        saveError={saveError}
+        saving={savingSession}
+        saved={sessionSaved}
+        onRetrySave={() => void retrySave()}
+        onCarryChange={(carry) => void handleCarryChange(carry)}
       />
     );
   } else if (page === "history") {
-    content = <History user={user} streak={liveStreak} />;
+    content = <History user={user} streak={user.streak} />;
   } else if (page === "leaderboard") {
-    content = <Leaderboard user={user} streak={liveStreak} />;
+    content = <Leaderboard user={user} streak={user.streak} />;
   } else if (page === "settings") {
     content = (
       <Settings
@@ -150,6 +258,8 @@ export default function App() {
         setSubjects={updateSubjects}
       />
     );
+  } else {
+    content = <Dashboard nav={nav} user={user} streak={user.streak} />;
   }
 
   return (
