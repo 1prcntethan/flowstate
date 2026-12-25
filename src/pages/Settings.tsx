@@ -16,7 +16,7 @@ type Props = {
   nav: (p: Page) => void;
   user: User;
   subjects: string[];
-  setSubjects: React.Dispatch<React.SetStateAction<string[]>>;
+  setSubjects: (update: React.SetStateAction<string[]>) => Promise<boolean> | void;
 };
 
 type BreakStyle = "pomodoro" | "manual";
@@ -115,8 +115,18 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
     }
   };
 
-  const removeSubject = (s: string) =>
-    setSubjects((prev) => prev.filter((x) => x !== s));
+  const persistSubjects = async (update: React.SetStateAction<string[]>) => {
+    const saved = await setSubjects(update);
+    if (saved === false) {
+      setSubjectError("Could not save subjects. Check your connection and try again.");
+      return;
+    }
+    setSubjectError(null);
+  };
+
+  const removeSubject = (s: string) => {
+    void persistSubjects((prev) => prev.filter((x) => x !== s));
+  };
 
   const removeApp = (app: string) => persistAllowed(allowedApps.filter((item) => item !== app));
 
@@ -144,7 +154,7 @@ export default function Settings({ nav, user, subjects, setSubjects }: Props) {
       setSubjectError(listIssueMessage(result.reason, "subject"));
       return;
     }
-    setSubjects(result.subjects);
+    void persistSubjects(result.subjects);
     setSubjectInput("");
     setSubjectError(null);
   };

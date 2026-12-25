@@ -1,6 +1,7 @@
 import "dotenv/config";
+import { rollingYearStart, sessionStudyDay } from "../heatmap";
 import { splitSubjectLabels } from "../history";
-import { isoWeekKey, localDayKey, todaySessionBounds } from "../localDay";
+import { isoWeekKey, localDayKey, sessionBoundsForDayKeys, todaySessionBounds } from "../localDay";
 import { AuthRequiredError, getValidIdToken } from "./auth";
 import { BackendConfigError, readBackendConfig } from "./backendConfig";
 
@@ -100,6 +101,8 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 export function toClientSession(row: SessionRow): SessionRow {
+  const noData = row.noData === true;
+  const trackingEnabled = row.trackingEnabled !== false;
   const focusScore =
     typeof row.focusScore === "number"
       ? row.focusScore
@@ -117,7 +120,7 @@ export function toClientSession(row: SessionRow): SessionRow {
     subject: row.subject,
     subjects: row.subjects,
     durationMinutes: row.durationMinutes,
-    focusScore,
+    focusScore: !trackingEnabled || noData ? null : focusScore,
     pointsEarned,
     onTaskPercent: row.onTaskPercent,
     coinsDelta: row.coinsDelta,
@@ -125,6 +128,8 @@ export function toClientSession(row: SessionRow): SessionRow {
     weekKey: row.weekKey,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
+    trackingEnabled,
+    noData,
   };
 }
 
@@ -136,14 +141,20 @@ export function sessionWriteBody(result: Record<string, unknown>, now = new Date
   );
   const subject = subjects.join(", ");
   const endedAt = typeof result.endedAt === "string" ? result.endedAt : now.toISOString();
+  const endedDate = new Date(endedAt);
+  const daySource = Number.isNaN(endedDate.getTime()) ? now : endedDate;
+  const trackingEnabled = result.trackingEnabled !== false;
+  const noData = result.noData === true;
   const body: Record<string, unknown> = {
     durationMinutes,
     subject,
     subjects,
-    onTaskPercent: Math.max(0, Math.min(100, focusScore)),
-    todayKey: localDayKey(now),
-    weekKey: isoWeekKey(now),
+    onTaskPercent: trackingEnabled && !noData ? Math.max(0, Math.min(100, focusScore)) : 0,
+    todayKey: localDayKey(daySource),
+    weekKey: isoWeekKey(daySource),
     endedAt,
+    trackingEnabled,
+    noData,
   };
   if (typeof result.todosCompleted === "number") body.completedTodosCount = result.todosCompleted;
   if (typeof result.startedAt === "string") body.startedAt = result.startedAt;
@@ -163,7 +174,11 @@ async function fetchSessionPage(query: string): Promise<{ sessions: SessionRow[]
   };
 }
 
-async function listSessions(query: string, cap = Number.POSITIVE_INFINITY): Promise<SessionRow[]> {
+async function listSessions(
+  query: string,
+  options: { cap?: number; stopBeforeDay?: string } = {},
+): Promise<SessionRow[]> {
+  const cap = options.cap ?? Number.POSITIVE_INFINITY;
   const sessions: SessionRow[] = [];
   let nextToken: string | null = null;
   do {
@@ -171,6 +186,9 @@ async function listSessions(query: string, cap = Number.POSITIVE_INFINITY): Prom
     const page = await fetchSessionPage(suffix);
     sessions.push(...page.sessions);
     nextToken = page.nextToken;
+    const oldest = page.sessions[page.sessions.length - 1];
+    const oldestDay = oldest ? sessionStudyDay(oldest) : null;
+    if (options.stopBeforeDay && oldestDay && oldestDay < options.stopBeforeDay) break;
   } while (nextToken && sessions.length < cap);
   return sessions.slice(0, cap);
 }
@@ -225,13 +243,21 @@ export async function saveSession(result: Record<string, unknown>): Promise<ApiR
 export async function getSessionsPage(
   limit = 50,
   nextToken?: string | null,
+  span?: { startKey: string; endKey: string } | null,
 ): Promise<
   | { ok: true; sessions: SessionRow[]; nextToken: string | null }
   | { ok: false; error: string; sessions: SessionRow[]; nextToken: null }
 > {
   try {
     const size = Number.isInteger(limit) ? Math.min(100, Math.max(1, limit)) : 50;
-    const params = new URLSearchParams({ range: "all", limit: String(size) });
+    const params = span
+      ? new URLSearchParams({
+          range: "span",
+          start: sessionBoundsForDayKeys(span.startKey, span.endKey).start,
+          end: sessionBoundsForDayKeys(span.startKey, span.endKey).end,
+          limit: String(size),
+        })
+      : new URLSearchParams({ range: "all", limit: String(size) });
     if (nextToken) params.set("nextToken", nextToken);
     const page = await fetchSessionPage(params.toString());
     return { ok: true, sessions: page.sessions, nextToken: page.nextToken };
@@ -250,13 +276,44 @@ export async function getSessions(): Promise<
   }
 }
 
-const HEATMAP_SESSION_CAP = 800;
+const YEAR_SESSION_CAP = 20000;
+
+function spanQuery(startKey: string, endKey: string): string {
+  const bounds = sessionBoundsForDayKeys(startKey, endKey);
+  const params = new URLSearchParams({
+    range: "span",
+    start: bounds.start,
+    end: bounds.end,
+    limit: "100",
+  });
+  return params.toString();
+}
+
+export async function getSessionsInRange(
+  startKey: string,
+  endKey: string,
+): Promise<{ ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }> {
+  try {
+    return {
+      ok: true,
+      sessions: await listSessions(spanQuery(startKey, endKey), { cap: YEAR_SESSION_CAP }),
+    };
+  } catch (error) {
+    return { ok: false, error: fail(error).error, sessions: [] };
+  }
+}
 
 export async function getHeatmapSessions(): Promise<
   { ok: true; sessions: SessionRow[] } | { ok: false; error: string; sessions: SessionRow[] }
 > {
   try {
-    return { ok: true, sessions: await listSessions("range=all&limit=100", HEATMAP_SESSION_CAP) };
+    const now = new Date();
+    const startKey = localDayKey(rollingYearStart(now));
+    const endKey = localDayKey(now);
+    return {
+      ok: true,
+      sessions: await listSessions(spanQuery(startKey, endKey), { cap: YEAR_SESSION_CAP }),
+    };
   } catch (error) {
     return { ok: false, error: fail(error).error, sessions: [] };
   }
@@ -324,6 +381,7 @@ export type SocialRollupFields = {
   dailyRollup: Record<string, DayBucket>;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  subjectDaily: Record<string, Record<string, number>>;
 };
 
 export async function getPublicProfile(username: string) {

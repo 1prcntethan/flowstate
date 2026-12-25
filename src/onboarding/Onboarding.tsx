@@ -16,7 +16,7 @@ export default function Onboarding({ startAt = "welcome" }: Props) {
   const [step, setStep] = useState<Step>(startAt);
   const [cameFromSignup, setCameFromSignup] = useState(false);
   const [devForcePermissions, setDevForcePermissions] = useState(false);
-  const { completeOnboarding } = useAuth();
+  const { completeOnboarding, user } = useAuth();
 
   const goToDashboard = async () => {
     await completeOnboarding();
@@ -29,7 +29,9 @@ export default function Onboarding({ startAt = "welcome" }: Props) {
 
   return (
     <>
-      {step === "welcome" && <Welcome onNext={() => setStep("auth")} />}
+      {step === "welcome" && (
+        <Welcome onNext={() => setStep(user ? "permissions" : "auth")} />
+      )}
 
       {step === "auth" && (
         <Auth

@@ -55,5 +55,14 @@ describe("SAM template", () => {
     expect(template).toContain("s3:DeleteObject");
     expect(template).toContain("${AvatarsBucket.Arn}/avatars/*");
     expect(template).toContain("AVATARS_BUCKET");
+    expect(template).toContain("ThrottlingRateLimit: 50");
+    expect(template).toContain("ThrottlingBurstLimit: 100");
+    expect(template).toContain("POST /sessions");
+    expect(template).toContain("DetailedMetricsEnabled: true");
+    expect(template).toContain("flowstate-alarms-${Stage}");
+    expect(template).toContain("flowstate-api-5xx-${Stage}");
+    expect(template).toContain("flowstate-api-latency-${Stage}");
+    expect(template).toContain("flowstate-post-session-errors-${Stage}");
+    expect(template).toContain("AlarmTopicArn:");
   });
 });

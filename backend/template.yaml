@@ -63,6 +63,15 @@ Resources:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
               audience:
                 - !Ref UserPoolClient
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+        DetailedMetricsEnabled: true
+      RouteSettings:
+        "POST /sessions":
+          ThrottlingBurstLimit: 20
+          ThrottlingRateLimit: 10
+          DetailedMetricsEnabled: true
 
   UsersTable:
     Type: AWS::DynamoDB::Table
@@ -800,6 +809,72 @@ Resources:
         Format: cjs
         Sourcemap: false
 
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub flowstate-alarms-${Stage}
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub flowstate-api-5xx-${Stage}
+      AlarmDescription: HTTP API returned server errors
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApi
+        - Name: Stage
+          Value: !Ref Stage
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  ApiLatencyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub flowstate-api-latency-${Stage}
+      AlarmDescription: HTTP API p99 latency stayed above 5 seconds
+      Namespace: AWS/ApiGateway
+      MetricName: Latency
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApi
+        - Name: Stage
+          Value: !Ref Stage
+      ExtendedStatistic: p99
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 5000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  PostSessionErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub flowstate-post-session-errors-${Stage}
+      AlarmDescription: Session writes failed in Lambda
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref PostSessionFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
   DeleteAvatarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -849,3 +924,5 @@ Outputs:
     Value: !Ref GroupsTable
   AvatarsBucketName:
     Value: !Ref AvatarsBucket
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic

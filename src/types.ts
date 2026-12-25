@@ -40,6 +40,8 @@ export type Session = {
   sessionId: string;
   subject: string;
   durationMinutes: number;
-  focusScore: number;
+  focusScore: number | null;
   pointsEarned: number;
+  trackingEnabled?: boolean;
+  noData?: boolean;
 };

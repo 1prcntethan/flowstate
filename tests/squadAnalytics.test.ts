@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { LeaderboardEntry } from "../src/leaderboard";
 import {
+  canPageSquadWindow,
   consistencyGrid,
   memberWindowStats,
   rankSquadMembers,
+  shiftedWindowEnd,
   squadSubjectShares,
   squadSummary,
   squadTrendDaysWithData,
@@ -27,6 +29,7 @@ function member(partial: Partial<LeaderboardEntry> & Pick<LeaderboardEntry, "use
     dailyRollup: {},
     recentSubjects: [],
     subjectMinutes: {},
+    subjectDaily: {},
     avatarUrl: null,
     ...partial,
   };
@@ -60,7 +63,7 @@ const ethan = member({
 });
 
 describe("squad window helpers", () => {
-  it("builds 7-day and 14-day keys ending on today", () => {
+  it("builds 7-day and 30-day keys ending on today", () => {
     expect(windowKeys("7D", today)).toEqual([
       "2026-12-13",
       "2026-12-14",
@@ -70,8 +73,11 @@ describe("squad window helpers", () => {
       "2026-12-18",
       "2026-12-19",
     ]);
-    expect(windowKeys("14D", today)).toHaveLength(14);
-    expect(windowKeys("14D", today)[0]).toBe("2026-12-06");
+    expect(windowKeys("30D", today)).toHaveLength(30);
+    expect(windowKeys("30D", today)[0]).toBe("2026-11-20");
+    expect(shiftedWindowEnd("7D", today, 1)).toBe("2026-12-12");
+    expect(windowKeys("7D", shiftedWindowEnd("7D", today, 1))[0]).toBe("2026-12-06");
+    expect(canPageSquadWindow("7D", today, 0)).toEqual({ prev: true, next: false });
   });
 
   it("summarizes squad hours, grade, and active members", () => {
@@ -152,6 +158,15 @@ describe("squad window helpers", () => {
     const mix = squadSubjectShares([maya, ethan]);
     expect(mix.totalMinutes).toBe(115);
     expect(mix.shares.map((share) => share.subject)).toEqual(["Biology", "History", "Calculus"]);
+    const windowed = squadSubjectShares(
+      [
+        { ...maya, subjectDaily: { "2026-12-19": { Biology: 40 }, "2026-12-01": { History: 40 } } },
+        { ...ethan, subjectDaily: { "2026-12-19": { Calculus: 25 } } },
+      ],
+      windowKeys("7D", today),
+    );
+    expect(windowed.totalMinutes).toBe(65);
+    expect(windowed.shares.map((share) => share.subject)).toEqual(["Biology", "Calculus"]);
     expect(rankSquadMembers([ethan, maya], "7D", today).map((row) => [row.rank, row.username])).toEqual([
       [1, "maya"],
       [2, "ethan"],

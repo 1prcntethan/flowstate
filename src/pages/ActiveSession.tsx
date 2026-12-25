@@ -19,6 +19,7 @@ import {
   elapsedMinutes as elapsedMinutesFromTimer,
   overtimeCheck,
   scoreSession,
+  scoreUntrackedSession,
   smoothCheck,
   type AfkState,
   type CheckLabel,
@@ -88,6 +89,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [lastDebug, setLastDebug] = useState<CheckDebug | null>(null);
   const [fallbackCheck, setFallbackCheck] = useState(false);
   const [embedder, setEmbedder] = useState<EmbedderState>("unknown");
+  const [startError, setStartError] = useState<string | null>(null);
   const pauseStartedAtRef = useRef<number | null>(null);
   const smoothRef = useRef<SmoothState>({ window: [], recorded: null });
   const afkRef = useRef<AfkState>(initialAfkState);
@@ -140,13 +142,11 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const breakBtnDisabled =
     !breakAvailable || !breakConfig || config.breakMode === "pomodoro";
 
-  useEffect(() => {
-    const sessionId = sessionIdRef.current;
-    let cancel = false;
-    const run = async () => {
+  const startTracker = useCallback(async (sessionId: string, cancelled: () => boolean) => {
+    try {
       const allowed = await window.electronAPI.getAllowedApps();
-      if (cancel || endedRef.current) return;
-      await window.electronAPI.startSession({
+      if (cancelled()) return;
+      const started = await window.electronAPI.startSession({
         sessionId,
         subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject],
         todos: todosRef.current
@@ -154,18 +154,35 @@ export default function ActiveSession({ config, onEnd }: Props) {
           .filter((todo) => todo.text.length > 0),
         allowed,
       });
-      if (cancel || endedRef.current) {
+      if (cancelled()) {
         await window.electronAPI.endSession(sessionId);
+        return;
       }
-    };
-    void run();
+      if (!started.ok) {
+        setStartError("Focus checks could not start. Retry, or keep studying and end the session.");
+        setCheckerLine("Focus checks unavailable");
+        return;
+      }
+      setStartError(null);
+    } catch {
+      if (!cancelled()) {
+        setStartError("Focus checks could not start. Retry, or keep studying and end the session.");
+        setCheckerLine("Focus checks unavailable");
+      }
+    }
+  }, [config.subject, config.subjects]);
+
+  useEffect(() => {
+    const sessionId = sessionIdRef.current;
+    let cancel = false;
+    void startTracker(sessionId, () => cancel || endedRef.current);
     return () => {
       cancel = true;
       if (endedRef.current) return;
       endedRef.current = true;
       void window.electronAPI.endSession(sessionId);
     };
-  }, [config.subject, config.subjects]);
+  }, [startTracker]);
 
   useEffect(() => {
     const api = window.electronAPI;
@@ -413,10 +430,13 @@ export default function ActiveSession({ config, onEnd }: Props) {
   };
 
   const elapsedMinutes = elapsedMinutesFromTimer(totalSeconds, timeLeft);
-  const scored = scoreSession(captures, elapsedMinutes);
-  const curvedScore = scored.noData ? 0 : scored.curvedScore;
+  const scored = config.trackingEnabled
+    ? scoreSession(captures, elapsedMinutes)
+    : scoreUntrackedSession(elapsedMinutes);
+  const untracked = !config.trackingEnabled;
+  const curvedScore = scored.noData || untracked ? 0 : scored.curvedScore;
   const pointsEarned = scored.pointsEarned;
-  const grade = scored.noData ? "" : getGrade(scored.curvedScore);
+  const grade = scored.noData || untracked ? "" : getGrade(scored.curvedScore);
   const onTaskCount = captures.filter((c) => c.label === "on_task").length;
   const latestLabel: CheckLabel | null = captures.length
     ? captures[captures.length - 1].label
@@ -471,9 +491,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
     onEnd({
       subject: config.subject,
       subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject].filter(Boolean),
-      durationMinutes: Math.round(elapsedMinutes),
+      durationMinutes: Math.max(1, Math.round(elapsedMinutes)),
       noData: scored.noData,
-      focusScore: scored.noData ? null : scored.curvedScore,
+      focusScore: scored.noData || untracked ? null : scored.curvedScore,
       pointsEarned,
       breakPenalty: scored.breakPenalty,
       onTaskCount,
@@ -485,6 +505,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       clientSessionId: sessionIdRef.current,
       startedAt: startedAtRef.current,
       endedAt: new Date().toISOString(),
+      trackingEnabled: config.trackingEnabled,
     });
   };
 
@@ -522,6 +543,18 @@ export default function ActiveSession({ config, onEnd }: Props) {
           />
         )}
         {afkPhase === "prompt" && <StillStudyingPrompt onConfirm={confirmStillStudying} />}
+        {startError && (
+          <div className={styles.startError} role="alert">
+            <span>{startError}</span>
+            <button
+              type="button"
+              className={styles.startRetry}
+              onClick={() => void startTracker(sessionIdRef.current, () => endedRef.current)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </>
     );
   }
@@ -534,13 +567,25 @@ export default function ActiveSession({ config, onEnd }: Props) {
           breakLimitSecs={breakConfig?.breakSecs ?? 300}
           sessionSecondsLeft={timeLeft}
           isOvertime={breakOvertime}
-          focusScore={scored.noData ? null : curvedScore}
+          focusScore={scored.noData || untracked ? null : curvedScore}
           pointsEarned={pointsEarned}
           completedTodos={todos.filter((t) => isTodoDone(t)).length}
           totalTodos={todos.length}
           onResume={endBreak}
           onEnd={() => setShowEndConfirm(true)} // ← was handleEnd(), now shows confirm
         />
+        {startError && (
+          <div className={styles.startError} role="alert">
+            <span>{startError}</span>
+            <button
+              type="button"
+              className={styles.startRetry}
+              onClick={() => void startTracker(sessionIdRef.current, () => endedRef.current)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {showEndConfirm && (
           <EndConfirmModal
             pointsEarned={pointsEarned}
@@ -586,6 +631,18 @@ export default function ActiveSession({ config, onEnd }: Props) {
           </button>
         </div>
       </div>
+      {startError && (
+        <div className={styles.startError} role="alert">
+          <span>{startError}</span>
+          <button
+            type="button"
+            className={styles.startRetry}
+            onClick={() => void startTracker(sessionIdRef.current, () => endedRef.current)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Timer block — collapses + sticks on scroll */}
       <div
@@ -610,7 +667,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
                 style={{
                   background: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
                   color: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
-                  width: `${scored.noData ? 0 : curvedScore}%`,
+                  width: `${scored.noData || untracked ? 0 : curvedScore}%`,
                 }}
               />
             </div>
@@ -619,7 +676,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
             className={`${styles.inlineGrade} ${scrolled ? styles.inlineGradeVisible : ""}`}
             style={{ color: grade ? getGradeColor(grade, "ink") : "var(--orange-cream-60)" }}
           >
-            {scored.noData ? "No checks yet" : `On track for ${grade}`}
+            {untracked ? "Tracking off" : scored.noData ? "No checks yet" : `On track for ${grade}`}
           </span>
         </div>
 
@@ -659,7 +716,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
               className={styles.gradeLabel}
               style={{ color: grade ? getGradeColor(grade, "ink") : "var(--orange-cream-60)" }}
             >
-              {scored.noData
+              {untracked
+                ? "Tracking off · reduced coins"
+                : scored.noData
                 ? "No checks yet"
                 : curvedScore >= 85
                   ? `On track for ${grade}`
@@ -672,7 +731,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
               style={{
                 background: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
                 color: grade ? getGradeColor(grade, "fill") : "var(--orange-cream-20)",
-                width: `${scored.noData ? 0 : curvedScore}%`,
+                width: `${scored.noData || untracked ? 0 : curvedScore}%`,
               }}
             />
           </div>

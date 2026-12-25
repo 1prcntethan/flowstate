@@ -77,7 +77,12 @@ declare interface Window {
     getSessionsPage: (
       limit?: number,
       nextToken?: string | null,
+      span?: { startKey: string; endKey: string } | null,
     ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; nextToken: string | null; error?: string }>;
+    getSessionsInRange: (
+      startKey: string,
+      endKey: string,
+    ) => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
     getHeatmapSessions: () => Promise<{ ok: boolean; sessions: Record<string, unknown>[]; error?: string }>;
     deleteSessionHistory: () => Promise<{ ok: boolean; profile?: Record<string, unknown>; error?: string }>;
     deleteAccount: () => Promise<{ ok: boolean; deleted?: boolean; error?: string }>;
@@ -110,6 +115,7 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
         avatarUrl: string | null;
       }>;
       error?: string;
@@ -128,6 +134,7 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
         avatarUrl: string | null;
       }>;
       error?: string;
@@ -190,6 +197,7 @@ declare interface Window {
         dailyRollup: Record<string, { minutes: number; sessions: number; focusSum: number; gradeSum: number }>;
         recentSubjects: string[];
         subjectMinutes: Record<string, number>;
+        subjectDaily: Record<string, Record<string, number>>;
         avatarUrl: string | null;
       }>;
       error?: string;

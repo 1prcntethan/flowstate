@@ -85,6 +85,26 @@ export function isWeekKey(value: string): boolean {
   return week >= 1 && week <= 53;
 }
 
+export function isoWeekKeyFromDay(dayKey: string): string {
+  const [year, month, day] = dayKey.split("-").map((part) => Number(part));
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  const weekday = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - weekday);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function utcDayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function dayDelta(left: string, right: string): number {
+  const start = Date.parse(`${left}T00:00:00.000Z`);
+  const end = Date.parse(`${right}T00:00:00.000Z`);
+  return Math.round((end - start) / 86400000);
+}
+
 export type SessionInput = {
   durationMinutes: number;
   subject: string;
@@ -95,10 +115,12 @@ export type SessionInput = {
   todayKey: string;
   weekKey: string;
   completedTodosCount?: number;
-  startedAt?: string;
-  endedAt?: string;
+  startedAt: string;
+  endedAt: string;
   clientSessionId?: string;
   todos?: TodoRecord[];
+  trackingEnabled: boolean;
+  noData: boolean;
 };
 
 function finiteNumber(value: unknown): value is number {
@@ -111,7 +133,10 @@ function optionalIso(value: unknown): string | undefined | null {
   return new Date(value).toISOString();
 }
 
-export function normalizeSession(raw: unknown): { ok: true; session: SessionInput } | { ok: false; error: string } {
+export function normalizeSession(
+  raw: unknown,
+  now = new Date(),
+): { ok: true; session: SessionInput } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "Session body must be an object" };
   const body = raw as Record<string, unknown>;
   if (!finiteNumber(body.durationMinutes) || body.durationMinutes <= 0 || body.durationMinutes > 1440) {
@@ -146,6 +171,10 @@ export function normalizeSession(raw: unknown): { ok: true; session: SessionInpu
     newStreak: finiteNumber(body.newStreak) ? body.newStreak : 0,
     todayKey: body.todayKey,
     weekKey: body.weekKey,
+    trackingEnabled: body.trackingEnabled !== false,
+    noData: body.noData === true,
+    startedAt: "",
+    endedAt: "",
   };
   if (typeof body.clientSessionId === "string" && body.clientSessionId.trim()) {
     session.clientSessionId = body.clientSessionId.trim().slice(0, 80);
@@ -164,9 +193,27 @@ export function normalizeSession(raw: unknown): { ok: true; session: SessionInpu
   const startedAt = optionalIso(body.startedAt);
   const endedAt = optionalIso(body.endedAt);
   if (startedAt === null || endedAt === null) return { ok: false, error: "startedAt and endedAt must be ISO timestamps" };
-  if (startedAt && endedAt && endedAt < startedAt) return { ok: false, error: "endedAt must be after startedAt" };
-  if (startedAt) session.startedAt = startedAt;
-  if (endedAt) session.endedAt = endedAt;
+  if (!startedAt || !endedAt) return { ok: false, error: "startedAt and endedAt are required" };
+  if (endedAt < startedAt) return { ok: false, error: "endedAt must be after startedAt" };
+  const startedMs = Date.parse(startedAt);
+  const endedMs = Date.parse(endedAt);
+  const nowMs = now.getTime();
+  if (endedMs > nowMs + 15 * 60_000) return { ok: false, error: "endedAt is too far in the future" };
+  if (startedMs < nowMs - 36 * 60 * 60_000) return { ok: false, error: "startedAt is too far in the past" };
+  const elapsedMinutes = (endedMs - startedMs) / 60_000;
+  if (elapsedMinutes > 1440 + 2) return { ok: false, error: "session is longer than 24 hours" };
+  if (session.durationMinutes > elapsedMinutes + 2) {
+    return { ok: false, error: "durationMinutes is longer than the session clock" };
+  }
+  if (Math.abs(dayDelta(session.todayKey, utcDayKey(new Date(endedAt)))) > 1) {
+    return { ok: false, error: "todayKey must match the session end date" };
+  }
+  if (session.weekKey !== isoWeekKeyFromDay(session.todayKey)) {
+    return { ok: false, error: "weekKey must match todayKey" };
+  }
+  session.startedAt = startedAt;
+  session.endedAt = endedAt;
+  if (session.noData) session.onTaskPercent = 0;
   return { ok: true, session };
 }
 

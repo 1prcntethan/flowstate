@@ -19,6 +19,7 @@ import {
   getPublicProfile,
   getRecentSessions,
   getSessions,
+  getSessionsInRange,
   getSessionsPage,
   getSquadLeaderboard,
   getSquads,
@@ -153,8 +154,20 @@ export function registerIpc() {
 
   ipcMain.handle("api:getSessions", () => getSessions());
 
-  ipcMain.handle("api:getSessionsPage", (_, payload: { limit?: number; nextToken?: string | null } = {}) =>
-    getSessionsPage(payload.limit, payload.nextToken),
+  ipcMain.handle(
+    "api:getSessionsPage",
+    (
+      _,
+      payload: {
+        limit?: number;
+        nextToken?: string | null;
+        span?: { startKey: string; endKey: string } | null;
+      } = {},
+    ) => getSessionsPage(payload.limit, payload.nextToken, payload.span),
+  );
+
+  ipcMain.handle("api:getSessionsInRange", (_, payload: { startKey?: string; endKey?: string } = {}) =>
+    getSessionsInRange(String(payload.startKey ?? ""), String(payload.endKey ?? "")),
   );
 
   ipcMain.handle("api:getHeatmapSessions", () => getHeatmapSessions());

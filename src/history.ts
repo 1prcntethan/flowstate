@@ -2,9 +2,11 @@ export type HistorySession = {
   sessionId: string;
   subjects: string[];
   durationMinutes: number;
-  focusScore: number;
+  focusScore: number | null;
   pointsEarned: number;
   todayKey?: string;
+  trackingEnabled?: boolean;
+  noData?: boolean;
 };
 
 export type HistorySummary = {
@@ -44,10 +46,12 @@ export function readHistorySession(row: unknown): HistorySession | null {
   const record = row as Record<string, unknown>;
   if (typeof record.sessionId !== "string" || !record.sessionId.startsWith("SESSION#")) return null;
   const durationMinutes = asFiniteNumber(record.durationMinutes);
-  const focusScore = asFiniteNumber(record.focusScore);
+  const trackingEnabled = record.trackingEnabled !== false;
+  const noData = record.noData === true;
+  const focusScore = trackingEnabled && !noData ? asFiniteNumber(record.focusScore) : null;
   const pointsEarned = asFiniteNumber(record.pointsEarned);
   const subjects = readSubjects(record);
-  if (durationMinutes === null || focusScore === null || pointsEarned === null) {
+  if (durationMinutes === null || pointsEarned === null || (trackingEnabled && !noData && focusScore === null)) {
     return null;
   }
   const todayKey =
@@ -60,6 +64,8 @@ export function readHistorySession(row: unknown): HistorySession | null {
     durationMinutes,
     focusScore,
     pointsEarned,
+    ...(trackingEnabled ? {} : { trackingEnabled: false }),
+    ...(noData ? { noData: true } : {}),
     ...(todayKey ? { todayKey } : {}),
   };
 }
@@ -79,11 +85,12 @@ export function filterHistory(sessions: HistorySession[], subjects: readonly str
 
 export function summarizeHistory(sessions: HistorySession[]): HistorySummary {
   const totalMinutes = sessions.reduce((sum, session) => sum + session.durationMinutes, 0);
-  const focusSum = sessions.reduce((sum, session) => sum + session.focusScore, 0);
+  const scored = sessions.filter((session) => session.focusScore !== null);
+  const focusSum = scored.reduce((sum, session) => sum + (session.focusScore ?? 0), 0);
   return {
     sessionCount: sessions.length,
     totalMinutes,
-    averageFocus: sessions.length === 0 ? 0 : Math.round(focusSum / sessions.length),
+    averageFocus: scored.length === 0 ? 0 : Math.round(focusSum / scored.length),
   };
 }
 

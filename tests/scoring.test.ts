@@ -23,7 +23,9 @@ import {
   stepAfk,
   smoothCheck,
   pointsFromScore,
+  pointsFromUntracked,
   scoreSession,
+  scoreUntrackedSession,
 } from "../src/scoring";
 
 function sequence(values: number[]): () => number {
@@ -45,6 +47,17 @@ describe("focus weights and curve", () => {
     expect(scored.pointsEarned).toBe(0);
     expect(scored.curvedScore).toBeNull();
     expect(scored.breakPenalty).toBe(0);
+  });
+
+  it("awards sharply reduced duration coins when tracking is off", () => {
+    const tracked = pointsFromScore(100, 45);
+    const untracked = pointsFromUntracked(45);
+    expect(untracked).toBe(pointsFromScore(10, 45));
+    expect(untracked).toBeGreaterThan(0);
+    expect(untracked).toBeLessThan(tracked / 5);
+    const scored = scoreUntrackedSession(45);
+    expect(scored.noData).toBe(false);
+    expect(scored.pointsEarned).toBe(untracked);
   });
 
   it("scores a full on-task session at 100 before and after the curve", () => {

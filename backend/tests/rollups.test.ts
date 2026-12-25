@@ -9,7 +9,7 @@ import {
   subjectMinutesFromDaily,
 } from "../src/rollups";
 
-describe("14-day rollups", () => {
+describe("year rollups", () => {
   it("aggregates same-day minutes, sessions, and focus sums", () => {
     const first = applySessionRollups(emptyRollups(), {
       todayKey: "2026-12-19",
@@ -33,17 +33,50 @@ describe("14-day rollups", () => {
     expect(second.subjectDaily["2026-12-19"]).toEqual({ Calculus: 30, History: 15 });
   });
 
-  it("prunes buckets older than 14 days on write", () => {
+  it("counts untracked minutes without adding a scored session", () => {
+    const next = applySessionRollups(emptyRollups(), {
+      todayKey: "2026-12-19",
+      durationMinutes: 30,
+      onTaskPercent: 0,
+      subject: "Calculus",
+      trackingEnabled: false,
+    });
+    expect(next.dailyRollup["2026-12-19"]).toEqual({
+      minutes: 30,
+      sessions: 0,
+      focusSum: 0,
+      gradeSum: 0,
+    });
+  });
+
+  it("counts no-data minutes without adding a scored session", () => {
+    const next = applySessionRollups(emptyRollups(), {
+      todayKey: "2026-12-19",
+      durationMinutes: 25,
+      onTaskPercent: 0,
+      subject: "Calculus",
+      trackingEnabled: true,
+      noData: true,
+    });
+    expect(next.dailyRollup["2026-12-19"]).toEqual({
+      minutes: 25,
+      sessions: 0,
+      focusSum: 0,
+      gradeSum: 0,
+    });
+  });
+
+  it("prunes buckets older than 365 days on write", () => {
     const seeded = applySessionRollups(
       {
         dailyRollup: {
-          "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
-          "2026-12-06": { minutes: 20, sessions: 1, focusSum: 80, gradeSum: 80 },
+          "2025-12-19": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+          "2025-12-21": { minutes: 20, sessions: 1, focusSum: 80, gradeSum: 80 },
         },
         recentSubjects: ["Old"],
         subjectDaily: {
-          "2026-12-05": { Old: 40 },
-          "2026-12-06": { Keep: 20 },
+          "2025-12-19": { Old: 40 },
+          "2025-12-21": { Keep: 20 },
         },
       },
       {
@@ -53,11 +86,11 @@ describe("14-day rollups", () => {
         subject: "Physics",
       },
     );
-    expect(seeded.dailyRollup["2026-12-05"]).toBeUndefined();
-    expect(seeded.dailyRollup["2026-12-06"]?.minutes).toBe(20);
+    expect(seeded.dailyRollup["2025-12-19"]).toBeUndefined();
+    expect(seeded.dailyRollup["2025-12-21"]?.minutes).toBe(20);
     expect(seeded.dailyRollup["2026-12-19"]?.minutes).toBe(10);
-    expect(seeded.subjectDaily["2026-12-05"]).toBeUndefined();
-    expect(seeded.subjectDaily["2026-12-06"]).toEqual({ Keep: 20 });
+    expect(seeded.subjectDaily["2025-12-19"]).toBeUndefined();
+    expect(seeded.subjectDaily["2025-12-21"]).toEqual({ Keep: 20 });
   });
 
   it("defaults missing rollup maps to empty objects", () => {
@@ -67,6 +100,7 @@ describe("14-day rollups", () => {
       dailyRollup: {},
       recentSubjects: [],
       subjectMinutes: {},
+      subjectDaily: {},
     });
   });
 
@@ -95,12 +129,12 @@ describe("14-day rollups", () => {
   it("prunes a stored map relative to the requested todayKey", () => {
     const pruned = pruneDailyRollup(
       {
-        "2026-12-01": { minutes: 10, sessions: 1, focusSum: 50, gradeSum: 50 },
+        "2025-12-01": { minutes: 10, sessions: 1, focusSum: 50, gradeSum: 50 },
         "2026-12-10": { minutes: 20, sessions: 1, focusSum: 60, gradeSum: 60 },
       },
       "2026-12-19",
     );
-    expect(pruned["2026-12-01"]).toBeUndefined();
+    expect(pruned["2025-12-01"]).toBeUndefined();
     expect(pruned["2026-12-10"]?.minutes).toBe(20);
   });
 });

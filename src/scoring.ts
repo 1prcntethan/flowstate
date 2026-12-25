@@ -191,6 +191,9 @@ export function focusMultiplier(curvedScore: number): number {
   );
 }
 
+/** Tracking-off sessions still earn from duration, at a sharply reduced rate. */
+export const UNTRACKED_SCORE = 10;
+
 /** Coins from the curved score. Identical to the previous in-component formula. */
 export function pointsFromScore(curvedScore: number, elapsed: number): number {
   const basePoints =
@@ -202,6 +205,10 @@ export function pointsFromScore(curvedScore: number, elapsed: number): number {
     0,
     Math.round(basePoints * (curvedScore / 100) * focusMultiplier(curvedScore) * POINT_SCALE),
   );
+}
+
+export function pointsFromUntracked(elapsed: number): number {
+  return pointsFromScore(UNTRACKED_SCORE, elapsed);
 }
 
 export type SessionScore =
@@ -240,6 +247,16 @@ export function scoreSession(
     focusPercent: focus,
     curvedScore: curved,
     pointsEarned: pointsFromScore(curved, elapsed),
+    breakPenalty: 0,
+  };
+}
+
+export function scoreUntrackedSession(elapsed: number): SessionScore {
+  return {
+    noData: false,
+    focusPercent: 0,
+    curvedScore: 0,
+    pointsEarned: pointsFromUntracked(elapsed),
     breakPenalty: 0,
   };
 }

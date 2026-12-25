@@ -34,6 +34,15 @@ export function todaySessionBounds(now: Date): { todayStart: string; todayEnd: s
   return { todayStart: start.toISOString(), todayEnd: end.toISOString() };
 }
 
+/** Local midnight bounds for an inclusive YYYY-MM-DD span, as ISO timestamps. */
+export function sessionBoundsForDayKeys(startKey: string, endKey: string): { start: string; end: string } {
+  const [startYear, startMonth, startDay] = startKey.split("-").map((part) => Number(part));
+  const [endYear, endMonth, endDay] = endKey.split("-").map((part) => Number(part));
+  const start = new Date(startYear, startMonth - 1, startDay, 0, 0, 0, 0);
+  const end = new Date(endYear, endMonth - 1, endDay + 1, 0, 0, 0, 0);
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
 /** ISO week key `YYYY-Www` for the local calendar date. */
 export function isoWeekKey(date: Date): string {
   const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

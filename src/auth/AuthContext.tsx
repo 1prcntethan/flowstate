@@ -25,8 +25,8 @@ type AuthContextValue = {
   updateCoins: (delta: number) => Promise<void>;
   setCoins: (coins: number) => void;
   refreshProfile: () => Promise<void>;
-  updateSubjects: (update: React.SetStateAction<string[]>) => Promise<void>;
-  updateTodos: (todos: TodoItem[]) => Promise<void>;
+  updateSubjects: (update: React.SetStateAction<string[]>) => Promise<boolean>;
+  updateTodos: (todos: TodoItem[]) => Promise<boolean>;
   applyAvatarUrl: (avatarUrl: string | null) => void;
   applyProfile: (profile: Record<string, unknown>) => void;
   retryBoot: () => Promise<void>;
@@ -107,9 +107,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     await window.electronAPI.signIn(email, password);
-    setUser(await fetchUser(email));
-    const completed = await window.electronAPI.getOnboardingCompleted(email);
-    setHasCompletedOnboarding(completed);
+    try {
+      setUser(await fetchUser(email));
+      const completed = await window.electronAPI.getOnboardingCompleted(email);
+      setHasCompletedOnboarding(completed);
+    } catch (error) {
+      await window.electronAPI.signOut();
+      setUser(null);
+      throw error;
+    }
   };
 
   const signUp = (email: string, password: string) =>
@@ -175,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateSubjects = async (
     update: string[] | ((prev: string[]) => string[]),
   ) => {
-    if (!user) return;
+    if (!user) return false;
     const previous = user.subjects;
     const next = typeof update === "function" ? update(user.subjects) : update;
     setUser((prev) => (prev ? { ...prev, subjects: next } : prev));
@@ -183,17 +189,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { ok } = await window.electronAPI.updateUserSubjects(next);
     if (!ok) {
       setUser((prev) => (prev ? { ...prev, subjects: previous } : prev));
+      return false;
     }
+    return true;
   };
 
   const updateTodos = async (todos: TodoItem[]) => {
-    if (!user) return;
+    if (!user) return false;
     const previous = user.todos;
     setUser((prev) => (prev ? { ...prev, todos } : prev));
     const { ok } = await window.electronAPI.updateUserTodos(todos);
     if (!ok) {
       setUser((prev) => (prev ? { ...prev, todos: previous } : prev));
+      return false;
     }
+    return true;
   };
 
   return (

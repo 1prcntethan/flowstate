@@ -1,10 +1,11 @@
 import { focusGrade } from "./history";
 import type { SubjectShare } from "./historyAnalytics";
-import { eachDayKey, shiftDayKey } from "./historyAnalytics";
-import type { DailyRollup, DayBucket, LeaderboardEntry } from "./leaderboard";
+import { eachDayKey, HISTORY_RETENTION_DAYS, shiftDayKey } from "./historyAnalytics";
+import type { DailyRollup, DayBucket, LeaderboardEntry, SubjectDaily } from "./leaderboard";
 
-export type SquadWindow = "7D" | "14D";
+export type SquadWindow = "7D" | "30D";
 export type SquadTrendMetric = "hours" | "grade";
+export const SQUAD_RETENTION_DAYS = HISTORY_RETENTION_DAYS;
 
 export type SquadSummaryStats = {
   totalMinutes: number;
@@ -52,11 +53,29 @@ export type MemberWindowStats = {
 };
 
 function windowDays(window: SquadWindow): number {
-  return window === "7D" ? 7 : 14;
+  return window === "7D" ? 7 : 30;
 }
 
-export function windowKeys(window: SquadWindow, todayKey: string): string[] {
-  return eachDayKey(shiftDayKey(todayKey, -(windowDays(window) - 1)), todayKey);
+export function windowKeys(window: SquadWindow, endKey: string): string[] {
+  return eachDayKey(shiftDayKey(endKey, -(windowDays(window) - 1)), endKey);
+}
+
+export function shiftedWindowEnd(window: SquadWindow, todayKey: string, offset: number): string {
+  return shiftDayKey(todayKey, -Math.max(0, offset) * windowDays(window));
+}
+
+export function canPageSquadWindow(
+  window: SquadWindow,
+  todayKey: string,
+  offset: number,
+): { prev: boolean; next: boolean } {
+  const nextEnd = shiftedWindowEnd(window, todayKey, offset + 1);
+  const nextStart = shiftDayKey(nextEnd, -(windowDays(window) - 1));
+  const earliest = shiftDayKey(todayKey, -(SQUAD_RETENTION_DAYS - 1));
+  return {
+    prev: nextStart >= earliest,
+    next: offset > 0,
+  };
 }
 
 function bucket(rollup: DailyRollup, day: string): DayBucket | null {
@@ -91,13 +110,14 @@ export function memberWindowStats(
     studiedToday?: boolean;
   },
   window: SquadWindow,
-  todayKey: string,
+  endKey: string,
+  todayKey = endKey,
 ): MemberWindowStats {
   let minutes = 0;
   let sessions = 0;
   let gradedMinutes = 0;
   let weightedGrade = 0;
-  for (const day of windowKeys(window, todayKey)) {
+  for (const day of windowKeys(window, endKey)) {
     const dayBucket = dayBucketFor(entry, day, todayKey);
     if (!dayBucket) continue;
     minutes += dayBucket.minutes;
@@ -122,14 +142,15 @@ export function memberWindowStats(
 export function squadSummary(
   members: readonly LeaderboardEntry[],
   window: SquadWindow,
-  todayKey: string,
+  endKey: string,
+  todayKey = endKey,
 ): SquadSummaryStats {
   let totalMinutes = 0;
   let gradedMinutes = 0;
   let weightedGrade = 0;
   let activeMembers = 0;
   for (const member of members) {
-    const stats = memberWindowStats(member, window, todayKey);
+    const stats = memberWindowStats(member, window, endKey, todayKey);
     totalMinutes += stats.minutes;
     if (stats.gradedMinutes > 0) {
       weightedGrade += stats.averageGradeScore * stats.gradedMinutes;
@@ -149,9 +170,10 @@ export function squadSummary(
 
 export function consistencyGrid(
   members: readonly LeaderboardEntry[],
-  todayKey: string,
+  endKey: string,
+  todayKey = endKey,
 ): ConsistencyRow[] {
-  const days = windowKeys("7D", todayKey);
+  const days = windowKeys("7D", endKey);
   return members.map((member) => ({
     username: member.username,
     isSelf: member.isSelf,
@@ -166,13 +188,14 @@ export function consistencyGrid(
 export function squadTrendPoints(
   members: readonly LeaderboardEntry[],
   window: SquadWindow,
-  todayKey: string,
+  endKey: string,
   username?: string | null,
+  todayKey = endKey,
 ): SquadTrendPoint[] {
   const selected = username
     ? members.filter((member) => member.username === username)
     : members;
-  return windowKeys(window, todayKey).map((key) => {
+  return windowKeys(window, endKey).map((key) => {
     let minutes = 0;
     let sessions = 0;
     let gradeSum = 0;
@@ -197,13 +220,14 @@ export function squadTrendPoints(
 export function squadMemberTrendSeries(
   members: readonly LeaderboardEntry[],
   window: SquadWindow,
-  todayKey: string,
+  endKey: string,
+  todayKey = endKey,
 ): SquadMemberTrendSeries[] {
   return members.map((member, index) => ({
     id: member.username ?? `self-${index}`,
     label: member.isSelf ? "You" : member.username ? `@${member.username}` : "No username",
     isSelf: member.isSelf,
-    points: windowKeys(window, todayKey).map((key) => {
+    points: windowKeys(window, endKey).map((key) => {
       const dayBucket = dayBucketFor(member, key, todayKey);
       const sessions = dayBucket?.sessions ?? 0;
       const minutes = dayBucket?.minutes ?? 0;
@@ -245,14 +269,28 @@ export function squadTrendTooltip(point: SquadTrendPoint, metric: SquadTrendMetr
   return `${point.key} · ${point.grade} · ${point.gradeScore}`;
 }
 
+function addSubjectMinutes(totals: Map<string, number>, subjects: Record<string, number> | undefined): void {
+  if (!subjects) return;
+  for (const [subject, minutes] of Object.entries(subjects)) {
+    totals.set(subject, (totals.get(subject) ?? 0) + Math.max(0, minutes));
+  }
+}
+
+function memberHasSubjectDaily(member: Pick<LeaderboardEntry, "subjectDaily">): boolean {
+  return Boolean(member.subjectDaily && Object.keys(member.subjectDaily).length > 0);
+}
+
 export function squadSubjectShares(
-  members: readonly Pick<LeaderboardEntry, "subjectMinutes">[],
+  members: readonly Pick<LeaderboardEntry, "subjectMinutes" | "subjectDaily">[],
+  days?: readonly string[],
 ): { shares: SubjectShare[]; totalMinutes: number } {
   const totals = new Map<string, number>();
   for (const member of members) {
-    for (const [subject, minutes] of Object.entries(member.subjectMinutes)) {
-      totals.set(subject, (totals.get(subject) ?? 0) + Math.max(0, minutes));
+    if (days && memberHasSubjectDaily(member)) {
+      for (const day of days) addSubjectMinutes(totals, member.subjectDaily?.[day]);
+      continue;
     }
+    addSubjectMinutes(totals, member.subjectMinutes);
   }
   const totalMinutes = [...totals.values()].reduce((sum, minutes) => sum + minutes, 0);
   const shares = [...totals.entries()]
@@ -268,11 +306,12 @@ export function squadSubjectShares(
 export function rankSquadMembers(
   members: readonly LeaderboardEntry[],
   window: SquadWindow,
-  todayKey: string,
+  endKey: string,
+  todayKey = endKey,
 ): Array<LeaderboardEntry & { rank: number; windowMinutes: number; averageGrade: string }> {
   return [...members]
     .map((member) => {
-      const stats = memberWindowStats(member, window, todayKey);
+      const stats = memberWindowStats(member, window, endKey, todayKey);
       return { ...member, windowMinutes: stats.minutes, averageGrade: stats.averageGrade };
     })
     .sort((left, right) => {
@@ -282,3 +321,5 @@ export function rankSquadMembers(
     })
     .map((row, index) => ({ ...row, rank: index + 1 }));
 }
+
+export type { SubjectDaily };

@@ -29,20 +29,22 @@ function formatDuration(minutes: number): string {
 
 export function SessionItem({ session }: { session: Session }) {
   const time = sessionTimestamp(session.sessionId);
-  const tone = gradeTone(session.focusScore);
+  const scored = session.focusScore !== null;
+  const tone = scored ? gradeTone(session.focusScore ?? 0) : "amber";
   const gradeClass =
     tone === "green" ? styles.gradeGreen : tone === "amber" ? styles.gradeAmber : styles.gradeRed;
   const subject = session.subject.trim() || "Untitled session";
+  const unscoredLabel = session.noData || session.trackingEnabled !== false ? "No checks" : "Tracking off";
 
   return (
     <article className={styles.sessionItem}>
-      <span className={`${styles.grade} ${gradeClass}`} title={`${session.focusScore}% focus`}>
-        {focusGrade(session.focusScore)}
+      <span className={`${styles.grade} ${gradeClass}`} title={scored ? `${session.focusScore}% focus` : unscoredLabel}>
+        {scored ? focusGrade(session.focusScore ?? 0) : "—"}
       </span>
       <div className={styles.main}>
         <span className={styles.subject}>{subject}</span>
         <span className={styles.meta}>
-          {formatDuration(session.durationMinutes)} · {session.focusScore}% focus
+          {formatDuration(session.durationMinutes)} · {scored ? `${session.focusScore}% focus` : unscoredLabel}
         </span>
       </div>
       <div className={styles.side}>

@@ -1,6 +1,6 @@
 import { isDayKey } from "./validate";
 
-export const ROLLUP_DAYS = 14;
+export const ROLLUP_DAYS = 365;
 export const RECENT_SUBJECT_CAP = 5;
 export const SUBJECT_MINUTE_CAP = 20;
 
@@ -121,16 +121,25 @@ export function subjectMinutesFromDaily(subjectDaily: SubjectDaily, todayKey: st
 
 export function applySessionRollups(
   current: RollupState,
-  session: { todayKey: string; durationMinutes: number; onTaskPercent: number; subject: string; subjects?: string[] },
+  session: {
+    todayKey: string;
+    durationMinutes: number;
+    onTaskPercent: number;
+    subject: string;
+    subjects?: string[];
+    trackingEnabled?: boolean;
+    noData?: boolean;
+  },
 ): RollupState {
   const dailyRollup = pruneDailyRollup(readDailyRollup(current.dailyRollup), session.todayKey);
   const subjectDaily = pruneSubjectDaily(readSubjectDaily(current.subjectDaily), session.todayKey);
   const bucket = dailyRollup[session.todayKey] ?? { minutes: 0, sessions: 0, focusSum: 0, gradeSum: 0 };
+  const scored = session.trackingEnabled !== false && session.noData !== true;
   dailyRollup[session.todayKey] = {
     minutes: bucket.minutes + session.durationMinutes,
-    sessions: bucket.sessions + 1,
-    focusSum: bucket.focusSum + session.onTaskPercent,
-    gradeSum: bucket.gradeSum + session.onTaskPercent,
+    sessions: bucket.sessions + (scored ? 1 : 0),
+    focusSum: bucket.focusSum + (scored ? session.onTaskPercent : 0),
+    gradeSum: bucket.gradeSum + (scored ? session.onTaskPercent : 0),
   };
 
   const subjects = (session.subjects && session.subjects.length > 0 ? session.subjects : [session.subject])
@@ -159,13 +168,16 @@ export function publicRollups(state: RollupState, todayKey?: string): {
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
+  subjectDaily: SubjectDaily;
 } {
   const anchor = todayKey && isDayKey(todayKey) ? todayKey : latestDay(state) ?? "";
   const dailyRollup = anchor ? pruneDailyRollup(state.dailyRollup, anchor) : state.dailyRollup;
+  const subjectDaily = anchor ? pruneSubjectDaily(state.subjectDaily, anchor) : state.subjectDaily;
   return {
     dailyRollup,
     recentSubjects: readRecentSubjects(state.recentSubjects),
     subjectMinutes: anchor ? subjectMinutesFromDaily(state.subjectDaily, anchor) : {},
+    subjectDaily,
   };
 }
 

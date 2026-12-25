@@ -40,6 +40,7 @@ export async function handleGetUser(event: ApiEvent, store: Store, avatars: Avat
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectMinutes: rollups.subjectMinutes,
+    subjectDaily: rollups.subjectDaily,
     avatarUrl: await signedAvatarUrl(avatars, profile.avatarKey),
   });
 }

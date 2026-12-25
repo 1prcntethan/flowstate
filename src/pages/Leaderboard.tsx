@@ -7,7 +7,9 @@ import Skeleton from "../components/Skeleton";
 import SquadTrendChart from "../components/SquadTrendChart";
 import SubjectDonut from "../components/SubjectDonut";
 import UsernameClaim from "../components/UsernameClaim";
+import WindowPager from "../components/WindowPager";
 import { useAuth } from "../auth/AuthContext";
+import { formatDayRange } from "../historyAnalytics";
 import { localDayKey } from "../localDay";
 import {
   apiStatusMessage,
@@ -32,13 +34,16 @@ import {
   type SquadSummary,
 } from "../leaderboard";
 import {
+  canPageSquadWindow,
   consistencyGrid,
   memberWindowStats,
   rankSquadMembers,
+  shiftedWindowEnd,
   squadSubjectShares,
   squadMemberTrendSeries,
   squadSummary,
   squadTrendPoints,
+  windowKeys,
   type SquadTrendMetric,
   type SquadWindow,
 } from "../squadAnalytics";
@@ -53,7 +58,7 @@ type Tab = "squads" | "friends";
 
 const WINDOWS: { id: SquadWindow; label: string }[] = [
   { id: "7D", label: "7D" },
-  { id: "14D", label: "14D" },
+  { id: "30D", label: "30D" },
 ];
 const TREND_METRICS: { id: SquadTrendMetric; label: string }[] = [
   { id: "hours", label: "Study hours" },
@@ -200,6 +205,7 @@ export default function Leaderboard({ user, streak }: Props) {
   const [tab, setTab] = useState<Tab>("squads");
   const [username, setUsername] = useState<string | null>(user.username);
   const [squadWindow, setSquadWindow] = useState<SquadWindow>("7D");
+  const [squadOffset, setSquadOffset] = useState(0);
   const [trendMetric, setTrendMetric] = useState<SquadTrendMetric>("hours");
   const [trendView, setTrendView] = useState<"squad" | "individual">("squad");
 
@@ -360,21 +366,30 @@ export default function Leaderboard({ user, streak }: Props) {
   }, [selectedSquadId, loadSquadBoard]);
 
   const rankedFollowing = useMemo(() => rankLeaderboard(following), [following]);
+  const windowEndKey = shiftedWindowEnd(squadWindow, todayKey, squadOffset);
+  const windowDayKeys = useMemo(() => windowKeys(squadWindow, windowEndKey), [squadWindow, windowEndKey]);
+  const paging = canPageSquadWindow(squadWindow, todayKey, squadOffset);
   const rankedSquad = useMemo(
-    () => rankSquadMembers(squadMembers, squadWindow, todayKey),
-    [squadMembers, squadWindow, todayKey],
+    () => rankSquadMembers(squadMembers, squadWindow, windowEndKey, todayKey),
+    [squadMembers, squadWindow, windowEndKey, todayKey],
   );
-  const summary = useMemo(() => squadSummary(squadMembers, squadWindow, todayKey), [squadMembers, squadWindow, todayKey]);
-  const grid = useMemo(() => consistencyGrid(squadMembers, todayKey), [squadMembers, todayKey]);
+  const summary = useMemo(
+    () => squadSummary(squadMembers, squadWindow, windowEndKey, todayKey),
+    [squadMembers, squadWindow, windowEndKey, todayKey],
+  );
+  const grid = useMemo(
+    () => consistencyGrid(squadMembers, windowEndKey, todayKey),
+    [squadMembers, windowEndKey, todayKey],
+  );
   const trendPoints = useMemo(
-    () => squadTrendPoints(squadMembers, squadWindow, todayKey),
-    [squadMembers, squadWindow, todayKey],
+    () => squadTrendPoints(squadMembers, squadWindow, windowEndKey, undefined, todayKey),
+    [squadMembers, squadWindow, windowEndKey, todayKey],
   );
   const trendSeries = useMemo(
-    () => squadMemberTrendSeries(squadMembers, squadWindow, todayKey),
-    [squadMembers, squadWindow, todayKey],
+    () => squadMemberTrendSeries(squadMembers, squadWindow, windowEndKey, todayKey),
+    [squadMembers, squadWindow, windowEndKey, todayKey],
   );
-  const subjectMix = useMemo(() => squadSubjectShares(squadMembers), [squadMembers]);
+  const subjectMix = useMemo(() => squadSubjectShares(squadMembers, windowDayKeys), [squadMembers, windowDayKeys]);
 
   const openProfile = async (raw: string) => {
     const checked = validateUsername(raw);
@@ -814,10 +829,21 @@ export default function Leaderboard({ user, streak }: Props) {
                 ) : (
                   <>
                     <div className={styles.windowRow}>
+                      <WindowPager
+                        label={formatDayRange(windowDayKeys[0] ?? windowEndKey, windowEndKey)}
+                        canPrev={paging.prev}
+                        canNext={paging.next}
+                        onPrev={() => setSquadOffset((offset) => offset + 1)}
+                        onNext={() => setSquadOffset((offset) => Math.max(0, offset - 1))}
+                        ariaLabel="Squad date window"
+                      />
                       <SegmentedControl
                         options={WINDOWS}
                         value={squadWindow}
-                        onChange={setSquadWindow}
+                        onChange={(next) => {
+                          setSquadWindow(next);
+                          setSquadOffset(0);
+                        }}
                         ariaLabel="Squad window"
                         role="group"
                       />
@@ -899,7 +925,7 @@ export default function Leaderboard({ user, streak }: Props) {
                     </div>
                     <div className={styles.list}>
                       {rankedSquad.map((row) => {
-                        const stats = memberWindowStats(row, squadWindow, todayKey);
+                        const stats = memberWindowStats(row, squadWindow, windowEndKey, todayKey);
                         return (
                           <article key={`${row.username ?? "self"}-${row.rank}`} className={row.isSelf ? styles.rowSelf : styles.row}>
                             <span className={styles.rank}>{row.rank}</span>

@@ -36,8 +36,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   saveSession: (result: Record<string, unknown>) => ipcRenderer.invoke("api:saveSession", result),
   getRecentSessions: (length: number) => ipcRenderer.invoke("api:getRecentSessions", length),
   getSessions: () => ipcRenderer.invoke("api:getSessions"),
-  getSessionsPage: (limit?: number, nextToken?: string | null) =>
-    ipcRenderer.invoke("api:getSessionsPage", { limit, nextToken }),
+  getSessionsPage: (limit?: number, nextToken?: string | null, span?: { startKey: string; endKey: string } | null) =>
+    ipcRenderer.invoke("api:getSessionsPage", { limit, nextToken, span }),
+  getSessionsInRange: (startKey: string, endKey: string) =>
+    ipcRenderer.invoke("api:getSessionsInRange", { startKey, endKey }),
   getHeatmapSessions: () => ipcRenderer.invoke("api:getHeatmapSessions"),
   deleteSessionHistory: () => ipcRenderer.invoke("api:deleteSessionHistory"),
   deleteAccount: () => ipcRenderer.invoke("api:deleteAccount"),

@@ -5,6 +5,7 @@ import Skeleton from "../components/Skeleton";
 import SegmentedControl from "../components/SegmentedControl";
 import SubjectDonut from "../components/SubjectDonut";
 import TrendChart from "../components/TrendChart";
+import WindowPager from "../components/WindowPager";
 import {
   filterHistory,
   focusGrade,
@@ -17,7 +18,10 @@ import {
 } from "../history";
 import {
   buildDailyTrend,
+  canPageHistoryWindow,
   filterSessionsByWindow,
+  formatDayRange,
+  historyFetchSpan,
   sessionSubjectTags,
   subjectShares,
   summarizeAnalytics,
@@ -37,11 +41,14 @@ type ViewProps = {
   onToggleSubject: (subject: string | null) => void;
   historyWindow?: HistoryWindow;
   onWindow?: (window: HistoryWindow) => void;
+  windowOffset?: number;
+  onOffset?: (offset: number) => void;
   streak?: number;
   now?: Date;
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  visibleLimit?: number;
 };
 
 const WINDOWS: { id: HistoryWindow; label: string }[] = [
@@ -62,21 +69,30 @@ export function HistoryView({
   onToggleSubject,
   historyWindow = "30D",
   onWindow,
+  windowOffset = 0,
+  onOffset,
   streak = 0,
   now = new Date(),
   hasMore = false,
   loadingMore = false,
   onLoadMore,
+  visibleLimit,
 }: ViewProps) {
   const [metric, setMetric] = useState<TrendMetric>("time");
   const windowed = useMemo(
-    () => filterSessionsByWindow(sessions, historyWindow, now),
-    [sessions, historyWindow, now],
+    () => filterSessionsByWindow(sessions, historyWindow, now, windowOffset),
+    [sessions, historyWindow, now, windowOffset],
   );
+  const span = historyFetchSpan(historyWindow, now, windowOffset);
+  const paging = canPageHistoryWindow(historyWindow, now, windowOffset);
   const subjects = historySubjects(windowed);
   const visible = filterHistory(windowed, selectedSubjects);
+  const listed = typeof visibleLimit === "number" ? visible.slice(0, visibleLimit) : visible;
   const summary = summarizeAnalytics(visible, sessions, now);
-  const trend = useMemo(() => buildDailyTrend(visible, historyWindow, now), [visible, historyWindow, now]);
+  const trend = useMemo(
+    () => buildDailyTrend(visible, historyWindow, now, windowOffset),
+    [visible, historyWindow, now, windowOffset],
+  );
   const shares = useMemo(() => subjectShares(visible), [visible]);
 
   return (
@@ -90,6 +106,18 @@ export function HistoryView({
           ariaLabel="History window"
         />
       </div>
+      {historyWindow !== "All" && (
+        <div className={styles.windowRow}>
+          <WindowPager
+            label={formatDayRange(span.startKey, span.endKey)}
+            canPrev={paging.prev}
+            canNext={paging.next}
+            onPrev={() => onOffset?.(windowOffset + 1)}
+            onNext={() => onOffset?.(Math.max(0, windowOffset - 1))}
+            ariaLabel="History date window"
+          />
+        </div>
+      )}
       <div className={styles.summary}>
         <div className={styles.stat}>
           <span>Total study hours</span>
@@ -113,7 +141,7 @@ export function HistoryView({
         </div>
         <div className={styles.stat}>
           <span>Streak</span>
-          <strong>{streak || summary.streak}d</strong>
+          <strong>{streak}d</strong>
         </div>
       </div>
       <section className={styles.card} aria-label="Daily trends">
@@ -163,8 +191,9 @@ export function HistoryView({
         <div className={styles.empty}>No sessions in this window.</div>
       ) : (
         <div className={styles.list}>
-          {visible.map((session) => {
-            const tone = gradeTone(session.focusScore);
+          {listed.map((session) => {
+            const scored = session.focusScore !== null;
+            const tone = scored ? gradeTone(session.focusScore ?? 0) : "amber";
             const gradeClass =
               tone === "green" ? styles.gradeGreen : tone === "amber" ? styles.gradeAmber : styles.gradeRed;
             return (
@@ -181,8 +210,10 @@ export function HistoryView({
                   <span className={styles.duration}>{formatStudyTime(session.durationMinutes)}</span>
                 </div>
                 <div className={styles.rowScore}>
-                  <span className={gradeClass}>{focusGrade(session.focusScore)}</span>
-                  <span className={styles.focus}>{session.focusScore}% focus</span>
+                  <span className={gradeClass}>{scored ? focusGrade(session.focusScore ?? 0) : "—"}</span>
+                  <span className={styles.focus}>
+                    {scored ? `${session.focusScore}% focus` : session.noData ? "No checks" : "Tracking off"}
+                  </span>
                 </div>
                 <span className={styles.coins}>+{session.pointsEarned} coins</span>
               </article>
@@ -190,7 +221,7 @@ export function HistoryView({
           })}
         </div>
       )}
-      {hasMore && (
+      {(hasMore || (typeof visibleLimit === "number" && visible.length > listed.length)) && (
         <button type="button" className={styles.loadMore} onClick={onLoadMore} disabled={loadingMore}>
           {loadingMore ? "Loading…" : "Load more sessions"}
         </button>
@@ -205,50 +236,76 @@ export default function History({ user, streak }: Props) {
   const [sessions, setSessions] = useState<HistorySession[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [historyWindow, setHistoryWindow] = useState<HistoryWindow>("30D");
+  const [windowOffset, setWindowOffset] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [nextToken, setNextToken] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE);
 
   const readRows = (rows: Record<string, unknown>[]) =>
     rows.map(readHistorySession).filter((row): row is HistorySession => row !== null);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await window.electronAPI.getSessionsPage(HISTORY_PAGE);
-        if (cancelled) return;
-        const rows = Array.isArray(result.sessions) ? result.sessions : [];
-        setSessions(readRows(rows));
-        setNextToken(result.nextToken);
-      } catch {
-        if (!cancelled) {
-          setSessions([]);
-          setNextToken(null);
-        }
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user.id]);
-
-  const loadMore = async () => {
-    if (!nextToken || loadingMore) return;
-    setLoadingMore(true);
+  const loadHistory = async (cancelled: () => boolean) => {
+    setLoadError(null);
+    setLoaded(false);
+    setSessions([]);
     try {
-      const result = await window.electronAPI.getSessionsPage(HISTORY_PAGE, nextToken);
-      const rows = Array.isArray(result.sessions) ? result.sessions : [];
-      setSessions((current) => [...current, ...readRows(rows)]);
-      setNextToken(result.nextToken);
+      const span = historyFetchSpan(historyWindow, new Date(), windowOffset);
+      const collected: HistorySession[] = [];
+      let token: string | null = null;
+      do {
+        const result = await window.electronAPI.getSessionsPage(HISTORY_PAGE, token, span);
+        if (cancelled()) return;
+        if (!result.ok) {
+          if (collected.length === 0) setSessions([]);
+          else setSessions([...collected]);
+          setLoadError(result.error ?? "Could not load session history.");
+          setLoaded(true);
+          return;
+        }
+        const rows = Array.isArray(result.sessions) ? result.sessions : [];
+        collected.push(...readRows(rows));
+        token = result.nextToken;
+        setSessions([...collected]);
+        setLoaded(true);
+      } while (token);
+      setVisibleCount(HISTORY_PAGE);
+    } catch {
+      if (!cancelled()) {
+        setLoadError("Could not load session history.");
+      }
     } finally {
-      setLoadingMore(false);
+      if (!cancelled()) setLoaded(true);
     }
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    void loadHistory(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id, historyWindow, windowOffset]);
+
+  const loadMore = () => {
+    setVisibleCount((count) => count + HISTORY_PAGE);
+  };
+
   const body = useMemo(() => {
+    if (loadError && sessions.length === 0) {
+      return (
+        <div className={styles.content}>
+          <div className={styles.head}>
+            <h1 className={styles.title}>History</h1>
+          </div>
+          <div className={styles.empty}>
+            <p>{loadError}</p>
+            <button type="button" className={styles.loadMore} onClick={() => void loadHistory(() => false)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (!loaded) {
       return (
         <div className={styles.content}>
@@ -271,27 +328,47 @@ export default function History({ user, streak }: Props) {
       );
     }
     return (
-      <HistoryView
-        sessions={sessions}
-        selectedSubjects={selectedSubjects}
-        onToggleSubject={(name) => {
-          if (name === null) {
-            setSelectedSubjects([]);
-            return;
-          }
-          setSelectedSubjects((current) =>
-            current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
-          );
-        }}
-        historyWindow={historyWindow}
-        onWindow={setHistoryWindow}
-        streak={streak}
-        hasMore={Boolean(nextToken)}
-        loadingMore={loadingMore}
-        onLoadMore={() => void loadMore()}
-      />
+      <>
+        {loadError && (
+          <div className={styles.content}>
+            <div className={styles.empty}>
+              <p>{loadError}</p>
+              <button type="button" className={styles.loadMore} onClick={() => void loadHistory(() => false)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        )}
+        <HistoryView
+          sessions={sessions}
+          selectedSubjects={selectedSubjects}
+          onToggleSubject={(name) => {
+            if (name === null) {
+              setSelectedSubjects([]);
+              return;
+            }
+            setSelectedSubjects((current) =>
+              current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
+            );
+          }}
+          historyWindow={historyWindow}
+          onWindow={(next) => {
+            setHistoryWindow(next);
+            setWindowOffset(0);
+            setVisibleCount(HISTORY_PAGE);
+          }}
+          windowOffset={windowOffset}
+          onOffset={(next) => {
+            setWindowOffset(next);
+            setVisibleCount(HISTORY_PAGE);
+          }}
+          streak={streak}
+          visibleLimit={visibleCount}
+          onLoadMore={loadMore}
+        />
+      </>
     );
-  }, [loaded, sessions, selectedSubjects, historyWindow, streak]);
+  }, [loaded, loadError, sessions, selectedSubjects, historyWindow, windowOffset, streak, visibleCount]);
 
   return (
     <div className="page">

@@ -3,7 +3,7 @@ import { badRequest, json, readJson, type ApiResult } from "../http";
 import { publicProfile } from "../profile";
 import { ConditionalError, dynamoStore, tableNames, type Store } from "../store";
 import { applySessionRollups } from "../rollups";
-import { pointsFromScore } from "../scoring";
+import { pointsFromScore, pointsFromUntracked } from "../scoring";
 import { nextStreak } from "../streak";
 import { applySession, normalizeSession } from "../validate";
 import { loadProfile, requireCaller } from "./shared";
@@ -13,25 +13,31 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
   if (!parsed.ok) return badRequest(parsed.error);
   const caller = requireCaller(event, parsed.value);
   if (!("userId" in caller)) return caller;
-  const checked = normalizeSession(parsed.value);
+  const checked = normalizeSession(parsed.value, now());
   if (!checked.ok) return badRequest(checked.error);
 
-  const coinsDelta = pointsFromScore(checked.session.onTaskPercent, checked.session.durationMinutes);
-  const sessionInput = { ...checked.session, coinsDelta };
+  const noData = checked.session.noData && checked.session.trackingEnabled;
+  const coinsDelta = noData
+    ? 0
+    : checked.session.trackingEnabled
+      ? pointsFromScore(checked.session.onTaskPercent, checked.session.durationMinutes)
+      : pointsFromUntracked(checked.session.durationMinutes);
+  const sessionInput = { ...checked.session, coinsDelta, noData };
   const profile = await loadProfile(store, caller.userId);
   const rolled = applySession(profile, sessionInput);
   if (!rolled.ok) return badRequest(rolled.error);
   const rollups = applySessionRollups(profile, sessionInput);
-  const newStreak = nextStreak(profile, sessionInput.todayKey);
+  const newStreak = noData ? profile.streak : nextStreak(profile, sessionInput.todayKey);
 
-  const stamp = sessionInput.endedAt ?? now().toISOString();
+  const stamp = sessionInput.endedAt;
   const sessionId = `SESSION#${stamp}`;
   const tables = tableNames();
   const existing = await store.get(tables.sessions, { userId: caller.userId, sessionId });
   if (existing) {
+    const current = await loadProfile(store, caller.userId);
     return json(200, {
       session: (({ userId: _userId, ...session }) => session)(existing),
-      profile: publicProfile(profile, sessionInput.todayKey, sessionInput.weekKey),
+      profile: publicProfile(current, sessionInput.todayKey, sessionInput.weekKey),
       duplicate: true,
     });
   }
@@ -47,6 +53,8 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
     newStreak,
     todayKey: sessionInput.todayKey,
     weekKey: sessionInput.weekKey,
+    trackingEnabled: sessionInput.trackingEnabled,
+    noData: sessionInput.noData,
   };
   if (sessionInput.completedTodosCount != null) item.completedTodosCount = sessionInput.completedTodosCount;
   if (sessionInput.startedAt) item.startedAt = sessionInput.startedAt;

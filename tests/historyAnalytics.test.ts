@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { HistorySession } from "../src/history";
 import {
   buildDailyTrend,
+  canPageHistoryWindow,
   filterSessionsByWindow,
+  historyFetchSpan,
   subjectShares,
   summarizeAnalytics,
   trendDaysWithData,
@@ -50,6 +52,15 @@ describe("history windows", () => {
       "2026-12-01",
     ]);
     expect(filterSessionsByWindow(sessions, "All", now)).toHaveLength(5);
+  });
+
+  it("pages 7D and 30D windows backward from today", () => {
+    expect(historyFetchSpan("7D", now, 1)).toEqual({ startKey: "2026-12-08", endKey: "2026-12-14" });
+    expect(filterSessionsByWindow(sessions, "7D", now, 1).map((row) => row.todayKey)).toEqual([]);
+    expect(historyFetchSpan("30D", now, 1)).toEqual({ startKey: "2026-10-23", endKey: "2026-11-21" });
+    expect(filterSessionsByWindow(sessions, "30D", now, 1).map((row) => row.todayKey)).toEqual(["2026-11-10"]);
+    expect(canPageHistoryWindow("7D", now, 0)).toEqual({ prev: true, next: false });
+    expect(canPageHistoryWindow("All", now, 0)).toEqual({ prev: false, next: false });
   });
 });
 
@@ -100,6 +111,9 @@ describe("history summary math", () => {
 describe("daily trend buckets", () => {
   it("fills every day in the 7D window and counts study days", () => {
     const trend = buildDailyTrend(sessions, "7D", now);
+    const previous = buildDailyTrend(sessions, "7D", now, 1);
+    expect(previous[0]?.key).toBe("2026-12-08");
+    expect(previous[6]?.key).toBe("2026-12-14");
     expect(trend).toHaveLength(7);
     expect(trend[0]?.key).toBe("2026-12-15");
     expect(trend[6]?.key).toBe("2026-12-21");

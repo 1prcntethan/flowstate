@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { SessionConfig, BreakMode } from "../types";
 import {
   addSubject,
@@ -15,9 +15,9 @@ type Props = {
   nav: (p: Page) => void;
   onStart: (config: SessionConfig) => void;
   subjects: string[];
-  setSubjects: React.Dispatch<React.SetStateAction<string[]>>;
+  setSubjects: (update: React.SetStateAction<string[]>) => Promise<boolean> | void;
   initialTodos?: TodoItem[];
-  onTodosChange?: (todos: TodoItem[]) => Promise<void> | void;
+  onTodosChange?: (todos: TodoItem[]) => Promise<boolean> | void;
 };
 
 export default function PreSession({
@@ -40,21 +40,30 @@ export default function PreSession({
   const [todos, setTodos] = useState<TodoItem[]>(() => resetTodosForNextSession(initialTodos));
   const [todoInput, setTodoInput] = useState("");
   const [listError, setListError] = useState<string | null>(null);
+  const [todoSaveError, setTodoSaveError] = useState<string | null>(null);
   const [trackingEnabled, setTracking] = useState(true);
+
+  useEffect(() => {
+    setTodos(resetTodosForNextSession(initialTodos));
+  }, [initialTodos]);
 
   // drag state
   const dragItem = useRef<number | null>(null);
   const dragOverItem = useRef<number | null>(null);
 
   // --- subject ---
-  const handleAddSubject = () => {
+  const handleAddSubject = async () => {
     const result = addSubject(subjects, subjectInput);
     if (!result.ok) {
       if (result.reason !== "duplicate") setListError(listIssueMessage(result.reason, "subject"));
       return;
     }
     const added = result.subjects[result.subjects.length - 1];
-    setSubjects(result.subjects);
+    const saved = await setSubjects(result.subjects);
+    if (saved === false) {
+      setListError("Could not save subjects. Check your connection and try again.");
+      return;
+    }
     if (added) setSelectedSubjects((prev) => [...prev, added]);
     setSubjectInput("");
     setShowSubjectInput(false);
@@ -75,15 +84,28 @@ export default function PreSession({
       return;
     }
     setTodos(result.todos);
-    void onTodosChange?.(result.todos);
+    void persistTodos(result.todos);
     setTodoInput("");
     setListError(null);
+  };
+
+  const persistTodos = async (next: TodoItem[]) => {
+    try {
+      const saved = await onTodosChange?.(next);
+      if (saved === false) {
+        setTodoSaveError("Could not save tasks. Check your connection and try again.");
+        return;
+      }
+      setTodoSaveError(null);
+    } catch {
+      setTodoSaveError("Could not save tasks. Check your connection and try again.");
+    }
   };
 
   const removeTodo = (id: string) => {
     const next = todos.filter((t) => t.id !== id);
     setTodos(next);
-    void onTodosChange?.(next);
+    void persistTodos(next);
   };
 
   // drag and drop
@@ -101,7 +123,7 @@ export default function PreSession({
     updated.splice(dragOverItem.current, 0, dragged);
     const next = withOrder(updated);
     setTodos(next);
-    void onTodosChange?.(next);
+    void persistTodos(next);
     dragItem.current = null;
     dragOverItem.current = null;
   };
@@ -121,7 +143,7 @@ export default function PreSession({
       todos: withOrder(todos),
       trackingEnabled,
     };
-    void onTodosChange?.(config.todos);
+    void persistTodos(config.todos);
     onStart(config);
     nav("session");
   };
@@ -321,7 +343,7 @@ export default function PreSession({
               <div className={styles.toggleText}>
                 <span className={styles.toggleTitle}>Track my screen</span>
                 <span className={styles.toggleDesc}>
-                  Focus tracking earns you coins based on your focus score.
+                  Focus tracking earns full coins. Turning it off still saves the session, but coins are sharply reduced.
                 </span>
               </div>
             </div>
@@ -338,6 +360,7 @@ export default function PreSession({
 
         {/* START */}
         {listError && <span className={styles.breakText}>{listError}</span>}
+        {todoSaveError && <span className={styles.breakText}>{todoSaveError}</span>}
         <button
           className={styles.startButton}
           onClick={handleStart}

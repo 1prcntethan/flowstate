@@ -56,6 +56,10 @@ export default function ProfileSetup({ onFinish }: Props) {
       setSaveError("Claim a username to continue.");
       return;
     }
+    if (selected.length === 0) {
+      setSaveError("Pick at least one subject to continue.");
+      return;
+    }
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -124,7 +128,7 @@ export default function ProfileSetup({ onFinish }: Props) {
         <button
           className={styles.finishBtn}
           onClick={() => void handleFinish()}
-          disabled={(!claimed && !user?.username) || isSaving}
+          disabled={(!claimed && !user?.username) || selected.length === 0 || isSaving}
         >
           {isSaving ? "Saving..." : "Go to dashboard →"}
         </button>

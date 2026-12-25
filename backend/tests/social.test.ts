@@ -290,12 +290,17 @@ describe("study squads", () => {
     const profile = body(await handleGetUser(event({ pathParameters: { username: "maya" }, queryStringParameters: keys }), store));
     expect(profile).toMatchObject({
       username: "maya",
-      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
+      dailyRollup: {
+        "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+        "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 },
+      },
       recentSubjects: ["Biology", "History"],
-      subjectMinutes: { Biology: 25 },
+      subjectMinutes: { Old: 40, Biology: 25 },
+      subjectDaily: {
+        "2026-12-05": { Old: 40 },
+        "2026-12-19": { Biology: 25 },
+      },
     });
-    expect(profile.dailyRollup).not.toHaveProperty("2026-12-05");
-    expect(profile.subjectDaily).toBeUndefined();
     expect(JSON.stringify(profile)).not.toContain("secret screen");
     expect(JSON.stringify(profile)).not.toContain("Notes");
 
@@ -305,7 +310,7 @@ describe("study squads", () => {
     const maya = following.find((row) => row.username === "maya");
     expect(maya).toMatchObject({
       recentSubjects: ["Biology", "History"],
-      subjectMinutes: { Biology: 25 },
+      subjectMinutes: { Old: 40, Biology: 25 },
     });
     expect(JSON.stringify(following)).not.toContain("ocrText");
 
@@ -314,8 +319,15 @@ describe("study squads", () => {
     );
     const members = board.members as Array<Record<string, unknown>>;
     expect(members.find((row) => row.username === "maya")).toMatchObject({
-      dailyRollup: { "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 } },
-      subjectMinutes: { Biology: 25 },
+      dailyRollup: {
+        "2026-12-05": { minutes: 40, sessions: 1, focusSum: 70, gradeSum: 70 },
+        "2026-12-19": { minutes: 25, sessions: 1, focusSum: 88, gradeSum: 88 },
+      },
+      subjectMinutes: { Old: 40, Biology: 25 },
+      subjectDaily: {
+        "2026-12-05": { Old: 40 },
+        "2026-12-19": { Biology: 25 },
+      },
     });
     expect(store.batchChunks.every((size) => size <= 100)).toBe(true);
   });

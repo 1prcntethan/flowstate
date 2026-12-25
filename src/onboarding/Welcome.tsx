@@ -11,7 +11,7 @@ export default function Welcome({ onNext }: Props) {
         <img src="/logo512.svg" className={styles.logo} alt="" />
         <h1 className={styles.title}>Welcome to Flowstate</h1>
         <p className={styles.subtitle}>
-          A focus companion that keeps everything on your device.
+          A focus companion. No screenshot data leaves the device.
         </p>
 
         <div className={styles.bulletContainer}>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
 import PreSession from "./pages/PreSession";
@@ -43,6 +43,7 @@ export type SessionResult = {
   clientSessionId: string;
   startedAt: string;
   endedAt: string;
+  trackingEnabled: boolean;
 };
 
 export default function App() {
@@ -71,7 +72,9 @@ export default function App() {
   );
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savingSession, setSavingSession] = useState(false);
+  const [sessionSaved, setSessionSaved] = useState(false);
   const [coinsBeforeSave, setCoinsBeforeSave] = useState<number | null>(null);
+  const carryIncompleteRef = useRef(false);
 
   useEffect(() => {
     if (!user) setPage("dashboard");
@@ -98,45 +101,62 @@ export default function App() {
       clientSessionId: result.clientSessionId,
       startedAt: result.startedAt,
       endedAt: result.endedAt,
+      trackingEnabled: result.trackingEnabled,
+      noData: result.noData,
     });
     setSavingSession(false);
     if (!saved.ok) {
       setCoins(previousCoins);
+      setSessionSaved(false);
       setSaveError(saved.error ?? "Could not save this session. Check your connection and try again.");
       return;
     }
     if (saved.profile) applyProfile(saved.profile);
     else await refreshProfile();
+    const nextTodos = carryIncompleteRef.current
+      ? resetTodosForNextSession(result.todos.filter((todo) => !todo.done))
+      : resetTodosForNextSession(result.todos);
+    const todosSaved = await updateTodos(nextTodos);
+    if (!todosSaved) {
+      setSessionSaved(false);
+      setSaveError("Session saved, but tasks could not be updated. Try again.");
+      return;
+    }
+    setSessionSaved(true);
   };
 
   const handleSessionEnd = async (result: SessionResult) => {
     setSessionResult(result);
     setPage("sessionend");
     setSaveError(null);
-
-    if (result.noData) {
-      await updateTodos(resetTodosForNextSession(result.todos));
-      return;
-    }
+    setSessionSaved(false);
+    carryIncompleteRef.current = false;
 
     const previousCoins = user?.coins ?? 0;
     setCoinsBeforeSave(previousCoins);
-    await updateCoins(result.pointsEarned);
+    if (!result.noData) await updateCoins(result.pointsEarned);
     await persistSession(result, previousCoins);
   };
 
   const retrySave = async () => {
-    if (!sessionResult || sessionResult.noData || coinsBeforeSave == null) return;
-    await updateCoins(sessionResult.pointsEarned);
+    if (!sessionResult || savingSession) return;
+    if (coinsBeforeSave == null) return;
+    if (!sessionResult.noData) setCoins(coinsBeforeSave + sessionResult.pointsEarned);
     await persistSession(sessionResult, coinsBeforeSave);
   };
 
-  const handleCarryChange = async (carryIncomplete: boolean) => {
+  const handleCarryChange = async (nextCarry: boolean) => {
     if (!sessionResult) return;
-    const next = carryIncomplete
+    carryIncompleteRef.current = nextCarry;
+    const next = nextCarry
       ? resetTodosForNextSession(sessionResult.todos.filter((todo) => !todo.done))
       : resetTodosForNextSession(sessionResult.todos);
-    await updateTodos(next);
+    const todosSaved = await updateTodos(next);
+    if (!todosSaved) {
+      setSaveError("Could not save tasks. Check your connection and try again.");
+      return;
+    }
+    if (saveError === "Could not save tasks. Check your connection and try again.") setSaveError(null);
   };
 
   if (!authChecked || !onboardingChecked) {
@@ -216,9 +236,11 @@ export default function App() {
         totalCaptures={sessionResult?.totalCaptures ?? 0}
         breakMinutes={sessionResult?.breakMinutes ?? 0}
         todos={sessionResult?.todos ?? []}
+        trackingEnabled={sessionResult?.trackingEnabled ?? true}
         streak={user.streak}
         saveError={saveError}
         saving={savingSession}
+        saved={sessionSaved}
         onRetrySave={() => void retrySave()}
         onCarryChange={(carry) => void handleCarryChange(carry)}
       />

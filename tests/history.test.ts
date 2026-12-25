@@ -65,6 +65,24 @@ describe("history sessions", () => {
     expect(
       readHistorySession({
         sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+        subject: "Calculus",
+        durationMinutes: 20,
+        focusScore: null,
+        pointsEarned: 0,
+        trackingEnabled: true,
+        noData: true,
+      }),
+    ).toEqual({
+      sessionId: "SESSION#2026-12-18T15:04:00.000Z",
+      subjects: ["Calculus"],
+      durationMinutes: 20,
+      focusScore: null,
+      pointsEarned: 0,
+      noData: true,
+    });
+    expect(
+      readHistorySession({
+        sessionId: "SESSION#2026-12-18T15:04:00.000Z",
         subject: "Math, CS",
         durationMinutes: 50,
         focusScore: 94,

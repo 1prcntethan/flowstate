@@ -7,6 +7,7 @@ export type HeatmapSession = {
   focusScore?: unknown;
   noData?: unknown;
   totalCaptures?: unknown;
+  trackingEnabled?: unknown;
 };
 
 export type HeatmapIntensity = 0 | 1 | 2 | 3 | 4;
@@ -96,6 +97,7 @@ export function bucketSessionsByDay(
  */
 export function sessionFocusScore(row: HeatmapSession): number | null {
   if (row.noData === true || row.focusScore === null) return null;
+  if ("trackingEnabled" in row && row.trackingEnabled === false) return null;
   if (row.totalCaptures === 0) return null;
   if (typeof row.focusScore !== "number" || !Number.isFinite(row.focusScore)) return null;
   return Math.min(100, Math.max(0, row.focusScore));

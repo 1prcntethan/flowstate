@@ -15,6 +15,9 @@ function focusMultiplier(curvedScore: number): number {
   return RAMP_START_MULT + ((clamped - RAMP_START) / (RAMP_END - RAMP_START)) * (RAMP_END_MULT - RAMP_START_MULT);
 }
 
+/** Tracking-off sessions still earn from duration, at a sharply reduced rate. */
+export const UNTRACKED_SCORE = 10;
+
 /** Same coin formula as the desktop session scorer. `curvedScore` is the stored onTaskPercent. */
 export function pointsFromScore(curvedScore: number, elapsed: number): number {
   const score = Math.max(0, Math.min(100, curvedScore));
@@ -24,4 +27,8 @@ export function pointsFromScore(curvedScore: number, elapsed: number): number {
       ? minutes * BASE_RATE
       : BONUS_THRESHOLD_MIN * BASE_RATE + (minutes - BONUS_THRESHOLD_MIN) * BASE_RATE * BONUS_MULTIPLIER;
   return Math.max(0, Math.round(basePoints * (score / 100) * focusMultiplier(score) * POINT_SCALE));
+}
+
+export function pointsFromUntracked(elapsed: number): number {
+  return pointsFromScore(UNTRACKED_SCORE, elapsed);
 }

@@ -23,9 +23,8 @@ export function cognitoAdmin(): CognitoAdmin {
   const client = new CognitoIdentityProviderClient({});
   return {
     async deleteUser(userId, email) {
-      if (!poolId) return;
-      let username = email?.trim() || "";
-      if (!username) {
+      if (!poolId) throw new Error("USER_POOL_ID is not configured");
+      const lookupBySub = async () => {
         const listed = await client.send(
           new ListUsersCommand({
             UserPoolId: poolId,
@@ -33,13 +32,21 @@ export function cognitoAdmin(): CognitoAdmin {
             Limit: 1,
           }),
         );
-        username = listed.Users?.[0]?.Username ?? "";
-      }
-      if (!username) return;
+        return listed.Users?.[0]?.Username ?? "";
+      };
+      let username = email?.trim() || (await lookupBySub());
+      if (!username) throw new Error("Could not find the Cognito user to delete");
       try {
         await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: username }));
       } catch (error) {
         if (!isMissingUser(error)) throw error;
+        const fallback = await lookupBySub();
+        if (!fallback || fallback === username) return;
+        try {
+          await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: fallback }));
+        } catch (retryError) {
+          if (!isMissingUser(retryError)) throw retryError;
+        }
       }
     },
   };

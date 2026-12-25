@@ -25,6 +25,7 @@ const emptyRollups = {
   dailyRollup: {},
   recentSubjects: [] as string[],
   subjectMinutes: {},
+  subjectDaily: {},
   avatarUrl: null as string | null,
 };
 
@@ -136,6 +137,7 @@ describe("leaderboard display helpers", () => {
       dailyRollup: {},
       recentSubjects: [],
       subjectMinutes: {},
+      subjectDaily: {},
       avatarUrl: null,
     });
     expect(JSON.stringify(profile)).not.toContain("maya@example.com");

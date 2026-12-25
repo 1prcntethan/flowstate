@@ -46,6 +46,15 @@ async function dropFollow(store: Store, followerId: string, followeeId: string):
     await store.transact(writes);
   } catch (error) {
     if (!(error instanceof ConditionalError)) throw error;
+    const still = await store.get(tables.follows, { followerId, followeeId });
+    if (!still) return;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.follows,
+        key: { followerId, followeeId },
+      },
+    ]);
   }
 }
 
@@ -76,13 +85,16 @@ export async function handleDeleteMe(
   for (const row of memberships) {
     const squadId = typeof row.groupId === "string" ? row.groupId : "";
     if (!squadId) continue;
-    await handleLeaveSquad(
+    const left = await handleLeaveSquad(
       {
         ...event,
         pathParameters: { ...(event.pathParameters ?? {}), squadId },
       },
       store,
     );
+    if (left.statusCode >= 400 && left.statusCode !== 404) {
+      throw new Error("Could not leave a squad while deleting this account");
+    }
   }
 
   if (profile.username) {

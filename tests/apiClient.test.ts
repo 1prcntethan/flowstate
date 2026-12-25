@@ -99,6 +99,8 @@ describe("api client", () => {
       endedAt: "2026-12-20T18:00:00.000Z",
       startedAt: "2026-12-20T17:35:00.000Z",
       clientSessionId: "session-1",
+      trackingEnabled: true,
+      noData: false,
     });
     expect(JSON.stringify(body)).not.toContain("screenshot");
     expect(JSON.stringify(body)).not.toContain("ocrText");
@@ -124,6 +126,46 @@ describe("api client", () => {
     expect(sent.focusedApp).toBeUndefined();
     expect(sent.userId).toBeUndefined();
     expect(sent.subject).toBe("Calculus");
+  });
+
+  it("keys the session day from endedAt, not the save clock", async () => {
+    const { sessionWriteBody } = await import("../src/main/apiClient");
+    const endedAt = "2026-12-20T07:50:00.000Z";
+    const body = sessionWriteBody(
+      {
+        subject: "Calculus",
+        durationMinutes: 25,
+        focusScore: 91,
+        endedAt,
+      },
+      new Date("2026-12-21T08:10:00"),
+    );
+    expect(body.todayKey).toBe(localDayKey(new Date(endedAt)));
+    expect(body.weekKey).toBe(isoWeekKey(new Date(endedAt)));
+  });
+
+  it("writes no-data sessions without a focus score", async () => {
+    const { sessionWriteBody, toClientSession } = await import("../src/main/apiClient");
+    const body = sessionWriteBody({
+      subject: "Calculus",
+      durationMinutes: 20,
+      focusScore: null,
+      noData: true,
+      trackingEnabled: true,
+      endedAt: "2026-12-20T18:00:00.000Z",
+      startedAt: "2026-12-20T17:40:00.000Z",
+    });
+    expect(body).toMatchObject({ noData: true, onTaskPercent: 0, trackingEnabled: true });
+    expect(
+      toClientSession({
+        sessionId: "SESSION#2026-12-20T18:00:00.000Z",
+        durationMinutes: 20,
+        onTaskPercent: 0,
+        coinsDelta: 0,
+        trackingEnabled: true,
+        noData: true,
+      }),
+    ).toMatchObject({ focusScore: null, noData: true, pointsEarned: 0 });
   });
 
   it("uploads avatar bytes to the presigned URL and confirms with the key", async () => {

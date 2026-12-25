@@ -47,6 +47,37 @@
   height: 40px;
 }
 
+.startError {
+  position: fixed;
+  top: 100px;
+  left: 20px;
+  right: 20px;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--status-red);
+  border-radius: 10px;
+  background: var(--dark-purple);
+  color: var(--orange-cream);
+  font-family: var(--body-text, sans-serif);
+  font-size: 13px;
+}
+
+.startRetry {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid var(--orange-cream-30);
+  border-radius: 8px;
+  color: var(--orange-cream);
+  font-size: 13px;
+  font-family: var(--body-text, sans-serif);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
 .headerButtons {
   display: flex;
   gap: 12px;
