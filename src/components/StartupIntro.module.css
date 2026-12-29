@@ -1,0 +1,168 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--dark-purple);
+  pointer-events: auto;
+}
+
+.overlayOut {
+  animation: introFade 0.42s ease-out forwards;
+  pointer-events: none;
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.stageGone {
+  opacity: 0;
+}
+
+.mark {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  transform-origin: center center;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.markDock {
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.logo {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ring {
+  stroke-dasharray: 1282;
+  stroke-dashoffset: 1282;
+  animation: ringDraw 0.62s ease-out forwards;
+}
+
+.ringDrawn {
+  stroke-dashoffset: 0;
+}
+
+.wave {
+  stroke-dashoffset: var(--wave-length, 520);
+  animation: waveDraw 0.55s ease-out 0.16s forwards;
+}
+
+.waveFlow {
+  animation: waveFlow 1.6s ease-in-out infinite;
+}
+
+.dotHalo {
+  fill: var(--dark-purple);
+  opacity: 0;
+}
+
+.dot {
+  fill: #ff79c9;
+  opacity: 0;
+}
+
+.dotIn {
+  animation: dotIn 0.28s ease-out 0.42s forwards;
+}
+
+.wordmark {
+  font-family: var(--heading-text);
+  font-size: 42px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--orange-cream);
+  opacity: 0;
+  transform: translateX(-8px);
+}
+
+.wordmarkIn {
+  animation: wordIn 0.36s ease-out forwards;
+}
+
+.wordmarkOut {
+  animation: none;
+  opacity: 0;
+  transform: none;
+  transition: opacity 0.18s ease-out;
+}
+
+.reduced .ring,
+.reduced .wave,
+.reduced .dot,
+.reduced .dotHalo,
+.reduced .wordmark {
+  animation: none;
+  transition: none;
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: none;
+}
+
+.reduced .wave {
+  stroke-dashoffset: 0;
+}
+
+.reduced .wordmark {
+  opacity: 1;
+}
+
+@keyframes ringDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes waveDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes waveFlow {
+  0%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dashoffset: 18;
+  }
+}
+
+@keyframes dotIn {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes wordIn {
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes introFade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlayOut {
+    animation: introFade 0.2s ease-out forwards;
+  }
+
+  .stage {
+    transition: none;
+  }
+}

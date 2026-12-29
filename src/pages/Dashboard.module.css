@@ -91,3 +91,30 @@
   color: var(--orange-cream-70);
   text-align: center;
 }
+
+.introEnter {
+  animation: dashboardIntroRise 0.42s ease-out both;
+}
+
+.introEnterCard1 {
+  animation-delay: 0.06s;
+}
+
+.introEnterCard2 {
+  animation-delay: 0.12s;
+}
+
+.introEnterCard3 {
+  animation-delay: 0.18s;
+}
+
+@keyframes dashboardIntroRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

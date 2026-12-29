@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { SessionItem } from "../components/SessionItem";
 import type { HeatmapSession } from "../heatmap";
 import { splitSubjectLabels } from "../history";
+import { takeDashboardEntrance } from "../startupIntro";
 
 type Props = {
   nav: (p: Page) => void;
@@ -46,6 +47,13 @@ export default function Dashboard({ nav, user, streak }: Props) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [todayError, setTodayError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [introEnter, setIntroEnter] = useState(() => takeDashboardEntrance());
+
+  useEffect(() => {
+    if (!introEnter) return;
+    const timer = window.setTimeout(() => setIntroEnter(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [introEnter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,7 +146,10 @@ export default function Dashboard({ nav, user, streak }: Props) {
     <div className="page">
       <NavBarTop currentCoins={user.coins} streak={streak} userName={user.name} avatarUrl={user.avatarUrl} />
       <div className={styles.dashboardContent}>
-        <button className={styles.startSessionButton} onClick={() => nav("presession")}>
+        <button
+          className={`${styles.startSessionButton} ${introEnter ? styles.introEnter : ""}`}
+          onClick={() => nav("presession")}
+        >
           Start session
         </button>
         {loadError && (
@@ -162,16 +173,19 @@ export default function Dashboard({ nav, user, streak }: Props) {
           {todayLoaded && !todayError ? (
             <>
               <DashboardStatCard
+                className={introEnter ? `${styles.introEnter} ${styles.introEnterCard1}` : undefined}
                 statName="Today's Focus Percentage"
                 statValue={`${stats.focusPercentage}%`}
                 onViewDetails={openHistory}
               />
               <DashboardStatCard
+                className={introEnter ? `${styles.introEnter} ${styles.introEnterCard2}` : undefined}
                 statName="Hours Studied Today"
                 statValue={`${stats.hoursStudied.toFixed(1)} hrs`}
                 onViewDetails={openHistory}
               />
               <DashboardStatCard
+                className={introEnter ? `${styles.introEnter} ${styles.introEnterCard3}` : undefined}
                 statName="Today's Earnings"
                 statValue={`+${stats.coinsEarned} coins`}
                 onViewDetails={openHistory}
@@ -186,7 +200,7 @@ export default function Dashboard({ nav, user, streak }: Props) {
           )}
         </div>
         {sessionsLoaded ? (
-          <MonthHeatmap sessions={allSessions} />
+          <MonthHeatmap sessions={allSessions} fillSweep={introEnter} />
         ) : (
           <Skeleton height={170} />
         )}

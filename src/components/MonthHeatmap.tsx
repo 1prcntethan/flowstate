@@ -15,9 +15,10 @@ const LEGEND_LEVELS = [
 type Props = {
   sessions: HeatmapSession[];
   now?: Date;
+  fillSweep?: boolean;
 };
 
-export default function MonthHeatmap({ sessions, now }: Props) {
+export default function MonthHeatmap({ sessions, now, fillSweep = false }: Props) {
   const heatmap = useMemo(() => buildYearHeatmap(sessions, now ?? new Date()), [sessions, now]);
   const [hover, setHover] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -31,7 +32,7 @@ export default function MonthHeatmap({ sessions, now }: Props) {
   const monthByColumn = new Map(heatmap.monthLabels.map((item) => [item.column, item.label]));
 
   return (
-    <section className={styles.card} aria-label="Yearly focus heatmap">
+    <section className={`${styles.card} ${fillSweep ? styles.fillSweep : ""}`} aria-label="Yearly focus heatmap">
       <div className={styles.head}>
         <h2 className={styles.title}>Yearly Focus Heatmap</h2>
         <span className={styles.range}>{heatmap.label}</span>
@@ -61,6 +62,7 @@ export default function MonthHeatmap({ sessions, now }: Props) {
                         key={day.key}
                         type="button"
                         className={`${styles.cell} ${styles[`level${day.intensity}`]}`}
+                        style={fillSweep ? { animationDelay: `${weekIndex * 16}ms` } : undefined}
                         title={heatmapTooltip(day)}
                         aria-label={heatmapTooltip(day)}
                         onMouseEnter={() => setHover(heatmapTooltip(day))}

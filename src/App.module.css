@@ -27,6 +27,25 @@
   -webkit-app-region: drag;
 }
 
+.titlebarLogoHidden {
+  opacity: 0;
+}
+
+.pageReveal {
+  animation: introPageRise 0.46s ease-out;
+}
+
+@keyframes introPageRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .pageContent {
   flex: 1;
   overflow-y: auto;
