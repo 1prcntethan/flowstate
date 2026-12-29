@@ -51,7 +51,7 @@ export default function Dashboard({ nav, user, streak }: Props) {
 
   useEffect(() => {
     if (!introEnter) return;
-    const timer = window.setTimeout(() => setIntroEnter(false), 1400);
+    const timer = window.setTimeout(() => setIntroEnter(false), 2200);
     return () => window.clearTimeout(timer);
   }, [introEnter]);
 

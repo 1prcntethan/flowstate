@@ -3,6 +3,7 @@ import {
   bootOutcome,
   createIntroSnapshot,
   introAlreadyPlayed,
+  introDurationMs,
   reduceIntro,
   resetIntroLaunchForTests,
   takeDashboardEntrance,
@@ -23,6 +24,7 @@ describe("startup intro lifecycle", () => {
     snapshot = play(snapshot, [
       { type: "boot", boot: "app" },
       { type: "drawFinished" },
+      { type: "holdFinished" },
       { type: "dockFinished" },
       { type: "revealFinished" },
     ]);
@@ -31,7 +33,7 @@ describe("startup intro lifecycle", () => {
     expect(createIntroSnapshot(false).phase).toBe("done");
   });
 
-  it("waits for boot before docking and keeps the wave in a waiting phase", () => {
+  it("holds the formed logo, then waits for boot before docking", () => {
     let snapshot = createIntroSnapshot(false);
     snapshot = reduceIntro(snapshot, { type: "drawFinished" });
     expect(snapshot.phase).toBe("waiting");
@@ -39,7 +41,32 @@ describe("startup intro lifecycle", () => {
     snapshot = reduceIntro(snapshot, { type: "boot", boot: "pending" });
     expect(snapshot.phase).toBe("waiting");
     snapshot = reduceIntro(snapshot, { type: "boot", boot: "app" });
+    expect(snapshot.phase).toBe("holding");
+    snapshot = reduceIntro(snapshot, { type: "holdFinished" });
     expect(snapshot.phase).toBe("docking");
+  });
+
+  it("keeps the formed splash on screen for a readable hold", () => {
+    let snapshot = createIntroSnapshot(false);
+    snapshot = play(snapshot, [
+      { type: "boot", boot: "app" },
+      { type: "drawFinished" },
+    ]);
+    expect(snapshot.phase).toBe("holding");
+    expect(takeDashboardEntrance()).toBe(false);
+    snapshot = reduceIntro(snapshot, { type: "holdFinished" });
+    expect(snapshot.phase).toBe("docking");
+    expect(takeDashboardEntrance()).toBe(true);
+  });
+
+  it("keeps the intro near two seconds", () => {
+    expect(introDurationMs()).toBeGreaterThanOrEqual(1800);
+    expect(introDurationMs()).toBeLessThanOrEqual(2200);
+  });
+
+  it("holds the formed splash long enough to read", async () => {
+    const { INTRO_TIMING } = await import("../src/startupIntro");
+    expect(INTRO_TIMING.holdMs).toBeGreaterThanOrEqual(600);
   });
 
   it("is skippable and does not arm the dashboard entrance", () => {
@@ -69,6 +96,7 @@ describe("startup intro lifecycle", () => {
       snapshot = play(snapshot, [
         { type: "boot", boot },
         { type: "drawFinished" },
+        { type: "holdFinished" },
         { type: "dockFinished" },
         { type: "revealFinished" },
       ]);
@@ -83,6 +111,7 @@ describe("startup intro lifecycle", () => {
     snapshot = play(snapshot, [
       { type: "boot", boot: "app" },
       { type: "drawFinished" },
+      { type: "holdFinished" },
       { type: "dockFinished" },
     ]);
     expect(snapshot.phase).toBe("revealing");

@@ -1,6 +1,6 @@
 export type IntroBoot = "pending" | "app" | "error" | "onboarding" | "signin";
 
-export type IntroPhase = "drawing" | "waiting" | "docking" | "revealing" | "done";
+export type IntroPhase = "drawing" | "holding" | "waiting" | "docking" | "revealing" | "done";
 
 export type IntroSnapshot = {
   phase: IntroPhase;
@@ -12,10 +12,22 @@ export type IntroSnapshot = {
 
 export type IntroEvent =
   | { type: "drawFinished" }
+  | { type: "holdFinished" }
   | { type: "boot"; boot: IntroBoot }
   | { type: "skip" }
   | { type: "dockFinished" }
   | { type: "revealFinished" };
+
+export const INTRO_TIMING = {
+  drawMs: 720,
+  holdMs: 640,
+  dockMs: 540,
+  revealMs: 240,
+} as const;
+
+export function introDurationMs(): number {
+  return INTRO_TIMING.drawMs + INTRO_TIMING.holdMs + INTRO_TIMING.dockMs + INTRO_TIMING.revealMs;
+}
 
 let launchPlayed = false;
 let dashboardEntranceArmed = false;
@@ -89,7 +101,14 @@ function finish(snapshot: IntroSnapshot, skipped: boolean): IntroSnapshot {
   };
 }
 
-function afterReady(snapshot: IntroSnapshot): IntroSnapshot {
+function beginDock(snapshot: IntroSnapshot): IntroSnapshot {
+  if (snapshot.boot === "app" && !snapshot.reducedMotion) {
+    dashboardEntranceArmed = true;
+  }
+  return { ...snapshot, phase: "docking" };
+}
+
+function afterDraw(snapshot: IntroSnapshot): IntroSnapshot {
   if (snapshot.boot === "pending") {
     return { ...snapshot, phase: "waiting" };
   }
@@ -99,7 +118,7 @@ function afterReady(snapshot: IntroSnapshot): IntroSnapshot {
   if (snapshot.reducedMotion) {
     return { ...snapshot, phase: "revealing" };
   }
-  return { ...snapshot, phase: "docking" };
+  return { ...snapshot, phase: "holding" };
 }
 
 export function reduceIntro(snapshot: IntroSnapshot, event: IntroEvent): IntroSnapshot {
@@ -114,18 +133,21 @@ export function reduceIntro(snapshot: IntroSnapshot, event: IntroEvent): IntroSn
   if (event.type === "boot") {
     const next = { ...snapshot, boot: event.boot };
     if (event.boot === "error") return finish(next, false);
-    if (snapshot.phase === "waiting" && event.boot !== "pending") return afterReady(next);
+    if (snapshot.phase === "waiting" && event.boot !== "pending") return afterDraw(next);
     return next;
   }
 
   if (event.type === "drawFinished" && snapshot.phase === "drawing") {
-    return afterReady(snapshot);
+    return afterDraw(snapshot);
+  }
+
+  if (event.type === "holdFinished" && snapshot.phase === "holding") {
+    if (snapshot.boot === "pending") return { ...snapshot, phase: "waiting" };
+    if (snapshot.boot === "error") return finish(snapshot, false);
+    return beginDock(snapshot);
   }
 
   if (event.type === "dockFinished" && snapshot.phase === "docking") {
-    if (snapshot.boot === "app" && !snapshot.reducedMotion) {
-      dashboardEntranceArmed = true;
-    }
     return { ...snapshot, phase: "revealing" };
   }
 
@@ -137,7 +159,12 @@ export function reduceIntro(snapshot: IntroSnapshot, event: IntroEvent): IntroSn
 }
 
 export function introHidesTitleLogo(snapshot: IntroSnapshot): boolean {
-  return snapshot.phase === "drawing" || snapshot.phase === "waiting" || snapshot.phase === "docking";
+  return (
+    snapshot.phase === "drawing" ||
+    snapshot.phase === "holding" ||
+    snapshot.phase === "waiting" ||
+    snapshot.phase === "docking"
+  );
 }
 
 export function introCoversApp(snapshot: IntroSnapshot): boolean {

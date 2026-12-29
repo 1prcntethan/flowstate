@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  INTRO_TIMING,
   bootOutcome,
   createIntroSnapshot,
   introHidesTitleLogo,
@@ -8,10 +9,6 @@ import {
   type IntroSnapshot,
 } from "../startupIntro";
 import styles from "./StartupIntro.module.css";
-
-const DRAW_MS = 980;
-const DOCK_MS = 520;
-const REVEAL_MS = 480;
 const LOGO_PATH =
   "M109 267.358C144.584 152.169 180.647 155.148 209.618 267.358C230.961 350.026 270.479 349.281 296.738 267.358C315.676 208.274 354.164 234.092 363.489 267.358C372.815 300.624 392.693 289.204 403 267.358";
 
@@ -36,7 +33,15 @@ export function useStartupIntro(boot: IntroBoot): IntroSnapshot {
     if (snapshot.phase !== "drawing") return;
     const timer = window.setTimeout(() => {
       setSnapshot((current) => reduceIntro(current, { type: "drawFinished" }));
-    }, DRAW_MS);
+    }, INTRO_TIMING.drawMs);
+    return () => window.clearTimeout(timer);
+  }, [snapshot.phase]);
+
+  useEffect(() => {
+    if (snapshot.phase !== "holding") return;
+    const timer = window.setTimeout(() => {
+      setSnapshot((current) => reduceIntro(current, { type: "holdFinished" }));
+    }, INTRO_TIMING.holdMs);
     return () => window.clearTimeout(timer);
   }, [snapshot.phase]);
 
@@ -44,7 +49,7 @@ export function useStartupIntro(boot: IntroBoot): IntroSnapshot {
     if (snapshot.phase !== "docking") return;
     const timer = window.setTimeout(() => {
       setSnapshot((current) => reduceIntro(current, { type: "dockFinished" }));
-    }, DOCK_MS);
+    }, INTRO_TIMING.dockMs);
     return () => window.clearTimeout(timer);
   }, [snapshot.phase]);
 
@@ -52,7 +57,7 @@ export function useStartupIntro(boot: IntroBoot): IntroSnapshot {
     if (snapshot.phase !== "revealing") return;
     const timer = window.setTimeout(() => {
       setSnapshot((current) => reduceIntro(current, { type: "revealFinished" }));
-    }, snapshot.reducedMotion ? 220 : REVEAL_MS);
+    }, snapshot.reducedMotion ? 220 : INTRO_TIMING.revealMs);
     return () => window.clearTimeout(timer);
   }, [snapshot.phase, snapshot.reducedMotion]);
 
@@ -97,7 +102,7 @@ export default function StartupIntro({ snapshot }: Props) {
       setDrawProgress(true);
       return;
     }
-    const timer = window.setTimeout(() => setDrawProgress(true), 420);
+    const timer = window.setTimeout(() => setDrawProgress(true), 380);
     return () => window.clearTimeout(timer);
   }, [snapshot.phase]);
 
@@ -129,18 +134,19 @@ export default function StartupIntro({ snapshot }: Props) {
   if (snapshot.phase === "done") return null;
 
   const waiting = snapshot.phase === "waiting";
+  const holding = snapshot.phase === "holding";
   const docking = snapshot.phase === "docking";
   const revealing = snapshot.phase === "revealing";
   const drawn = snapshot.phase !== "drawing" || drawProgress;
 
   return (
     <div
-      className={`${styles.overlay} ${revealing ? styles.overlayOut : ""} ${snapshot.reducedMotion ? styles.reduced : ""}`}
+      className={`${styles.overlay} ${docking ? styles.overlayDock : ""} ${revealing ? styles.overlayOut : ""} ${snapshot.reducedMotion ? styles.reduced : ""}`}
       aria-hidden="true"
     >
       <div className={`${styles.stage} ${revealing ? styles.stageGone : ""}`}>
         <div
-          className={`${styles.mark} ${docking ? styles.markDock : ""}`}
+          className={`${styles.mark} ${docking || revealing ? styles.markDock : ""}`}
           ref={markRef}
           style={
             dock
@@ -182,7 +188,7 @@ export default function StartupIntro({ snapshot }: Props) {
             </defs>
           </svg>
         </div>
-        <span className={`${styles.wordmark} ${drawn ? styles.wordmarkIn : ""} ${docking || revealing ? styles.wordmarkOut : ""}`}>
+        <span className={`${styles.wordmark} ${(drawn || holding) && !docking && !revealing ? styles.wordmarkIn : ""} ${docking || revealing ? styles.wordmarkOut : ""}`}>
           flowstate
         </span>
       </div>

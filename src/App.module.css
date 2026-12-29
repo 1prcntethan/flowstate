@@ -32,13 +32,13 @@
 }
 
 .pageReveal {
-  animation: introPageRise 0.46s ease-out;
+  animation: introPageRise 0.28s ease-out;
 }
 
 @keyframes introPageRise {
   from {
-    opacity: 0;
-    transform: translateY(16px);
+    opacity: 0.88;
+    transform: translateY(10px);
   }
   to {
     opacity: 1;

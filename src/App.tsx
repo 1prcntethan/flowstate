@@ -88,7 +88,7 @@ export default function App() {
   const intro = useStartupIntro(introBoot);
   const introActive = intro.phase !== "done";
   const hideTitleLogo = introActive && introHidesTitleLogo(intro);
-  const showAppChrome = !introActive || intro.phase === "revealing";
+  const showAppChrome = !introActive || intro.phase === "docking" || intro.phase === "revealing";
 
   useEffect(() => {
     if (!user) setPage("dashboard");
@@ -304,7 +304,7 @@ export default function App() {
       </div>
       {showAppChrome ? <ModelStatusBanner /> : null}
       {showAppChrome ? (
-        <div className={`${styles.pageContent} ${intro.phase === "revealing" ? styles.pageReveal : ""}`}>{content}</div>
+        <div className={`${styles.pageContent} ${intro.phase === "docking" || intro.phase === "revealing" ? styles.pageReveal : ""}`}>{content}</div>
       ) : null}
       {showAppChrome && showBottomNav ? <NavBarBottom nav={nav} current={page} /> : null}
       {introActive ? <StartupIntro snapshot={intro} /> : null}

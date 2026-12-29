@@ -62,7 +62,7 @@ export default function MonthHeatmap({ sessions, now, fillSweep = false }: Props
                         key={day.key}
                         type="button"
                         className={`${styles.cell} ${styles[`level${day.intensity}`]}`}
-                        style={fillSweep ? { animationDelay: `${weekIndex * 16}ms` } : undefined}
+                        style={fillSweep ? { animationDelay: `${0.38 + weekIndex * 0.018}s` } : undefined}
                         title={heatmapTooltip(day)}
                         aria-label={heatmapTooltip(day)}
                         onMouseEnter={() => setHover(heatmapTooltip(day))}

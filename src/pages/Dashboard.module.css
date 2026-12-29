@@ -93,25 +93,25 @@
 }
 
 .introEnter {
-  animation: dashboardIntroRise 0.42s ease-out both;
+  animation: dashboardIntroRise 0.52s ease-out both;
 }
 
 .introEnterCard1 {
-  animation-delay: 0.06s;
+  animation-delay: 0.1s;
 }
 
 .introEnterCard2 {
-  animation-delay: 0.12s;
+  animation-delay: 0.2s;
 }
 
 .introEnterCard3 {
-  animation-delay: 0.18s;
+  animation-delay: 0.3s;
 }
 
 @keyframes dashboardIntroRise {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    opacity: 0.18;
+    transform: translateY(26px);
   }
   to {
     opacity: 1;
