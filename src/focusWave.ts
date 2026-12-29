@@ -24,6 +24,17 @@ export type WavePoint = {
   y: number;
 };
 
+export const WAVE_VIEW = {
+  session: { width: 520, height: 96, samples: 96, stroke: 4.2 },
+  compact: { width: 220, height: 36, samples: 48, stroke: 2.6 },
+  quiet: { width: 220, height: 32, samples: 48, stroke: 2.1 },
+  mini: { width: 64, height: 16, samples: 28, stroke: 1.6 },
+} as const;
+
+export function waveStrokePad(stroke: number): number {
+  return Math.max(0, stroke) / 2 + 0.5;
+}
+
 export const WAVE_VISUAL: Record<WaveMood, WaveVisual> = {
   flowing: {
     amplitude: 1,
@@ -118,6 +129,51 @@ function stutterOffset(time: number, nx: number, stutter: number, height: number
 /**
  * Sample a logo-like wave: a taller first crest, then a smaller second crest.
  */
+function rawWaveY(args: {
+  height: number;
+  time: number;
+  visual: WaveVisual;
+  phase: number;
+  nx: number;
+}): number {
+  const mid = args.height * 0.54;
+  const amp = args.visual.amplitude * args.height * 0.42;
+  const t = args.time * args.visual.speed + args.phase;
+  const crest1 = Math.sin((args.nx * 1.05 + t * 0.16) * Math.PI * 2);
+  const crest2 = Math.sin((args.nx * 2.2 + t * 0.24 + 0.9) * Math.PI * 2) * 0.42;
+  const firstPeak = Math.exp(-((args.nx - 0.27) ** 2) / 0.018) * 0.55;
+  const envelope = 0.62 + 0.38 * Math.sin(args.nx * Math.PI);
+  return (
+    mid -
+    (crest1 + crest2 + firstPeak) * amp * envelope +
+    stutterOffset(args.time, args.nx, args.visual.stutter, args.height)
+  );
+}
+
+function waveFitScale(height: number, visual: WaveVisual, phase: number, stroke: number): number {
+  const pad = waveStrokePad(stroke);
+  const mid = height * 0.54;
+  const topLimit = pad;
+  const bottomLimit = height - pad;
+  let scale = 1;
+  const stutterPad = visual.stutter * height * 0.07;
+  for (let step = 0; step <= 80; step += 1) {
+    const time = step * 0.2;
+    for (let i = 0; i <= 80; i += 1) {
+      const y = rawWaveY({ height, time, visual, phase, nx: i / 80 });
+      const high = y - stutterPad;
+      const low = y + stutterPad;
+      if (high < topLimit && mid > high) {
+        scale = Math.min(scale, (mid - topLimit) / (mid - high));
+      }
+      if (low > bottomLimit && low > mid) {
+        scale = Math.min(scale, (bottomLimit - mid) / (low - mid));
+      }
+    }
+  }
+  return Math.max(0, scale);
+}
+
 export function sampleWavePoints(args: {
   width: number;
   height: number;
@@ -125,26 +181,29 @@ export function sampleWavePoints(args: {
   visual: WaveVisual;
   phase?: number;
   samples?: number;
+  stroke?: number;
 }): WavePoint[] {
   const samples = Math.max(8, args.samples ?? 48);
   const phase = args.phase ?? 0;
+  const stroke = Math.max(0, args.stroke ?? 0);
+  const pad = waveStrokePad(stroke);
   const mid = args.height * 0.54;
-  const amp = args.visual.amplitude * args.height * 0.42;
+  const scale = waveFitScale(args.height, args.visual, phase, stroke);
+  const span = Math.max(0, args.width - pad * 2);
   const points: WavePoint[] = [];
   for (let i = 0; i <= samples; i += 1) {
     const nx = i / samples;
-    const t = args.time * args.visual.speed + phase;
-    const crest1 = Math.sin((nx * 1.05 + t * 0.16) * Math.PI * 2);
-    const crest2 = Math.sin((nx * 2.2 + t * 0.24 + 0.9) * Math.PI * 2) * 0.42;
-    const firstPeak = Math.exp(-((nx - 0.27) ** 2) / 0.018) * 0.55;
-    const envelope = 0.62 + 0.38 * Math.sin(nx * Math.PI);
-    const y =
-      mid -
-      (crest1 + crest2 + firstPeak) * amp * envelope +
-      stutterOffset(args.time, nx, args.visual.stutter, args.height);
+    const raw = rawWaveY({
+      height: args.height,
+      time: args.time,
+      visual: args.visual,
+      phase,
+      nx,
+    });
+    const y = mid + (raw - mid) * scale;
     points.push({
-      x: nx * args.width,
-      y: Math.min(args.height - 2, Math.max(2, y)),
+      x: pad + nx * span,
+      y: Math.min(args.height - pad, Math.max(pad, y)),
     });
   }
   return points;
@@ -214,6 +273,7 @@ export function buildWavePath(args: {
   visual: WaveVisual;
   phase?: number;
   samples?: number;
+  stroke?: number;
 }): string {
   return wavePathFromPoints(sampleWavePoints(args), args.visual.coherence);
 }

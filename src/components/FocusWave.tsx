@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  WAVE_VIEW,
   buildWavePath,
   lerpWaveVisual,
   waveMoodCaption,
@@ -19,12 +20,7 @@ type Props = {
   label?: string;
 };
 
-const VIEW = {
-  session: { width: 520, height: 96, samples: 96, stroke: 4.2 },
-  compact: { width: 220, height: 36, samples: 48, stroke: 2.6 },
-  quiet: { width: 220, height: 32, samples: 48, stroke: 2.1 },
-  mini: { width: 64, height: 16, samples: 28, stroke: 1.6 },
-} as const;
+const VIEW = WAVE_VIEW;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
@@ -75,6 +71,7 @@ export default function FocusWave({
           time,
           visual,
           samples: view.samples,
+          stroke: view.stroke,
         }),
         secondary: buildWavePath({
           width: view.width,
@@ -87,6 +84,7 @@ export default function FocusWave({
           },
           phase: 0.85,
           samples: view.samples,
+          stroke: view.stroke * 0.7,
         }),
       });
       setStroke(waveStrokeColor(visual.warmth));
@@ -185,6 +183,7 @@ function staticPaths(
       time: 0.8,
       visual,
       samples: view.samples,
+      stroke: view.stroke,
     }),
     secondary: buildWavePath({
       width: view.width,
@@ -197,6 +196,7 @@ function staticPaths(
       },
       phase: 0.85,
       samples: view.samples,
+      stroke: view.stroke * 0.7,
     }),
   };
 }

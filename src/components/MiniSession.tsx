@@ -62,6 +62,8 @@ export default function MiniSession({
                       : "No checks yet"
             }
           />
+        </div>
+        <div className={styles.miniWave}>
           <FocusWave mood={waveMood} variant="mini" />
         </div>
       </div>

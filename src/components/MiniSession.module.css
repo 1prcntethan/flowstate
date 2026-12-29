@@ -11,6 +11,7 @@
 }
 
 .left {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -49,9 +50,17 @@
 .statusRow {
   display: flex;
   align-items: center;
-  gap: 8px;
   height: 10px;
-  overflow: visible;
+}
+
+.miniWave {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 64px;
+  height: 16px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .dot {

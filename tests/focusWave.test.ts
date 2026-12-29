@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  WAVE_VIEW,
   WAVE_VISUAL,
   buildWavePath,
   lerpWaveVisual,
   inDriftGap,
   pathDrawCount,
   pathMoveCount,
+  sampleWavePoints,
   waveMoodFromFocus,
   waveStrokeColor,
+  waveStrokePad,
   waveVisualForMood,
 } from "../src/focusWave";
 
@@ -90,5 +93,38 @@ describe("focus wave visuals", () => {
     expect(pathMoveCount(drifting)).toBeGreaterThanOrEqual(2);
     expect(pathMoveCount(drifting)).toBeLessThanOrEqual(4);
     expect(pathDrawCount(drifting)).toBeGreaterThan(24);
+  });
+
+  it("keeps every variant inside its box, including stroke thickness", () => {
+    const moods = ["flowing", "calm", "drifting"] as const;
+    for (const view of Object.values(WAVE_VIEW)) {
+      for (const mood of moods) {
+        const visual = waveVisualForMood(mood);
+        const pad = waveStrokePad(view.stroke);
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (let time = 0; time <= 20; time += 0.2) {
+          const points = sampleWavePoints({
+            width: view.width,
+            height: view.height,
+            time,
+            visual,
+            samples: view.samples,
+            stroke: view.stroke,
+          });
+          for (const point of points) {
+            expect(point.x - view.stroke / 2).toBeGreaterThanOrEqual(0);
+            expect(point.x + view.stroke / 2).toBeLessThanOrEqual(view.width);
+            expect(point.y - view.stroke / 2).toBeGreaterThanOrEqual(0);
+            expect(point.y + view.stroke / 2).toBeLessThanOrEqual(view.height);
+            expect(point.y).toBeGreaterThanOrEqual(pad);
+            expect(point.y).toBeLessThanOrEqual(view.height - pad);
+            minY = Math.min(minY, point.y);
+            maxY = Math.max(maxY, point.y);
+          }
+        }
+        expect(maxY - minY).toBeGreaterThan(view.height * 0.18);
+      }
+    }
   });
 });
