@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
 import PreSession from "./pages/PreSession";
@@ -17,7 +17,9 @@ import ModelStatusBanner from "./components/ModelStatusBanner";
 import NavBarBottom from "./components/NavBarBottom";
 import { resetTodosForNextSession } from "./todos";
 import StartupIntro, { useIntroBoot, useStartupIntro } from "./components/StartupIntro";
+import SessionStartTransition from "./components/SessionStartTransition";
 import { introHidesTitleLogo } from "./startupIntro";
+import { armSessionStart, finishSessionStart } from "./sessionStart";
 
 export type Page =
   | "dashboard"
@@ -86,6 +88,8 @@ export default function App() {
     isCompletingSignup,
   });
   const intro = useStartupIntro(introBoot);
+  const [sessionStartPlaying, setSessionStartPlaying] = useState(false);
+  const [sessionStartReduced, setSessionStartReduced] = useState(false);
   const introActive = intro.phase !== "done";
   const hideTitleLogo = introActive && introHidesTitleLogo(intro);
   const showAppChrome = !introActive || intro.phase === "docking" || intro.phase === "revealing";
@@ -95,6 +99,18 @@ export default function App() {
   }, [user]);
 
   const nav = (p: Page) => setPage(p);
+  const beginSession = (config: SessionConfig) => {
+    if (sessionStartPlaying || sessionConfig) return;
+    if (!armSessionStart()) return;
+    setSessionStartReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setSessionConfig(config);
+    setSessionStartPlaying(true);
+    setPage("session");
+  };
+  const endSessionStart = useCallback(() => {
+    finishSessionStart();
+    setSessionStartPlaying(false);
+  }, []);
   const showBottomNav =
     Boolean(user) &&
     hasCompletedOnboarding &&
@@ -224,33 +240,34 @@ export default function App() {
     content = <Onboarding startAt="auth" />;
   } else if (page === "dashboard") {
     content = <Dashboard nav={nav} user={user} streak={user.streak} />;
-  } else if (page === "presession") {
+  } else if (page === "presession" || page === "session") {
+    const showForm = page === "presession" || !sessionConfig || sessionStartPlaying;
     content = (
-      <PreSession
-        nav={nav}
-        onStart={setSessionConfig}
-        subjects={user.subjects}
-        setSubjects={updateSubjects}
-        initialTodos={user.todos}
-        onTodosChange={updateTodos}
-      />
-    );
-  } else if (page === "session") {
-    content = sessionConfig ? (
-      <ActiveSession
-        nav={nav}
-        config={sessionConfig}
-        onEnd={handleSessionEnd}
-      />
-    ) : (
-      <PreSession
-        nav={nav}
-        onStart={setSessionConfig}
-        subjects={user.subjects}
-        setSubjects={updateSubjects}
-        initialTodos={user.todos}
-        onTodosChange={updateTodos}
-      />
+      <>
+        {page === "session" && sessionConfig ? (
+          <ActiveSession
+            key="active-session"
+            nav={nav}
+            config={sessionConfig}
+            onEnd={handleSessionEnd}
+          />
+        ) : null}
+        {showForm && user ? (
+          <PreSession
+            key="pre-session"
+            nav={nav}
+            onStart={beginSession}
+            subjects={user.subjects}
+            setSubjects={updateSubjects}
+            initialTodos={user.todos}
+            onTodosChange={updateTodos}
+            exiting={sessionStartPlaying}
+          />
+        ) : null}
+        {sessionStartPlaying ? (
+          <SessionStartTransition reduced={sessionStartReduced} onDone={endSessionStart} />
+        ) : null}
+      </>
     );
   } else if (page === "sessionend") {
     content = (

@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { SessionConfig, BreakMode } from "../types";
 import {
   addSubject,
@@ -9,7 +9,9 @@ import {
   type TodoItem,
 } from "../todos";
 import type { Page } from "../App";
+import { captureSessionStartSources } from "../sessionStart";
 import styles from "./PreSession.module.css";
+import motion from "./SessionStartMotion.module.css";
 
 type Props = {
   nav: (p: Page) => void;
@@ -18,6 +20,7 @@ type Props = {
   setSubjects: (update: React.SetStateAction<string[]>) => Promise<boolean> | void;
   initialTodos?: TodoItem[];
   onTodosChange?: (todos: TodoItem[]) => Promise<boolean> | void;
+  exiting?: boolean;
 };
 
 export default function PreSession({
@@ -27,7 +30,17 @@ export default function PreSession({
   setSubjects,
   initialTodos = [],
   onTodosChange,
+  exiting = false,
 }: Props) {
+  const startLock = useRef(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  const exitScroll = useRef(0);
+  const [pressed, setPressed] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!exiting || !formRef.current) return;
+    formRef.current.scrollTop = exitScroll.current;
+  }, [exiting]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [showSubjectInput, setShowSubjectInput] = useState(false);
   const [subjectInput, setSubjectInput] = useState("");
@@ -135,14 +148,21 @@ export default function PreSession({
   };
 
   const handleStart = () => {
+    if (startLock.current || !canStart) return;
+    startLock.current = true;
+    setPressed(true);
+    const scroller = formRef.current?.parentElement;
+    exitScroll.current = scroller instanceof HTMLElement ? scroller.scrollTop : 0;
+    const durationMinutes = getFinalDuration();
     const config: SessionConfig = {
       subject: selectedSubjects.join(", "),
       subjects: selectedSubjects,
-      durationMinutes: getFinalDuration(),
+      durationMinutes,
       breakMode,
       todos: withOrder(todos),
       trackingEnabled,
     };
+    captureSessionStartSources(durationMinutes, `${durationMinutes}m`);
     void persistTodos(config.todos);
     onStart(config);
     nav("session");
@@ -152,7 +172,10 @@ export default function PreSession({
     selectedSubjects.length > 0 && getFinalDuration() > 0 && todos.length > 0;
 
   return (
-    <div className={`page ${styles.preSessionPage}`}>
+    <div
+      ref={formRef}
+      className={`page ${styles.preSessionPage}${pressed ? ` ${motion.formLocked}` : ""}${exiting ? ` ${motion.formExit}` : ""}`}
+    >
       <div className={styles.headerSection}>
         <button
           className={styles.cancelButton}
@@ -189,6 +212,7 @@ export default function PreSession({
                     ? styles.chipSubjectActive
                     : styles.chipSubject
                 }
+                data-session-subject={selectedSubjects.includes(s) ? "" : undefined}
                 onClick={() => toggleSubject(s)}
               >
                 {s}
@@ -224,11 +248,12 @@ export default function PreSession({
             {[20, 30, 45, 60, 90].map((m) => (
               <button
                 key={m}
-                className={
+                className={`${
                   duration === m && !showCustomDuration
                     ? styles.chipDurationActive
                     : styles.chipDuration
-                }
+                }${exiting && duration === m && !showCustomDuration ? ` ${motion.durationLift}` : ""}`}
+                data-session-duration={duration === m && !showCustomDuration ? "" : undefined}
                 onClick={() => {
                   setDuration(m);
                   setShowCustomDuration(false);
@@ -238,11 +263,12 @@ export default function PreSession({
               </button>
             ))}
             <button
-              className={
+              className={`${
                 showCustomDuration
                   ? styles.chipDurationActive
                   : styles.chipDuration
-              }
+              }${exiting && showCustomDuration ? ` ${motion.durationLift}` : ""}`}
+              data-session-duration={showCustomDuration ? "" : undefined}
               onClick={() => {
                 setShowCustomDuration(true);
                 setDuration(null);
@@ -318,6 +344,7 @@ export default function PreSession({
             <div
               key={t.id}
               className={styles.todoItem}
+              data-session-task=""
               draggable
               onDragStart={() => handleDragStart(index)}
               onDragEnter={() => handleDragEnter(index)}
@@ -362,7 +389,8 @@ export default function PreSession({
         {listError && <span className={styles.breakText}>{listError}</span>}
         {todoSaveError && <span className={styles.breakText}>{todoSaveError}</span>}
         <button
-          className={styles.startButton}
+          className={`${styles.startButton}${pressed ? ` ${motion.startPressed}` : ""}`}
+          data-session-start=""
           onClick={handleStart}
           disabled={!canStart}
         >

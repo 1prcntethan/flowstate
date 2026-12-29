@@ -1,0 +1,120 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ripple {
+  position: fixed;
+  border-radius: 50%;
+  border: 2px solid var(--pink);
+  background: color-mix(in srgb, var(--pink) 16%, transparent);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--pink) 35%, transparent);
+  transform: translate(-50%, -50%) scale(0.18);
+  opacity: 0.9;
+  transition:
+    transform 0.5s cubic-bezier(0.22, 0.7, 0.2, 1),
+    opacity 0.5s ease,
+    left 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    top 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.36s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.rippleOpen {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0.55;
+}
+
+.rippleSettle {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 0;
+  border-radius: 50%;
+  border-color: var(--orange-cream);
+  background: transparent;
+  transition:
+    transform 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s ease 0.18s,
+    left 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    top 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.durationFly,
+.chipFly,
+.taskFly {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition:
+    left 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+    top 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+    height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease,
+    font-size 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.durationFly {
+  font-family: var(--body-text);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1;
+  color: var(--pink);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.durationClock {
+  font-family: var(--heading-text);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  color: var(--orange-cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipFly {
+  border-radius: 999px;
+  background: var(--pink);
+  color: white;
+  font-family: var(--body-text);
+  font-size: 14px;
+  padding: 0 12px;
+}
+
+.taskFly {
+  justify-content: flex-start;
+  border-radius: 10px;
+  border: 1px solid var(--orange-cream-20);
+  background: var(--dark-purple);
+  color: var(--orange-cream);
+  font-family: var(--body-text);
+  font-size: 14px;
+  padding: 0 12px;
+}
+
+.fadeOut {
+  opacity: 0;
+}
+
+.reducedVeil {
+  position: fixed;
+  inset: 0;
+  background: var(--dark-purple);
+  animation: veilOut 0.22s ease-out forwards;
+}
+
+@keyframes veilOut {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0;
+  }
+}
