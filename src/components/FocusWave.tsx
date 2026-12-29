@@ -10,7 +10,7 @@ import {
 } from "../focusWave";
 import styles from "./FocusWave.module.css";
 
-type Variant = "session" | "compact" | "mini";
+type Variant = "session" | "compact" | "quiet" | "mini";
 
 type Props = {
   mood: WaveMood;
@@ -22,7 +22,8 @@ type Props = {
 const VIEW = {
   session: { width: 520, height: 96, samples: 96, stroke: 4.2 },
   compact: { width: 220, height: 36, samples: 48, stroke: 2.6 },
-  mini: { width: 120, height: 28, samples: 36, stroke: 2.2 },
+  quiet: { width: 220, height: 32, samples: 48, stroke: 2.1 },
+  mini: { width: 64, height: 16, samples: 28, stroke: 1.6 },
 } as const;
 
 function prefersReducedMotion(): boolean {
@@ -159,7 +160,12 @@ export default function FocusWave({
           strokeLinecap="round"
           strokeLinejoin="round"
           style={{
-            filter: glow > 0.2 ? `drop-shadow(0 0 ${4 + glow * 8}px ${stroke})` : "none",
+            filter:
+              variant === "quiet" || variant === "mini"
+                ? "none"
+                : glow > 0.2
+                  ? `drop-shadow(0 0 ${4 + glow * 8}px ${stroke})`
+                  : "none",
           }}
         />
       </svg>

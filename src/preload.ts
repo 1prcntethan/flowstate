@@ -11,22 +11,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   endSession: (sessionId: string) => ipcRenderer.invoke("session:end", sessionId),
   setMiniMode: () => ipcRenderer.invoke("window:mini"),
   setExpandMode: () => ipcRenderer.invoke("window:expand"),
-  getFocusWaveHidden: () => ipcRenderer.invoke("focusWave:getHidden"),
-  setFocusWaveHidden: (hidden: boolean) => ipcRenderer.invoke("focusWave:setHidden", hidden),
-  hideFocusWaveIndicator: () => ipcRenderer.invoke("focusWave:hideFromIndicator"),
-  setFocusWaveSession: (payload: { active: boolean; mood?: string }) =>
-    ipcRenderer.invoke("focusWave:session", payload),
-  setFocusWaveMood: (mood: string) => ipcRenderer.invoke("focusWave:setMood", mood),
-  onFocusWaveState: (callback: (state: { mood: string }) => void) => {
-    const listener = (_event: unknown, state: { mood: string }) => callback(state);
-    ipcRenderer.on("focusWave:state", listener);
-    return () => ipcRenderer.removeListener("focusWave:state", listener);
-  },
-  onFocusWaveHidden: (callback: (hidden: boolean) => void) => {
-    const listener = (_event: unknown, hidden: boolean) => callback(hidden);
-    ipcRenderer.on("focusWave:hidden", listener);
-    return () => ipcRenderer.removeListener("focusWave:hidden", listener);
-  },
   signUp: (email: string, password: string) =>
     ipcRenderer.invoke("auth:signUp", { email, password }),
   confirmSignUp: (email: string, code: string) =>

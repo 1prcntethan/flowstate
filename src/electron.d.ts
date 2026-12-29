@@ -48,16 +48,6 @@ declare interface Window {
     ) => () => void;
     setMiniMode: () => Promise<void>;
     setExpandMode: () => Promise<void>;
-    getFocusWaveHidden: () => Promise<boolean>;
-    setFocusWaveHidden: (hidden: boolean) => Promise<boolean>;
-    hideFocusWaveIndicator: () => Promise<boolean>;
-    setFocusWaveSession: (payload: {
-      active: boolean;
-      mood?: "flowing" | "calm" | "drifting";
-    }) => Promise<void>;
-    setFocusWaveMood: (mood: "flowing" | "calm" | "drifting") => Promise<"flowing" | "calm" | "drifting">;
-    onFocusWaveState: (callback: (state: { mood: string }) => void) => () => void;
-    onFocusWaveHidden: (callback: (hidden: boolean) => void) => () => void;
     signUp: (email: string, password: string) => Promise<{ userSub: string }>;
     confirmSignUp: (email: string, code: string) => Promise<any>;
     signIn: (email: string, password: string) => Promise<{ email: string }>;

@@ -16,6 +16,13 @@ type Props = {
   onEnd: () => void;
 };
 
+function latestDotClass(label: LatestLabel, styles: Record<string, string>): string {
+  if (label === "on_task") return styles.dotOn;
+  if (label === "off_task") return styles.dotOff;
+  if (label === "ambiguous") return styles.dotAmbiguous;
+  return "";
+}
+
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
@@ -40,20 +47,21 @@ export default function MiniSession({
           <span className={styles.timer}>{formatTime(timeLeft)}</span>
           <span className={styles.points}>+{pointsEarned} points</span>
         </div>
-        <div
-          className={styles.waveSlot}
-          title={
-            trackingPaused
-              ? "Tracking paused"
-              : latestLabel === "on_task"
-                ? "Latest check: on task"
-                : latestLabel === "off_task"
-                  ? "Latest check: off task"
-                  : latestLabel === "ambiguous"
-                    ? "Latest check: ambiguous"
-                    : "No checks yet"
-          }
-        >
+        <div className={styles.statusRow}>
+          <span
+            className={`${styles.dot} ${latestDotClass(latestLabel, styles)}`}
+            title={
+              trackingPaused
+                ? "Tracking paused"
+                : latestLabel === "on_task"
+                  ? "Latest check: on task"
+                  : latestLabel === "off_task"
+                    ? "Latest check: off task"
+                    : latestLabel === "ambiguous"
+                      ? "Latest check: ambiguous"
+                      : "No checks yet"
+            }
+          />
           <FocusWave mood={waveMood} variant="mini" />
         </div>
       </div>

@@ -4,7 +4,6 @@ import "dotenv/config";
 import { createWindow } from "./main/windows";
 import { startPythonSidecar, stopPythonSidecarSync } from "./main/sidecar";
 import { registerIpc } from "./main/ipc";
-import { closeFocusWaveIndicator } from "./main/focusWaveWindow";
 
 if (started) {
   app.quit();
@@ -19,7 +18,6 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
-  closeFocusWaveIndicator();
   stopPythonSidecarSync();
 });
 
@@ -31,7 +29,6 @@ process.on("SIGINT", () => {
 });
 
 app.on("window-all-closed", () => {
-  closeFocusWaveIndicator();
   if (process.platform !== "darwin") {
     app.quit();
   }

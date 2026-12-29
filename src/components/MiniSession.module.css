@@ -46,13 +46,24 @@
   color: var(--status-amber);
 }
 
-.waveSlot {
-  width: 120px;
-  height: 28px;
+.statusRow {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+  height: 10px;
+  overflow: visible;
 }
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dotOn  { background: var(--status-green); }
+.dotOff { background: var(--status-red-text); }
+.dotAmbiguous { background: var(--status-amber); }
 
 /* Buttons must opt out of dragging */
 .right {

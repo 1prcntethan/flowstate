@@ -3,10 +3,6 @@ import path from "node:path";
 
 let mainWindow: BrowserWindow | null = null;
 
-export function getMainWindow() {
-  return mainWindow;
-}
-
 export function createWindow() {
   const isMac = process.platform === "darwin";
   mainWindow = new BrowserWindow({

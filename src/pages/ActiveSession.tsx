@@ -85,7 +85,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const timeLeftAtLastBreakEnd = useRef(config.durationMinutes * 60);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [isMiniMode, setIsMiniMode] = useState(false);
-  const [cornerWaveHidden, setCornerWaveHidden] = useState(false);
   const [captures, setCaptures] = useState<CaptureEntry[]>([]);
   const [checkerLine, setCheckerLine] = useState("No checks yet");
   const [checkDebug, setCheckDebug] = useState("The first check will show OCR counts and the classifier reason.");
@@ -110,17 +109,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   );
   timeLeftRef.current = timeLeft;
   todosRef.current = todos;
-
-  const latestLabel: CheckLabel | null = captures.length
-    ? captures[captures.length - 1].label
-    : null;
-  const waveMood = waveMoodFromFocus({
-    latestLabel,
-    trackingEnabled: config.trackingEnabled,
-    trackingPaused,
-    onBreak,
-    away: afkPhase === "away",
-  });
 
   const PAUSE_GRACE_MS = 120_000; // how long a pause gets benefit-of-the-doubt
 
@@ -208,28 +196,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
     stop = api.onSidecarStatus((status) => setEmbedder(status.embedder));
     return () => stop();
   }, []);
-
-  useEffect(() => {
-    const api = window.electronAPI;
-    if (!api?.getFocusWaveHidden) return;
-    let stop = () => undefined as void;
-    void api.getFocusWaveHidden().then((hidden) => setCornerWaveHidden(hidden === true));
-    stop = api.onFocusWaveHidden((hidden) => setCornerWaveHidden(hidden === true));
-    return () => stop();
-  }, []);
-
-  useEffect(() => {
-    const api = window.electronAPI;
-    if (!api?.setFocusWaveSession) return;
-    void api.setFocusWaveSession({ active: true, mood: waveMood });
-    return () => {
-      void api.setFocusWaveSession({ active: false });
-    };
-  }, []);
-
-  useEffect(() => {
-    void window.electronAPI?.setFocusWaveMood?.(waveMood);
-  }, [waveMood]);
 
   useEffect(() => {
     // Screen capture stays off for the whole break. Allotted time records
@@ -474,6 +440,16 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const pointsEarned = scored.pointsEarned;
   const grade = scored.noData || untracked ? "" : getGrade(scored.curvedScore);
   const onTaskCount = captures.filter((c) => c.label === "on_task").length;
+  const latestLabel: CheckLabel | null = captures.length
+    ? captures[captures.length - 1].label
+    : null;
+  const waveMood = waveMoodFromFocus({
+    latestLabel,
+    trackingEnabled: config.trackingEnabled,
+    trackingPaused,
+    onBreak,
+    away: afkPhase === "away",
+  });
   const statusClass =
     latestLabel === "on_task"
       ? styles.statusOn
@@ -660,16 +636,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
           >
             {trackingPaused ? "Resume tracking" : "Pause tracking"}
           </button>
-          <button
-            className={`${styles.headerBtn} ${cornerWaveHidden ? "" : styles.headerBtnActive}`}
-            onClick={() => {
-              const next = !cornerWaveHidden;
-              setCornerWaveHidden(next);
-              void window.electronAPI?.setFocusWaveHidden?.(next);
-            }}
-          >
-            {cornerWaveHidden ? "Show corner wave" : "Hide corner wave"}
-          </button>
           <button className={styles.headerBtn} onClick={handleMiniMode}>
             Mini mode
           </button>
@@ -731,7 +697,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           {onBreak ? "on break" : "remaining"}
         </span>
         <div className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}>
-          <FocusWave mood={waveMood} variant={scrolled ? "compact" : "session"} />
+          <FocusWave mood={waveMood} variant={scrolled ? "mini" : "quiet"} />
         </div>
         <div
           className={`${styles.statusBadge} ${scrolled ? styles.colHide : ""} ${statusClass}`}
@@ -741,7 +707,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         </div>
         <span
           className={`${styles.checkDebug} ${scrolled ? styles.colHide : ""}`}
-          data-session-debug=""
         >
           {checkDebug}
         </span>
@@ -848,11 +813,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
                 />
                 <span className={styles.captureText}>
                   {c.text}
-                  {import.meta.env.DEV && c.debug ? (
-                    <span className={styles.captureDebug} data-session-debug="">
-                      {c.debug}
-                    </span>
-                  ) : null}
+                  {import.meta.env.DEV && c.debug ? <span className={styles.captureDebug}>{c.debug}</span> : null}
                 </span>
               </div>
             ))}

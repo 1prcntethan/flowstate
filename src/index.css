@@ -92,9 +92,3 @@ body::-webkit-scrollbar-thumb {
 body::-webkit-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--orange-cream-50);
 }
-
-html[data-view="indicator"],
-html[data-view="indicator"] body,
-html[data-view="indicator"] #root {
-  background: transparent;
-}

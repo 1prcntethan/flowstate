@@ -16,9 +16,14 @@
   max-width: 220px;
 }
 
+.quiet {
+  height: 32px;
+  max-width: 220px;
+}
+
 .mini {
-  height: 28px;
-  width: 120px;
+  height: 16px;
+  width: 64px;
 }
 
 .svg {
