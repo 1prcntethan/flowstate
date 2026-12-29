@@ -38,6 +38,8 @@ import {
 import bannerStyles from "../components/ModelStatusBanner.module.css";
 import FocusWave from "../components/FocusWave";
 import { waveMoodFromFocus } from "../focusWave";
+import { SESSION_START_TIMING, takeSessionStartMotion } from "../sessionStart";
+import motion from "./SessionStartMotion.module.css";
 
 type CaptureLabel = CheckLabel;
 
@@ -76,6 +78,10 @@ function getGradeColor(grade: string, surface: "ink" | "fill"): string {
 
 export default function ActiveSession({ config, onEnd }: Props) {
   const [timeLeft, setTimeLeft] = useState(config.durationMinutes * 60);
+  const [startMotion, setStartMotion] = useState(() => takeSessionStartMotion());
+  const [startedWithMotion] = useState(startMotion);
+  const [startRevealed, setStartRevealed] = useState(() => !startMotion);
+  const startReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [todos, setTodos] = useState(config.todos);
   const [trackingPaused, setTrackingPaused] = useState(false);
   const [onBreak, setOnBreak] = useState(false);
@@ -173,6 +179,18 @@ export default function ActiveSession({ config, onEnd }: Props) {
       }
     }
   }, [config.subject, config.subjects]);
+
+  useEffect(() => {
+    if (!startMotion) return;
+    const revealAt = startReduced ? SESSION_START_TIMING.reducedRevealMs : SESSION_START_TIMING.revealMs;
+    const doneAt = startReduced ? SESSION_START_TIMING.reducedMs : SESSION_START_TIMING.totalMs;
+    const reveal = window.setTimeout(() => setStartRevealed(true), revealAt);
+    const done = window.setTimeout(() => setStartMotion(false), doneAt);
+    return () => {
+      window.clearTimeout(reveal);
+      window.clearTimeout(done);
+    };
+  }, [startMotion, startReduced]);
 
   useEffect(() => {
     const sessionId = sessionIdRef.current;
@@ -617,7 +635,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
         : `Break in ${Math.ceil(secsUntilBreak / 60)}m`;
 
   return (
-    <div className="page">
+    <div className={`page${startedWithMotion && !startReduced ? ` ${motion.holdPage}` : ""}${startMotion && startReduced ? ` ${motion.reducedFade}` : ""}`}>
       <div className={styles.header}>
         <div className={styles.headerLeft}>
           <img src="/logo512.svg" className={styles.pageLogo} alt="" />
@@ -663,7 +681,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
           className={`${styles.timerRow} ${scrolled ? styles.timerRowCollapsed : ""}`}
         >
           <span
-            className={`${styles.timerDisplay} ${scrolled ? styles.timerDisplayCollapsed : ""}`}
+            className={`${styles.timerDisplay} ${scrolled ? styles.timerDisplayCollapsed : ""} ${startMotion && !startRevealed && !startReduced ? motion.hideDuringStart : ""} ${startMotion && startRevealed && !startReduced ? motion.timerReveal : ""}`}
+            data-session-timer=""
           >
             {formatTime(timeLeft)}
           </span>
@@ -692,11 +711,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
         {/* These collapse away */}
         <span
-          className={`${styles.timerLabel} ${scrolled ? styles.colHide : ""}`}
+          className={`${styles.timerLabel} ${scrolled ? styles.colHide : ""} ${startMotion && !startRevealed && !startReduced ? motion.hideDuringStart : ""}`}
         >
           {onBreak ? "on break" : "remaining"}
         </span>
-        <div className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}>
+        <div
+          className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}
+          data-session-wave=""
+        >
           <FocusWave mood={waveMood} variant={scrolled ? "mini" : "quiet"} />
         </div>
         <div
@@ -713,7 +735,8 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
         {/* Subtitle — always visible, position shifts */}
         <span
-          className={`${styles.sessionSubtitle} ${scrolled ? styles.sessionSubtitleCollapsed : ""}`}
+          className={`${styles.sessionSubtitle} ${scrolled ? styles.sessionSubtitleCollapsed : ""} ${startMotion && !startReduced ? motion.subjectEnter : ""}`}
+          data-session-subjects=""
         >
           Studying {config.subject || "—"} ·{" "}
           <span className={styles.pointsEarned}>+{pointsEarned} points</span>
@@ -738,7 +761,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
                   : `Grade: ${grade}`}
             </span>
           </div>
-          <div className={styles.focusBarTrack}>
+          <div
+            className={`${styles.focusBarTrack} ${startMotion && !startReduced ? motion.barEnter : ""}`}
+            data-session-focus-bar=""
+          >
             <div
               className={styles.focusBarFill}
               style={{
@@ -775,10 +801,12 @@ export default function ActiveSession({ config, onEnd }: Props) {
         <div className={styles.columns}>
           <div className={styles.column}>
             <span className={styles.columnTitle}>TASKS</span>
-            {todos.map((t) => (
+            {todos.map((t, index) => (
               <button
                 key={t.id}
-                className={`${styles.taskItem} ${isTodoDone(t) ? styles.taskDone : ""}`}
+                className={`${styles.taskItem} ${isTodoDone(t) ? styles.taskDone : ""} ${startMotion && !startReduced ? motion.taskEnter : ""}`}
+                data-session-task-target=""
+                style={startMotion && !startReduced ? { animationDelay: `${0.52 + index * 0.05}s` } : undefined}
                 onClick={() => toggleTodoDone(t.id)}
               >
                 <span
