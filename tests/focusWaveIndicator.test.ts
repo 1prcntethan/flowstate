@@ -2,20 +2,51 @@ import { describe, expect, it } from "vitest";
 import {
   INDICATOR_WINDOW,
   indicatorShouldBeOpen,
+  indicatorVisibleInScreenRecording,
   indicatorWindowBounds,
   nextIndicatorSessionState,
+  type IndicatorSessionState,
 } from "../src/focusWaveIndicator";
+
+const idle: IndicatorSessionState = {
+  sessionActive: false,
+  userHidden: false,
+  miniMode: false,
+  captureHidden: false,
+};
 
 describe("focus wave indicator lifecycle", () => {
   it("opens only while a session is active and the user has not hidden it", () => {
-    expect(indicatorShouldBeOpen({ sessionActive: true, userHidden: false })).toBe(true);
-    expect(indicatorShouldBeOpen({ sessionActive: true, userHidden: true })).toBe(false);
-    expect(indicatorShouldBeOpen({ sessionActive: false, userHidden: false })).toBe(false);
-    expect(indicatorShouldBeOpen({ sessionActive: false, userHidden: true })).toBe(false);
+    expect(indicatorShouldBeOpen({ ...idle, sessionActive: true })).toBe(true);
+    expect(indicatorShouldBeOpen({ ...idle, sessionActive: true, userHidden: true })).toBe(false);
+    expect(indicatorShouldBeOpen({ ...idle, sessionActive: false })).toBe(false);
+  });
+
+  it("stays visible for ordinary screen recordings while a session is showing it", () => {
+    const showing = { ...idle, sessionActive: true };
+    expect(indicatorVisibleInScreenRecording(showing)).toBe(true);
+    expect(indicatorVisibleInScreenRecording({ ...showing, captureHidden: true })).toBe(false);
+  });
+
+  it("hides during mini mode so two floating session widgets are not on screen", () => {
+    let state = nextIndicatorSessionState({ ...idle, userHidden: false }, { type: "session-start" });
+    expect(indicatorShouldBeOpen(state)).toBe(true);
+    state = nextIndicatorSessionState(state, { type: "mini-enter" });
+    expect(indicatorShouldBeOpen(state)).toBe(false);
+    state = nextIndicatorSessionState(state, { type: "mini-exit" });
+    expect(indicatorShouldBeOpen(state)).toBe(true);
+  });
+
+  it("hides only for the capture window, then restores the indicator", () => {
+    let state = nextIndicatorSessionState(idle, { type: "session-start" });
+    state = nextIndicatorSessionState(state, { type: "capture-start" });
+    expect(indicatorShouldBeOpen(state)).toBe(false);
+    state = nextIndicatorSessionState(state, { type: "capture-end" });
+    expect(indicatorShouldBeOpen(state)).toBe(true);
   });
 
   it("starts with the stored hide preference, then closes when the session ends", () => {
-    let state = { sessionActive: false, userHidden: true };
+    let state = { ...idle, userHidden: true };
     state = nextIndicatorSessionState(state, { type: "session-start" });
     expect(indicatorShouldBeOpen(state)).toBe(false);
     state = nextIndicatorSessionState(state, { type: "show" });

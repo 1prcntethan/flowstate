@@ -32,7 +32,7 @@
 }
 
 .drifting .line {
-  opacity: 0.78;
+  opacity: 0.96;
 }
 
 @media (prefers-reduced-motion: reduce) {

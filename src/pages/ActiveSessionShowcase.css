@@ -1,0 +1,3 @@
+html[data-showcase="active-session"] [data-session-debug] {
+  display: none;
+}

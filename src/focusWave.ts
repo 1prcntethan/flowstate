@@ -42,12 +42,12 @@ export const WAVE_VISUAL: Record<WaveMood, WaveVisual> = {
     stutter: 0,
   },
   drifting: {
-    amplitude: 0.12,
-    speed: 0.26,
-    glow: 0.06,
-    warmth: 0.1,
-    coherence: 0.4,
-    stutter: 0.88,
+    amplitude: 0.4,
+    speed: 0.34,
+    glow: 0.16,
+    warmth: 0.2,
+    coherence: 0.58,
+    stutter: 0.16,
   },
 };
 
@@ -150,11 +150,19 @@ export function sampleWavePoints(args: {
   return points;
 }
 
-function segmentKept(index: number, coherence: number, time: number): boolean {
+const DRIFT_GAPS: Array<[number, number]> = [
+  [0.3, 0.42],
+  [0.6, 0.73],
+];
+
+export function inDriftGap(nx: number): boolean {
+  return DRIFT_GAPS.some(([start, end]) => nx >= start && nx <= end);
+}
+
+function segmentKept(index: number, samples: number, coherence: number): boolean {
   if (coherence >= 0.9) return true;
-  const n = Math.sin((index + 1) * 19.17 + Math.floor(time * 3) * 7.13) * 23421.631;
-  const frac = n - Math.floor(n);
-  return frac < Math.max(0.18, coherence);
+  const nx = samples <= 0 ? 0 : index / samples;
+  return !inDriftGap(nx);
 }
 
 function smoothSegment(points: WavePoint[]): string {
@@ -176,7 +184,6 @@ function smoothSegment(points: WavePoint[]): string {
 export function wavePathFromPoints(
   points: WavePoint[],
   coherence: number,
-  time: number,
 ): string {
   if (points.length === 0) return "";
   if (coherence >= 0.9) return smoothSegment(points);
@@ -187,8 +194,9 @@ export function wavePathFromPoints(
     parts.push(smoothSegment(run));
     run = [];
   };
+  const samples = Math.max(1, points.length - 1);
   for (let i = 0; i < points.length; i += 1) {
-    const keep = i === 0 || i === points.length - 1 || segmentKept(i, coherence, time);
+    const keep = i === 0 || i === points.length - 1 || segmentKept(i, samples, coherence);
     if (!keep) {
       flush();
       continue;
@@ -207,14 +215,15 @@ export function buildWavePath(args: {
   phase?: number;
   samples?: number;
 }): string {
-  return wavePathFromPoints(
-    sampleWavePoints(args),
-    args.visual.coherence,
-    args.time,
-  );
+  return wavePathFromPoints(sampleWavePoints(args), args.visual.coherence);
 }
 
 export function pathMoveCount(d: string): number {
   if (!d) return 0;
   return d.split("M").length - 1;
+}
+
+export function pathDrawCount(d: string): number {
+  if (!d) return 0;
+  return (d.match(/[MLQ]/g) ?? []).length;
 }

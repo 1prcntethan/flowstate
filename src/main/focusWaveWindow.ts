@@ -2,17 +2,24 @@ import { BrowserWindow, screen } from "electron";
 import path from "node:path";
 import { store } from "./store";
 import {
+  INDICATOR_CAPTURE_SETTLE_MS,
   indicatorShouldBeOpen,
   indicatorWindowBounds,
   isWaveMood,
+  type IndicatorSessionState,
 } from "../focusWaveIndicator";
 import type { WaveMood } from "../focusWave";
 
 const HIDDEN_KEY = "focusWaveIndicatorHidden";
 
 let indicatorWindow: BrowserWindow | null = null;
-let sessionActive = false;
 let currentMood: WaveMood = "calm";
+let sessionState: IndicatorSessionState = {
+  sessionActive: false,
+  userHidden: false,
+  miniMode: false,
+  captureHidden: false,
+};
 
 export function readIndicatorHidden(): boolean {
   return store.get(HIDDEN_KEY, false) === true;
@@ -46,6 +53,12 @@ function destroyIndicator() {
   indicatorWindow = null;
 }
 
+function wait(ms: number) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 function createIndicator() {
   if (indicatorWindow && !indicatorWindow.isDestroyed()) {
     sendMood();
@@ -77,7 +90,6 @@ function createIndicator() {
 
   indicatorWindow.setAlwaysOnTop(true, "floating");
   indicatorWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  indicatorWindow.setContentProtection(true);
   indicatorWindow.setMenuBarVisibility(false);
 
   indicatorWindow.webContents.on("will-navigate", (event) => {
@@ -102,16 +114,31 @@ function createIndicator() {
   });
 }
 
+function hideIndicatorWindow() {
+  if (!indicatorWindow || indicatorWindow.isDestroyed()) return;
+  indicatorWindow.hide();
+}
+
 function syncIndicator() {
-  if (indicatorShouldBeOpen({ sessionActive, userHidden: readIndicatorHidden() })) {
+  sessionState = { ...sessionState, userHidden: readIndicatorHidden() };
+  if (indicatorShouldBeOpen(sessionState)) {
     createIndicator();
+    return;
+  }
+  if (sessionState.sessionActive && (sessionState.miniMode || sessionState.captureHidden)) {
+    hideIndicatorWindow();
     return;
   }
   destroyIndicator();
 }
 
 export function setFocusWaveSession(active: boolean, mood?: unknown) {
-  sessionActive = active;
+  sessionState = {
+    ...sessionState,
+    sessionActive: active,
+    miniMode: active ? sessionState.miniMode : false,
+    captureHidden: false,
+  };
   if (isWaveMood(mood)) currentMood = mood;
   if (!active) currentMood = "calm";
   syncIndicator();
@@ -126,6 +153,7 @@ export function setFocusWaveMood(mood: unknown) {
 
 export function setFocusWaveHidden(hidden: boolean) {
   writeIndicatorHidden(hidden);
+  sessionState = { ...sessionState, userHidden: hidden };
   syncIndicator();
   return hidden;
 }
@@ -134,8 +162,35 @@ export function hideFocusWaveIndicator() {
   return setFocusWaveHidden(true);
 }
 
+export function setFocusWaveMiniMode(mini: boolean) {
+  sessionState = { ...sessionState, miniMode: mini };
+  syncIndicator();
+}
+
+export async function withIndicatorHiddenForCapture<T>(work: () => Promise<T>): Promise<T> {
+  const shouldRestore = indicatorShouldBeOpen(sessionState);
+  if (shouldRestore) {
+    sessionState = { ...sessionState, captureHidden: true };
+    hideIndicatorWindow();
+    await wait(INDICATOR_CAPTURE_SETTLE_MS);
+  }
+  try {
+    return await work();
+  } finally {
+    if (shouldRestore) {
+      sessionState = { ...sessionState, captureHidden: false };
+      syncIndicator();
+    }
+  }
+}
+
 export function closeFocusWaveIndicator() {
-  sessionActive = false;
+  sessionState = {
+    sessionActive: false,
+    userHidden: readIndicatorHidden(),
+    miniMode: false,
+    captureHidden: false,
+  };
   currentMood = "calm";
   destroyIndicator();
 }

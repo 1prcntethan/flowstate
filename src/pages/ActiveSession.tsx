@@ -741,6 +741,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
         </div>
         <span
           className={`${styles.checkDebug} ${scrolled ? styles.colHide : ""}`}
+          data-session-debug=""
         >
           {checkDebug}
         </span>
@@ -847,7 +848,11 @@ export default function ActiveSession({ config, onEnd }: Props) {
                 />
                 <span className={styles.captureText}>
                   {c.text}
-                  {import.meta.env.DEV && c.debug ? <span className={styles.captureDebug}>{c.debug}</span> : null}
+                  {import.meta.env.DEV && c.debug ? (
+                    <span className={styles.captureDebug} data-session-debug="">
+                      {c.debug}
+                    </span>
+                  ) : null}
                 </span>
               </div>
             ))}

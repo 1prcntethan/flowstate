@@ -3,6 +3,8 @@ import {
   WAVE_VISUAL,
   buildWavePath,
   lerpWaveVisual,
+  inDriftGap,
+  pathDrawCount,
   pathMoveCount,
   waveMoodFromFocus,
   waveStrokeColor,
@@ -41,6 +43,9 @@ describe("focus wave visuals", () => {
     expect(WAVE_VISUAL.flowing.glow).toBeGreaterThan(WAVE_VISUAL.drifting.glow);
     expect(WAVE_VISUAL.flowing.warmth).toBeGreaterThan(WAVE_VISUAL.drifting.warmth);
     expect(WAVE_VISUAL.drifting.coherence).toBeLessThan(WAVE_VISUAL.calm.coherence);
+    expect(WAVE_VISUAL.drifting.amplitude).toBeGreaterThan(0.32);
+    expect(WAVE_VISUAL.drifting.amplitude).toBeLessThan(WAVE_VISUAL.calm.amplitude);
+    expect(WAVE_VISUAL.drifting.stutter).toBeLessThan(0.25);
   });
 
   it("lerps visual params so recovery can ease back in", () => {
@@ -60,7 +65,15 @@ describe("focus wave visuals", () => {
     expect(waveStrokeColor(0)).toBe("rgb(122, 132, 148)");
   });
 
-  it("breaks a drifting path into more segments than a flowing path", () => {
+  it("keeps two intentional gaps in a drifting wave instead of scattered specks", () => {
+    expect(inDriftGap(0.36)).toBe(true);
+    expect(inDriftGap(0.66)).toBe(true);
+    expect(inDriftGap(0.1)).toBe(false);
+    expect(inDriftGap(0.5)).toBe(false);
+    expect(inDriftGap(0.9)).toBe(false);
+  });
+
+  it("breaks a drifting path into a few readable wave segments", () => {
     const flowing = buildWavePath({
       width: 320,
       height: 80,
@@ -74,6 +87,8 @@ describe("focus wave visuals", () => {
       visual: WAVE_VISUAL.drifting,
     });
     expect(pathMoveCount(flowing)).toBe(1);
-    expect(pathMoveCount(drifting)).toBeGreaterThan(1);
+    expect(pathMoveCount(drifting)).toBeGreaterThanOrEqual(2);
+    expect(pathMoveCount(drifting)).toBeLessThanOrEqual(4);
+    expect(pathDrawCount(drifting)).toBeGreaterThan(24);
   });
 });

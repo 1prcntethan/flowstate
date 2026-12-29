@@ -20,13 +20,21 @@ export type IndicatorBounds = {
   height: number;
 };
 
+export const INDICATOR_CAPTURE_SETTLE_MS = 90;
+
 export type IndicatorSessionState = {
   sessionActive: boolean;
   userHidden: boolean;
+  miniMode: boolean;
+  captureHidden: boolean;
 };
 
 export function indicatorShouldBeOpen(state: IndicatorSessionState): boolean {
-  return state.sessionActive && !state.userHidden;
+  return state.sessionActive && !state.userHidden && !state.miniMode && !state.captureHidden;
+}
+
+export function indicatorVisibleInScreenRecording(state: IndicatorSessionState): boolean {
+  return indicatorShouldBeOpen(state);
 }
 
 export function indicatorWindowBounds(
@@ -49,18 +57,34 @@ export function nextIndicatorSessionState(
     | { type: "session-start" }
     | { type: "session-end" }
     | { type: "hide" }
-    | { type: "show" },
+    | { type: "show" }
+    | { type: "mini-enter" }
+    | { type: "mini-exit" }
+    | { type: "capture-start" }
+    | { type: "capture-end" },
 ): IndicatorSessionState {
   if (event.type === "session-start") {
-    return { sessionActive: true, userHidden: current.userHidden };
+    return { ...current, sessionActive: true, captureHidden: false };
   }
   if (event.type === "session-end") {
-    return { sessionActive: false, userHidden: current.userHidden };
+    return { ...current, sessionActive: false, miniMode: false, captureHidden: false };
   }
   if (event.type === "hide") {
     return { ...current, userHidden: true };
   }
-  return { ...current, userHidden: false };
+  if (event.type === "show") {
+    return { ...current, userHidden: false };
+  }
+  if (event.type === "mini-enter") {
+    return { ...current, miniMode: true };
+  }
+  if (event.type === "mini-exit") {
+    return { ...current, miniMode: false };
+  }
+  if (event.type === "capture-start") {
+    return { ...current, captureHidden: true };
+  }
+  return { ...current, captureHidden: false };
 }
 
 export function isWaveMood(value: unknown): value is WaveMood {

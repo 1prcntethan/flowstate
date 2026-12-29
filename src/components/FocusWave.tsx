@@ -79,7 +79,11 @@ export default function FocusWave({
           width: view.width,
           height: view.height,
           time,
-          visual: { ...visual, amplitude: visual.amplitude * 0.62 },
+          visual: {
+            ...visual,
+            amplitude: visual.amplitude * 0.62,
+            coherence: visual.coherence < 0.9 ? 1 : visual.coherence,
+          },
           phase: 0.85,
           samples: view.samples,
         }),
@@ -144,7 +148,7 @@ export default function FocusWave({
           strokeWidth={view.stroke * 0.7}
           strokeLinecap="round"
           strokeLinejoin="round"
-          opacity={0.28 + glow * 0.2}
+          opacity={mood === "drifting" ? 0.55 : 0.28 + glow * 0.2}
         />
         <path
           className={styles.line}
@@ -180,7 +184,11 @@ function staticPaths(
       width: view.width,
       height: view.height,
       time: 0.8,
-      visual: { ...visual, amplitude: visual.amplitude * 0.62 },
+      visual: {
+        ...visual,
+        amplitude: visual.amplitude * 0.62,
+        coherence: visual.coherence < 0.9 ? 1 : visual.coherence,
+      },
       phase: 0.85,
       samples: view.samples,
     }),

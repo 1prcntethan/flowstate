@@ -6,8 +6,10 @@ import {
   hideFocusWaveIndicator,
   readIndicatorHidden,
   setFocusWaveHidden,
+  setFocusWaveMiniMode,
   setFocusWaveMood,
   setFocusWaveSession,
+  withIndicatorHiddenForCapture,
 } from "./focusWaveWindow";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
@@ -50,10 +52,12 @@ export function registerIpc() {
 
   ipcMain.handle("window:mini", () => {
     setMiniWindow();
+    setFocusWaveMiniMode(true);
   });
 
   ipcMain.handle("window:expand", () => {
     setExpandWindow();
+    setFocusWaveMiniMode(false);
   });
 
   ipcMain.handle("focusWave:getHidden", () => readIndicatorHidden());
@@ -104,7 +108,7 @@ export function registerIpc() {
         allowed?: string[];
         away?: boolean;
       },
-    ) => classifySession(payload),
+    ) => withIndicatorHiddenForCapture(() => classifySession(payload)),
   );
 
   ipcMain.handle("settings:getAllowedApps", () => {
