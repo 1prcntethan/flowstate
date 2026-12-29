@@ -81,7 +81,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const [startMotion, setStartMotion] = useState(() => takeSessionStartMotion());
   const [startedWithMotion] = useState(startMotion);
   const [startRevealed, setStartRevealed] = useState(() => !startMotion);
-  const [waveRevealed, setWaveRevealed] = useState(() => !startMotion);
   const startReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [todos, setTodos] = useState(config.todos);
   const [trackingPaused, setTrackingPaused] = useState(false);
@@ -184,13 +183,10 @@ export default function ActiveSession({ config, onEnd }: Props) {
   useEffect(() => {
     if (!startMotion) return;
     const revealAt = startReduced ? SESSION_START_TIMING.reducedRevealMs : SESSION_START_TIMING.revealMs;
-    const waveAt = startReduced ? SESSION_START_TIMING.reducedRevealMs : SESSION_START_TIMING.waveRevealMs;
     const doneAt = startReduced ? SESSION_START_TIMING.reducedMs : SESSION_START_TIMING.totalMs;
-    const wave = window.setTimeout(() => setWaveRevealed(true), waveAt);
     const reveal = window.setTimeout(() => setStartRevealed(true), revealAt);
     const done = window.setTimeout(() => setStartMotion(false), doneAt);
     return () => {
-      window.clearTimeout(wave);
       window.clearTimeout(reveal);
       window.clearTimeout(done);
     };
@@ -720,7 +716,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           {onBreak ? "on break" : "remaining"}
         </span>
         <div
-          className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""} ${startMotion && !waveRevealed && !startReduced ? motion.hideDuringStart : ""} ${startMotion && waveRevealed && !startReduced ? motion.waveReveal : ""}`}
+          className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}
           data-session-wave=""
         >
           <FocusWave mood={waveMood} variant={scrolled ? "mini" : "quiet"} />

@@ -17,7 +17,6 @@ export type SessionStartSources = {
 export const SESSION_START_TIMING = {
   totalMs: 1000,
   revealMs: 900,
-  waveRevealMs: 840,
   reducedMs: 220,
   reducedRevealMs: 80,
 } as const;

@@ -56,7 +56,6 @@ describe("session start transition lifecycle", () => {
     expect(SESSION_START_TIMING.totalMs).toBeGreaterThanOrEqual(900);
     expect(SESSION_START_TIMING.totalMs).toBeLessThanOrEqual(1100);
     expect(SESSION_START_TIMING.revealMs).toBeLessThan(SESSION_START_TIMING.totalMs);
-    expect(SESSION_START_TIMING.waveRevealMs).toBeLessThan(SESSION_START_TIMING.revealMs);
     expect(SESSION_START_TIMING.reducedMs).toBeLessThan(SESSION_START_TIMING.totalMs);
     expect(SESSION_START_TIMING.reducedRevealMs).toBeLessThan(SESSION_START_TIMING.reducedMs);
   });
