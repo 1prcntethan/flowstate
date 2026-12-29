@@ -302,12 +302,12 @@ export default function App() {
           className={hideTitleLogo ? styles.titlebarLogoHidden : undefined}
         />
       </div>
+      {introActive ? <StartupIntro snapshot={intro} /> : null}
       {showAppChrome ? <ModelStatusBanner /> : null}
       {showAppChrome ? (
         <div className={`${styles.pageContent} ${intro.phase === "docking" || intro.phase === "revealing" ? styles.pageReveal : ""}`}>{content}</div>
       ) : null}
       {showAppChrome && showBottomNav ? <NavBarBottom nav={nav} current={page} /> : null}
-      {introActive ? <StartupIntro snapshot={intro} /> : null}
     </div>
   );
 }

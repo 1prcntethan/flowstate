@@ -64,6 +64,11 @@ describe("startup intro lifecycle", () => {
     expect(introDurationMs()).toBeLessThanOrEqual(2200);
   });
 
+  it("gives the titlebar dock enough time to read as a glide", async () => {
+    const { INTRO_TIMING } = await import("../src/startupIntro");
+    expect(INTRO_TIMING.dockMs).toBeGreaterThanOrEqual(680);
+  });
+
   it("holds the formed splash long enough to read", async () => {
     const { INTRO_TIMING } = await import("../src/startupIntro");
     expect(INTRO_TIMING.holdMs).toBeGreaterThanOrEqual(600);

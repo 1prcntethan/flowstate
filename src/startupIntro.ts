@@ -21,8 +21,8 @@ export type IntroEvent =
 export const INTRO_TIMING = {
   drawMs: 720,
   holdMs: 640,
-  dockMs: 540,
-  revealMs: 240,
+  dockMs: 700,
+  revealMs: 140,
 } as const;
 
 export function introDurationMs(): number {
