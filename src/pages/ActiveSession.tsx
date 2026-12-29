@@ -36,6 +36,8 @@ import {
   type EmbedderState,
 } from "../checkerStatus";
 import bannerStyles from "../components/ModelStatusBanner.module.css";
+import FocusWave from "../components/FocusWave";
+import { waveMoodFromFocus } from "../focusWave";
 
 type CaptureLabel = CheckLabel;
 
@@ -441,6 +443,13 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const latestLabel: CheckLabel | null = captures.length
     ? captures[captures.length - 1].label
     : null;
+  const waveMood = waveMoodFromFocus({
+    latestLabel,
+    trackingEnabled: config.trackingEnabled,
+    trackingPaused,
+    onBreak,
+    away: afkPhase === "away",
+  });
   const statusClass =
     latestLabel === "on_task"
       ? styles.statusOn
@@ -526,6 +535,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           timeLeft={timeLeft}
           pointsEarned={pointsEarned}
           latestLabel={latestLabel}
+          waveMood={waveMood}
           trackingPaused={trackingPaused}
           onExpand={handleExpand}
           onBreak={startBreak}
@@ -686,6 +696,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
         >
           {onBreak ? "on break" : "remaining"}
         </span>
+        <div className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}>
+          <FocusWave mood={waveMood} variant={scrolled ? "mini" : "quiet"} />
+        </div>
         <div
           className={`${styles.statusBadge} ${scrolled ? styles.colHide : ""} ${statusClass}`}
         >

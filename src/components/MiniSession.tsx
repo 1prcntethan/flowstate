@@ -1,4 +1,6 @@
 import styles from "./MiniSession.module.css";
+import FocusWave from "./FocusWave";
+import type { WaveMood } from "../focusWave";
 
 type LatestLabel = "on_task" | "off_task" | "ambiguous" | null;
 
@@ -6,6 +8,7 @@ type Props = {
   timeLeft: number;
   pointsEarned: number;
   latestLabel: LatestLabel;
+  waveMood: WaveMood;
   trackingPaused: boolean;
   onExpand: () => void;
   onBreak: () => void;
@@ -30,6 +33,7 @@ export default function MiniSession({
   timeLeft,
   pointsEarned,
   latestLabel,
+  waveMood,
   trackingPaused,
   onExpand,
   onBreak,
@@ -43,20 +47,25 @@ export default function MiniSession({
           <span className={styles.timer}>{formatTime(timeLeft)}</span>
           <span className={styles.points}>+{pointsEarned} points</span>
         </div>
-        <span
-          className={`${styles.dot} ${latestDotClass(latestLabel, styles)}`}
-          title={
-            trackingPaused
-              ? "Tracking paused"
-              : latestLabel === "on_task"
-                ? "Latest check: on task"
-                : latestLabel === "off_task"
-                  ? "Latest check: off task"
-                  : latestLabel === "ambiguous"
-                    ? "Latest check: ambiguous"
-                    : "No checks yet"
-          }
-        />
+        <div className={styles.statusRow}>
+          <span
+            className={`${styles.dot} ${latestDotClass(latestLabel, styles)}`}
+            title={
+              trackingPaused
+                ? "Tracking paused"
+                : latestLabel === "on_task"
+                  ? "Latest check: on task"
+                  : latestLabel === "off_task"
+                    ? "Latest check: off task"
+                    : latestLabel === "ambiguous"
+                      ? "Latest check: ambiguous"
+                      : "No checks yet"
+            }
+          />
+        </div>
+        <div className={styles.miniWave}>
+          <FocusWave mood={waveMood} variant="mini" />
+        </div>
       </div>
 
       <div className={styles.right}>

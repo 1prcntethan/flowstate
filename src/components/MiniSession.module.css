@@ -11,6 +11,7 @@
 }
 
 .left {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -46,10 +47,27 @@
   color: var(--status-amber);
 }
 
+.statusRow {
+  display: flex;
+  align-items: center;
+  height: 10px;
+}
+
+.miniWave {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 64px;
+  height: 16px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .dotOn  { background: var(--status-green); }
