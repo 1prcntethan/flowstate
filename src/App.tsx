@@ -16,6 +16,8 @@ import styles from "./App.module.css";
 import ModelStatusBanner from "./components/ModelStatusBanner";
 import NavBarBottom from "./components/NavBarBottom";
 import { resetTodosForNextSession } from "./todos";
+import StartupIntro, { useIntroBoot, useStartupIntro } from "./components/StartupIntro";
+import { introHidesTitleLogo } from "./startupIntro";
 
 export type Page =
   | "dashboard"
@@ -75,6 +77,18 @@ export default function App() {
   const [sessionSaved, setSessionSaved] = useState(false);
   const [coinsBeforeSave, setCoinsBeforeSave] = useState<number | null>(null);
   const carryIncompleteRef = useRef(false);
+  const introBoot = useIntroBoot({
+    authChecked,
+    onboardingChecked,
+    bootError,
+    user,
+    hasCompletedOnboarding,
+    isCompletingSignup,
+  });
+  const intro = useStartupIntro(introBoot);
+  const introActive = intro.phase !== "done";
+  const hideTitleLogo = introActive && introHidesTitleLogo(intro);
+  const showAppChrome = !introActive || intro.phase === "docking" || intro.phase === "revealing";
 
   useEffect(() => {
     if (!user) setPage("dashboard");
@@ -159,7 +173,7 @@ export default function App() {
     if (saveError === "Could not save tasks. Check your connection and try again.") setSaveError(null);
   };
 
-  if (!authChecked || !onboardingChecked) {
+  if ((!authChecked || !onboardingChecked) && !introActive) {
     return (
       <div className={styles.appShell}>
         <div className={styles.titlebar}>
@@ -170,7 +184,7 @@ export default function App() {
     );
   }
 
-  if (bootError) {
+  if (bootError && !introActive) {
     return (
       <div className={styles.appShell}>
         <div className={styles.titlebar}>
@@ -182,6 +196,22 @@ export default function App() {
             Try again
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (introActive && (!authChecked || !onboardingChecked || bootError)) {
+    return (
+      <div className={styles.appShell}>
+        <div className={styles.titlebar}>
+          <img
+            src="./logo512dark.svg"
+            alt="Flowstate"
+            data-titlebar-logo=""
+            className={hideTitleLogo ? styles.titlebarLogoHidden : undefined}
+          />
+        </div>
+        <StartupIntro snapshot={intro} />
       </div>
     );
   }
@@ -265,11 +295,19 @@ export default function App() {
   return (
     <div className={styles.appShell}>
       <div className={styles.titlebar}>
-        <img src="./logo512dark.svg" alt="Flowstate" />
+        <img
+          src="./logo512dark.svg"
+          alt="Flowstate"
+          data-titlebar-logo=""
+          className={hideTitleLogo ? styles.titlebarLogoHidden : undefined}
+        />
       </div>
-      <ModelStatusBanner />
-      <div className={styles.pageContent}>{content}</div>
-      {showBottomNav ? <NavBarBottom nav={nav} current={page} /> : null}
+      {introActive ? <StartupIntro snapshot={intro} /> : null}
+      {showAppChrome ? <ModelStatusBanner /> : null}
+      {showAppChrome ? (
+        <div className={`${styles.pageContent} ${intro.phase === "docking" || intro.phase === "revealing" ? styles.pageReveal : ""}`}>{content}</div>
+      ) : null}
+      {showAppChrome && showBottomNav ? <NavBarBottom nav={nav} current={page} /> : null}
     </div>
   );
 }

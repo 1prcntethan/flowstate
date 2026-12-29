@@ -4,11 +4,12 @@ type Props = {
   statName: string;
   statValue: string;
   onViewDetails: () => void;
+  className?: string;
 };
 
-export default function DashboardStatCard({ statName, statValue, onViewDetails }: Props) {
+export default function DashboardStatCard({ statName, statValue, onViewDetails, className }: Props) {
   return (
-    <div className={styles.card}>
+    <div className={className ? `${styles.card} ${className}` : styles.card}>
       <span>{statName}</span>
       <span className={styles.statValue}>{statValue}</span>
       <span className={styles.divider}></span>
