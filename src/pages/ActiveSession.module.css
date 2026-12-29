@@ -108,7 +108,7 @@
 /* ── Scroll container ── */
 .scrollContent {
   position: fixed;
-  top: calc(60px + 315px + 32px); /* 60px header + ~180px expanded timer  + 32px titlebar*/
+  top: calc(60px + 419px + 32px); /* 60px header + expanded timer with focus wave + 32px titlebar*/
   left: 0;
   right: 0;
   bottom: 74px;
@@ -118,7 +118,7 @@
 }
 
 .scrollContentCollapsed {
-  top: calc(60px + 70px + 32px); /* 60px header + ~70px collapsed timer + 32px titlebar*/
+  top: calc(60px + 108px + 32px); /* 60px header + collapsed timer with compact wave + 32px titlebar*/
 }
 
 /* ── timer ── */
@@ -196,6 +196,20 @@
   color: var(--orange-cream-60);
   font-family: var(--body-text, sans-serif);
   letter-spacing: 0.04em;
+}
+
+.waveBand {
+  width: min(560px, 100%);
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.waveBandCollapsed {
+  width: 180px;
+  height: 32px;
+  align-self: flex-start;
 }
 
 .statusBadge {

@@ -1,4 +1,6 @@
 import styles from "./MiniSession.module.css";
+import FocusWave from "./FocusWave";
+import type { WaveMood } from "../focusWave";
 
 type LatestLabel = "on_task" | "off_task" | "ambiguous" | null;
 
@@ -6,19 +8,13 @@ type Props = {
   timeLeft: number;
   pointsEarned: number;
   latestLabel: LatestLabel;
+  waveMood: WaveMood;
   trackingPaused: boolean;
   onExpand: () => void;
   onBreak: () => void;
   breakDisabled: boolean;
   onEnd: () => void;
 };
-
-function latestDotClass(label: LatestLabel, styles: Record<string, string>): string {
-  if (label === "on_task") return styles.dotOn;
-  if (label === "off_task") return styles.dotOff;
-  if (label === "ambiguous") return styles.dotAmbiguous;
-  return "";
-}
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -30,6 +26,7 @@ export default function MiniSession({
   timeLeft,
   pointsEarned,
   latestLabel,
+  waveMood,
   trackingPaused,
   onExpand,
   onBreak,
@@ -43,8 +40,8 @@ export default function MiniSession({
           <span className={styles.timer}>{formatTime(timeLeft)}</span>
           <span className={styles.points}>+{pointsEarned} points</span>
         </div>
-        <span
-          className={`${styles.dot} ${latestDotClass(latestLabel, styles)}`}
+        <div
+          className={styles.waveSlot}
           title={
             trackingPaused
               ? "Tracking paused"
@@ -56,7 +53,9 @@ export default function MiniSession({
                     ? "Latest check: ambiguous"
                     : "No checks yet"
           }
-        />
+        >
+          <FocusWave mood={waveMood} variant="mini" />
+        </div>
       </div>
 
       <div className={styles.right}>

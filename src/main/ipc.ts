@@ -1,7 +1,14 @@
 import { ipcMain, shell } from "electron";
 import { readScreenAccessStatus } from "./screenAccess";
 import { store } from "./store";
-import { setMiniWindow, setExpandWindow } from "./windows";
+import { setMiniWindow, setExpandWindow, getMainWindow } from "./windows";
+import {
+  hideFocusWaveIndicator,
+  readIndicatorHidden,
+  setFocusWaveHidden,
+  setFocusWaveMood,
+  setFocusWaveSession,
+} from "./focusWaveWindow";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
 import { signUp, confirmSignUp, signIn, getSession, signOut, forgotPassword, confirmPassword } from "./auth";
@@ -48,6 +55,29 @@ export function registerIpc() {
   ipcMain.handle("window:expand", () => {
     setExpandWindow();
   });
+
+  ipcMain.handle("focusWave:getHidden", () => readIndicatorHidden());
+
+  ipcMain.handle("focusWave:setHidden", (_, hidden: unknown) => {
+    const next = setFocusWaveHidden(hidden === true);
+    getMainWindow()?.webContents.send("focusWave:hidden", next);
+    return next;
+  });
+
+  ipcMain.handle("focusWave:hideFromIndicator", () => {
+    const next = hideFocusWaveIndicator();
+    getMainWindow()?.webContents.send("focusWave:hidden", next);
+    return next;
+  });
+
+  ipcMain.handle(
+    "focusWave:session",
+    (_, payload: { active?: unknown; mood?: unknown } = {}) => {
+      setFocusWaveSession(payload.active === true, payload.mood);
+    },
+  );
+
+  ipcMain.handle("focusWave:setMood", (_, mood: unknown) => setFocusWaveMood(mood));
 
   ipcMain.handle(
     "session:start",

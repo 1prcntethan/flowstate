@@ -36,6 +36,8 @@ import {
   type EmbedderState,
 } from "../checkerStatus";
 import bannerStyles from "../components/ModelStatusBanner.module.css";
+import FocusWave from "../components/FocusWave";
+import { waveMoodFromFocus } from "../focusWave";
 
 type CaptureLabel = CheckLabel;
 
@@ -83,6 +85,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const timeLeftAtLastBreakEnd = useRef(config.durationMinutes * 60);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [isMiniMode, setIsMiniMode] = useState(false);
+  const [cornerWaveHidden, setCornerWaveHidden] = useState(false);
   const [captures, setCaptures] = useState<CaptureEntry[]>([]);
   const [checkerLine, setCheckerLine] = useState("No checks yet");
   const [checkDebug, setCheckDebug] = useState("The first check will show OCR counts and the classifier reason.");
@@ -107,6 +110,17 @@ export default function ActiveSession({ config, onEnd }: Props) {
   );
   timeLeftRef.current = timeLeft;
   todosRef.current = todos;
+
+  const latestLabel: CheckLabel | null = captures.length
+    ? captures[captures.length - 1].label
+    : null;
+  const waveMood = waveMoodFromFocus({
+    latestLabel,
+    trackingEnabled: config.trackingEnabled,
+    trackingPaused,
+    onBreak,
+    away: afkPhase === "away",
+  });
 
   const PAUSE_GRACE_MS = 120_000; // how long a pause gets benefit-of-the-doubt
 
@@ -194,6 +208,28 @@ export default function ActiveSession({ config, onEnd }: Props) {
     stop = api.onSidecarStatus((status) => setEmbedder(status.embedder));
     return () => stop();
   }, []);
+
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.getFocusWaveHidden) return;
+    let stop = () => undefined as void;
+    void api.getFocusWaveHidden().then((hidden) => setCornerWaveHidden(hidden === true));
+    stop = api.onFocusWaveHidden((hidden) => setCornerWaveHidden(hidden === true));
+    return () => stop();
+  }, []);
+
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.setFocusWaveSession) return;
+    void api.setFocusWaveSession({ active: true, mood: waveMood });
+    return () => {
+      void api.setFocusWaveSession({ active: false });
+    };
+  }, []);
+
+  useEffect(() => {
+    void window.electronAPI?.setFocusWaveMood?.(waveMood);
+  }, [waveMood]);
 
   useEffect(() => {
     // Screen capture stays off for the whole break. Allotted time records
@@ -438,9 +474,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const pointsEarned = scored.pointsEarned;
   const grade = scored.noData || untracked ? "" : getGrade(scored.curvedScore);
   const onTaskCount = captures.filter((c) => c.label === "on_task").length;
-  const latestLabel: CheckLabel | null = captures.length
-    ? captures[captures.length - 1].label
-    : null;
   const statusClass =
     latestLabel === "on_task"
       ? styles.statusOn
@@ -526,6 +559,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           timeLeft={timeLeft}
           pointsEarned={pointsEarned}
           latestLabel={latestLabel}
+          waveMood={waveMood}
           trackingPaused={trackingPaused}
           onExpand={handleExpand}
           onBreak={startBreak}
@@ -626,6 +660,16 @@ export default function ActiveSession({ config, onEnd }: Props) {
           >
             {trackingPaused ? "Resume tracking" : "Pause tracking"}
           </button>
+          <button
+            className={`${styles.headerBtn} ${cornerWaveHidden ? "" : styles.headerBtnActive}`}
+            onClick={() => {
+              const next = !cornerWaveHidden;
+              setCornerWaveHidden(next);
+              void window.electronAPI?.setFocusWaveHidden?.(next);
+            }}
+          >
+            {cornerWaveHidden ? "Show corner wave" : "Hide corner wave"}
+          </button>
           <button className={styles.headerBtn} onClick={handleMiniMode}>
             Mini mode
           </button>
@@ -686,6 +730,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
         >
           {onBreak ? "on break" : "remaining"}
         </span>
+        <div className={`${styles.waveBand} ${scrolled ? styles.waveBandCollapsed : ""}`}>
+          <FocusWave mood={waveMood} variant={scrolled ? "compact" : "session"} />
+        </div>
         <div
           className={`${styles.statusBadge} ${scrolled ? styles.colHide : ""} ${statusClass}`}
         >

@@ -1,0 +1,43 @@
+.wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
+}
+
+.session {
+  height: 96px;
+  max-width: 560px;
+}
+
+.compact {
+  height: 36px;
+  max-width: 220px;
+}
+
+.mini {
+  height: 28px;
+  width: 120px;
+}
+
+.svg {
+  display: block;
+  overflow: visible;
+}
+
+.line,
+.trail {
+  transition: stroke 0.45s ease, opacity 0.45s ease;
+}
+
+.drifting .line {
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .trail {
+    transition: none;
+  }
+}

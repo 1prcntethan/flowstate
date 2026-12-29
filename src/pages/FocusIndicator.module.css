@@ -1,0 +1,51 @@
+.shell {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px 6px;
+  border-radius: 16px;
+  background: rgba(23, 11, 19, 0.92);
+  border: 1px solid rgba(243, 229, 216, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.caption {
+  font-family: var(--body-text, sans-serif);
+  font-size: 11px;
+  color: var(--orange-cream-70);
+  letter-spacing: 0.03em;
+}
+
+.hide {
+  border: none;
+  background: transparent;
+  color: var(--orange-cream-60);
+  font-family: var(--body-text, sans-serif);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.hide:hover {
+  color: var(--orange-cream);
+}
