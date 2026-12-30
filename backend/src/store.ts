@@ -64,6 +64,8 @@ export function tableNames() {
     sessions: process.env.SESSIONS_TABLE ?? "",
     follows: process.env.FOLLOWS_TABLE ?? "",
     groups: process.env.GROUPS_TABLE ?? "",
+    blocks: process.env.BLOCKS_TABLE ?? "",
+    reports: process.env.REPORTS_TABLE ?? "",
   };
 }
 

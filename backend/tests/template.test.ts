@@ -17,6 +17,10 @@ describe("SAM template", () => {
     expect(template).toContain("flowstate-sessions-v2-${Stage}");
     expect(template).toContain("flowstate-follows-${Stage}");
     expect(template).toContain("flowstate-groups-${Stage}");
+    expect(template).toContain("flowstate-blocks-${Stage}");
+    expect(template).toContain("flowstate-reports-${Stage}");
+    expect(template).toContain("/reports");
+    expect(template).toContain("/blocks/{username}");
     expect(template).toContain("followeeId-index");
     expect(template).toContain("userId-index");
     expect(template).toContain("inviteCode-index");

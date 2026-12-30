@@ -50,6 +50,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getPublicProfile: (username: string) => ipcRenderer.invoke("api:getPublicProfile", username),
   followUser: (username: string) => ipcRenderer.invoke("api:followUser", username),
   unfollowUser: (username: string) => ipcRenderer.invoke("api:unfollowUser", username),
+  reportUser: (payload: { username: string; reason: string; note?: string; squadId?: string }) =>
+    ipcRenderer.invoke("api:reportUser", payload),
+  blockUser: (username: string) => ipcRenderer.invoke("api:blockUser", username),
+  unblockUser: (username: string) => ipcRenderer.invoke("api:unblockUser", username),
   getFollowingLeaderboard: () => ipcRenderer.invoke("api:getFollowingLeaderboard"),
   getFollowersLeaderboard: () => ipcRenderer.invoke("api:getFollowersLeaderboard"),
   createSquad: (name: string) => ipcRenderer.invoke("api:createSquad", name),

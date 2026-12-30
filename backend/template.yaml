@@ -38,6 +38,8 @@ Globals:
         SESSIONS_TABLE: !Ref SessionsTable
         FOLLOWS_TABLE: !Ref FollowsTable
         GROUPS_TABLE: !Ref GroupsTable
+        BLOCKS_TABLE: !Ref BlocksTable
+        REPORTS_TABLE: !Ref ReportsTable
         AVATARS_BUCKET: !Ref AvatarsBucket
         USER_POOL_ID: !Ref UserPool
 
@@ -205,6 +207,42 @@ Resources:
               KeyType: HASH
           Projection:
             ProjectionType: ALL
+
+  BlocksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub flowstate-blocks-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: blockerId
+          AttributeType: S
+        - AttributeName: blockedId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: blockerId
+          KeyType: HASH
+        - AttributeName: blockedId
+          KeyType: RANGE
+
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub flowstate-reports-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: reporterId
+          AttributeType: S
+        - AttributeName: reportKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: reporterId
+          KeyType: HASH
+        - AttributeName: reportKey
+          KeyType: RANGE
 
   AvatarsBucket:
     Type: AWS::S3::Bucket
@@ -410,6 +448,7 @@ Resources:
                 - !GetAtt UsersTable.Arn
                 - !GetAtt UsernamesTable.Arn
                 - !GetAtt FollowsTable.Arn
+                - !GetAtt BlocksTable.Arn
             - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
@@ -444,6 +483,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt FollowsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt BlocksTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -908,6 +950,100 @@ Resources:
       AlarmActions:
         - !Ref AlarmTopic
 
+  ReportUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/reportUser.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt UsernamesTable.Arn
+                - !GetAtt GroupsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource:
+                - !GetAtt UsersTable.Arn
+                - !GetAtt ReportsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /reports
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/reportUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  BlockUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/blockUser.blockHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt BlocksTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource: !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /blocks/{username}
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/blockUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  UnblockUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/blockUser.unblockHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem]
+              Resource: !GetAtt BlocksTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /blocks/{username}
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/blockUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
   DeleteAvatarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -955,6 +1091,10 @@ Outputs:
     Value: !Ref FollowsTable
   GroupsTableName:
     Value: !Ref GroupsTable
+  BlocksTableName:
+    Value: !Ref BlocksTable
+  ReportsTableName:
+    Value: !Ref ReportsTable
   AvatarsBucketName:
     Value: !Ref AvatarsBucket
   AlarmTopicArn:

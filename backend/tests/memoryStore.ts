@@ -18,6 +18,8 @@ export class MemoryStore implements Store {
 
   private id(table: string, item: Item): string {
     if (table.includes("follow")) return keyOf(table, { followerId: item.followerId, followeeId: item.followeeId });
+    if (table.includes("block")) return keyOf(table, { blockerId: item.blockerId, blockedId: item.blockedId });
+    if (table.includes("report")) return keyOf(table, { reporterId: item.reporterId, reportKey: item.reportKey });
     if (table.includes("group")) return keyOf(table, { groupId: item.groupId, itemKey: item.itemKey });
     if (table.includes("usernames")) return keyOf(table, { username: item.username });
     if (table.includes("sessions")) return keyOf(table, { userId: item.userId, sessionId: item.sessionId });

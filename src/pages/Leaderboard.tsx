@@ -78,11 +78,23 @@ function PublicCard({
   busy,
   error,
   onFollow,
+  onBlock,
+  onReport,
+  reportOpen,
+  reportNote,
+  onReportNote,
+  onReportReason,
 }: {
   profile: PublicProfile;
   busy: boolean;
   error: string | null;
   onFollow: () => void;
+  onBlock: () => void;
+  onReport: () => void;
+  reportOpen: boolean;
+  reportNote: string;
+  onReportNote: (value: string) => void;
+  onReportReason: (reason: string) => void;
 }) {
   const stats = memberWindowStats(profile, "7D", localDayKey(new Date()));
   return (
@@ -98,11 +110,45 @@ function PublicCard({
           </div>
         </div>
         {!profile.isSelf && (
-          <button type="button" className={styles.followBtn} onClick={onFollow} disabled={busy}>
+          <button type="button" className={styles.followBtn} onClick={onFollow} disabled={busy || profile.isBlocked}>
             {profile.isFollowing ? "Unfollow" : profile.followsYou ? "Follow back" : "Follow"}
           </button>
         )}
       </div>
+      {!profile.isSelf && (
+        <div className={styles.profileHead}>
+          <button type="button" className={styles.secondaryBtn} onClick={onBlock} disabled={busy}>
+            {profile.isBlocked ? "Unblock" : "Block"}
+          </button>
+          <button type="button" className={styles.secondaryBtn} onClick={onReport} disabled={busy}>
+            Report
+          </button>
+        </div>
+      )}
+      {!profile.isSelf && reportOpen && (
+        <div className={styles.profileHead}>
+          {["spam", "harassment", "impersonation", "other"].map((reason) => (
+            <button
+              key={reason}
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => onReportReason(reason)}
+              disabled={busy}
+            >
+              {reason}
+            </button>
+          ))}
+          <input
+            className={styles.input}
+            type="text"
+            value={reportNote}
+            maxLength={200}
+            placeholder="Optional note"
+            aria-label="Optional report note"
+            onChange={(event) => onReportNote(event.target.value)}
+          />
+        </div>
+      )}
       <div className={styles.profileStats}>
         <div>
           <span>Streak</span>
@@ -215,6 +261,8 @@ export default function Leaderboard({ user, streak }: Props) {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
   const [followError, setFollowError] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportNote, setReportNote] = useState("");
 
   const [following, setFollowing] = useState<LeaderboardEntry[]>([]);
   const [followingLoaded, setFollowingLoaded] = useState(false);
@@ -451,6 +499,56 @@ export default function Leaderboard({ user, streak }: Props) {
     }
   };
 
+  const toggleBlock = async () => {
+    if (!profile?.username || profile.isSelf) return;
+    setProfileBusy(true);
+    setFollowError(null);
+    try {
+      const result = profile.isBlocked
+        ? await window.electronAPI.unblockUser(profile.username)
+        : await window.electronAPI.blockUser(profile.username);
+      if (!result.ok) {
+        setFollowError(apiStatusMessage(result.error));
+        return;
+      }
+      setProfile({
+        ...profile,
+        isBlocked: !profile.isBlocked,
+        isFollowing: profile.isBlocked ? profile.isFollowing : false,
+        followsYou: profile.isBlocked ? profile.followsYou : false,
+      });
+      await loadFollowing();
+      await loadFollowers();
+    } catch (error) {
+      setFollowError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const submitReport = async (reason: string) => {
+    if (!profile?.username || profile.isSelf) return;
+    setProfileBusy(true);
+    setFollowError(null);
+    try {
+      const result = await window.electronAPI.reportUser({
+        username: profile.username,
+        reason,
+        ...(reportNote.trim() ? { note: reportNote.trim() } : {}),
+      });
+      if (!result.ok) {
+        setFollowError(apiStatusMessage(result.error));
+        return;
+      }
+      setReportOpen(false);
+      setReportNote("");
+    } catch (error) {
+      setFollowError(apiStatusMessage(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
   const createSquad = async () => {
     const checked = validateSquadName(squadName);
     if (!checked.ok) {
@@ -591,7 +689,18 @@ export default function Leaderboard({ user, streak }: Props) {
               <Skeleton height={168} />
             ) : (
               profile && (
-                <PublicCard profile={profile} busy={profileBusy} error={followError} onFollow={() => void toggleFollow()} />
+                <PublicCard
+                  profile={profile}
+                  busy={profileBusy}
+                  error={followError}
+                  onFollow={() => void toggleFollow()}
+                  onBlock={() => void toggleBlock()}
+                  onReport={() => setReportOpen((open) => !open)}
+                  reportOpen={reportOpen}
+                  reportNote={reportNote}
+                  onReportNote={setReportNote}
+                  onReportReason={(reason) => void submitReport(reason)}
+                />
               )
             )}
             <div className={styles.boardHead}>

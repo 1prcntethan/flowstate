@@ -34,6 +34,7 @@ export type PublicProfile = {
   isFollowing: boolean;
   followsYou: boolean;
   isSelf: boolean;
+  isBlocked: boolean;
   dailyRollup: DailyRollup;
   recentSubjects: string[];
   subjectMinutes: Record<string, number>;
@@ -243,6 +244,7 @@ export function readPublicProfile(value: unknown): PublicProfile | null {
     isFollowing: row.isFollowing === true,
     followsYou: row.followsYou === true,
     isSelf: row.isSelf === true,
+    isBlocked: row.isBlocked === true,
     dailyRollup: readDailyRollup(row.dailyRollup),
     recentSubjects: readRecentSubjects(row.recentSubjects),
     subjectMinutes: readSubjectMinutes(row.subjectMinutes),

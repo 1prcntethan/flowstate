@@ -409,6 +409,30 @@ export async function unfollowUser(username: string) {
   }
 }
 
+export async function reportUser(payload: { username: string; reason: string; note?: string; squadId?: string }) {
+  try {
+    return { ok: true as const, result: await request("POST", "/reports", payload) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function blockUser(username: string) {
+  try {
+    return { ok: true as const, result: await request("POST", `/blocks/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function unblockUser(username: string) {
+  try {
+    return { ok: true as const, result: await request("DELETE", `/blocks/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 export async function getFollowingLeaderboard(): Promise<
   | { ok: true; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
   | { ok: false; error: string; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }

@@ -103,6 +103,18 @@ declare interface Window {
     unfollowUser: (
       username: string,
     ) => Promise<{ ok: boolean; result?: { username: string; following: boolean }; error?: string }>;
+    reportUser: (payload: {
+      username: string;
+      reason: string;
+      note?: string;
+      squadId?: string;
+    }) => Promise<{ ok: boolean; result?: { reported: boolean }; error?: string }>;
+    blockUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; blocked: boolean }; error?: string }>;
+    unblockUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; blocked: boolean }; error?: string }>;
     getFollowingLeaderboard: () => Promise<{
       ok: boolean;
       entries: Array<{

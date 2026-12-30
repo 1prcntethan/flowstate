@@ -10,6 +10,8 @@ import { handleLeaveSquad } from "../src/handlers/leaveSquad";
 import { handleListSquads } from "../src/handlers/listSquads";
 import { handleSquadLeaderboard } from "../src/handlers/squadLeaderboard";
 import { handleUnfollowUser } from "../src/handlers/unfollowUser";
+import { handleBlockUser, handleUnblockUser } from "../src/handlers/blockUser";
+import { handleReportUser } from "../src/handlers/reportUser";
 import { emptyProfile } from "../src/profile";
 import { MemoryStore } from "./memoryStore";
 
@@ -18,6 +20,8 @@ process.env.USERNAMES_TABLE = "usernames";
 process.env.SESSIONS_TABLE = "sessions";
 process.env.FOLLOWS_TABLE = "follows";
 process.env.GROUPS_TABLE = "groups";
+process.env.BLOCKS_TABLE = "blocks";
+process.env.REPORTS_TABLE = "reports";
 
 const SUB = "user-sub-1";
 
@@ -64,6 +68,9 @@ describe("social auth", () => {
     expect((await handleLeaveSquad(missing, store)).statusCode).toBe(401);
     expect((await handleListSquads(missing, store)).statusCode).toBe(401);
     expect((await handleSquadLeaderboard(missing, store)).statusCode).toBe(401);
+    expect((await handleReportUser(missing, store)).statusCode).toBe(401);
+    expect((await handleBlockUser(missing, store)).statusCode).toBe(401);
+    expect((await handleUnblockUser(missing, store)).statusCode).toBe(401);
   });
 });
 
@@ -122,6 +129,48 @@ describe("public profiles and follows", () => {
     expect(leftAgain.statusCode).toBe(200);
     expect((await store.get("users", { userId: SUB }))?.followingCount).toBe(0);
     expect((await store.get("users", { userId: "user-sub-2" }))?.followerCount).toBe(0);
+  });
+
+  it("records a report, blocks follows, and hides the blocker from the blocked user", async () => {
+    await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    await handleFollowUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+
+    const reported = await handleReportUser(
+      event({ body: JSON.stringify({ username: "maya", reason: "spam", note: "Repeated invites" }) }),
+      store,
+    );
+    expect(reported.statusCode).toBe(200);
+    const again = await handleReportUser(
+      event({ body: JSON.stringify({ username: "maya", reason: "spam" }) }),
+      store,
+    );
+    expect(body(again).duplicate).toBe(true);
+    expect(await store.get("reports", { reporterId: SUB, reportKey: "USER#user-sub-2" })).toMatchObject({
+      targetUserId: "user-sub-2",
+      reason: "spam",
+      note: "Repeated invites",
+    });
+
+    const blocked = await handleBlockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(blocked.statusCode).toBe(200);
+    expect(await store.get("follows", { followerId: SUB, followeeId: "user-sub-2" })).toBeUndefined();
+    expect(await store.get("follows", { followerId: "user-sub-2", followeeId: SUB })).toBeUndefined();
+
+    const hidden = await handleGetUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+    expect(hidden.statusCode).toBe(404);
+    const visible = await handleGetUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(body(visible).isBlocked).toBe(true);
+
+    const followBlocked = await handleFollowUser(
+      event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }),
+      store,
+    );
+    expect(followBlocked.statusCode).toBe(404);
+
+    const unblocked = await handleUnblockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(unblocked.statusCode).toBe(200);
+    const restored = await handleGetUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+    expect(restored.statusCode).toBe(200);
   });
 
   it("rejects following more than 100 people", async () => {

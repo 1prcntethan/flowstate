@@ -16,6 +16,8 @@ process.env.USERNAMES_TABLE = "usernames";
 process.env.SESSIONS_TABLE = "sessions";
 process.env.FOLLOWS_TABLE = "follows";
 process.env.GROUPS_TABLE = "groups";
+process.env.BLOCKS_TABLE = "blocks";
+process.env.REPORTS_TABLE = "reports";
 
 const SUB = "user-sub-1";
 

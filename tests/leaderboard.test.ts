@@ -136,6 +136,7 @@ describe("leaderboard display helpers", () => {
       isFollowing: true,
       followsYou: false,
       isSelf: false,
+      isBlocked: false,
       dailyRollup: {},
       recentSubjects: [],
       subjectMinutes: {},

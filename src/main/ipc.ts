@@ -36,6 +36,9 @@ import {
   saveAvatar,
   saveSession,
   unfollowUser,
+  reportUser,
+  blockUser,
+  unblockUser,
   updateUserSubjects,
   updateUserTodos,
 } from "./apiClient";
@@ -217,6 +220,14 @@ export function registerIpc() {
   ipcMain.handle("api:followUser", (_, username: string) => followUser(username));
 
   ipcMain.handle("api:unfollowUser", (_, username: string) => unfollowUser(username));
+
+  ipcMain.handle("api:reportUser", (_, payload: { username: string; reason: string; note?: string; squadId?: string }) =>
+    reportUser(payload),
+  );
+
+  ipcMain.handle("api:blockUser", (_, username: string) => blockUser(username));
+
+  ipcMain.handle("api:unblockUser", (_, username: string) => unblockUser(username));
 
   ipcMain.handle("api:getFollowingLeaderboard", () => getFollowingLeaderboard());
 
