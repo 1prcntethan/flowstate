@@ -5,7 +5,7 @@ import { ConditionalError, dynamoStore, tableNames, type Store } from "../store"
 import { applySessionRollups } from "../rollups";
 import { pointsFromScore, pointsFromUntracked } from "../scoring";
 import { nextStreak } from "../streak";
-import { applySession, normalizeSession } from "../validate";
+import { applySession, normalizeSession, overlapsInterval, rankingMinutes } from "../validate";
 import { loadProfile, requireCaller } from "./shared";
 
 export async function handlePostSession(event: ApiEvent, store: Store, now = () => new Date()): Promise<ApiResult> {
@@ -24,14 +24,10 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
       : pointsFromUntracked(checked.session.durationMinutes);
   const sessionInput = { ...checked.session, coinsDelta, noData };
   const profile = await loadProfile(store, caller.userId);
-  const rolled = applySession(profile, sessionInput);
-  if (!rolled.ok) return badRequest(rolled.error);
-  const rollups = applySessionRollups(profile, sessionInput);
-  const newStreak = noData ? profile.streak : nextStreak(profile, sessionInput.todayKey);
-
+  const tables = tableNames();
+  const stored = await store.get(tables.users, { userId: caller.userId });
   const stamp = sessionInput.endedAt;
   const sessionId = `SESSION#${stamp}`;
-  const tables = tableNames();
   const existing = await store.get(tables.sessions, { userId: caller.userId, sessionId });
   if (existing) {
     const current = await loadProfile(store, caller.userId);
@@ -41,6 +37,32 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
       duplicate: true,
     });
   }
+  if (
+    sessionInput.clientSessionId &&
+    typeof stored?.lastClientSessionId === "string" &&
+    stored.lastClientSessionId === sessionInput.clientSessionId
+  ) {
+    const current = await loadProfile(store, caller.userId);
+    const priorId = typeof stored.lastSessionId === "string" ? stored.lastSessionId : "";
+    const prior = priorId ? await store.get(tables.sessions, { userId: caller.userId, sessionId: priorId }) : undefined;
+    return json(200, {
+      session: prior ? (({ userId: _userId, ...session }) => session)(prior) : { clientSessionId: sessionInput.clientSessionId },
+      profile: publicProfile(current, sessionInput.todayKey, sessionInput.weekKey),
+      duplicate: true,
+    });
+  }
+
+  const skipRanking = overlapsInterval(
+    sessionInput.startedAt,
+    sessionInput.endedAt,
+    stored?.lastRankedStartedAt,
+    stored?.lastRankedEndedAt,
+  );
+  const rankedInput = { ...sessionInput, skipRanking };
+  const rolled = applySession(profile, rankedInput);
+  if (!rolled.ok) return badRequest(rolled.error);
+  const rollups = applySessionRollups(profile, rankedInput);
+  const newStreak = noData ? profile.streak : nextStreak(profile, sessionInput.todayKey);
 
   const item: Record<string, unknown> = {
     userId: caller.userId,
@@ -70,10 +92,16 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
     weekKey: sessionInput.weekKey,
     weekMinutes: rolled.weekMinutes,
     lastStudiedAt: stamp,
+    lastSessionId: sessionId,
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectDaily: rollups.subjectDaily,
   };
+  if (sessionInput.clientSessionId) profileUpdate.lastClientSessionId = sessionInput.clientSessionId;
+  if (rankingMinutes(sessionInput, skipRanking) > 0) {
+    profileUpdate.lastRankedStartedAt = sessionInput.startedAt;
+    profileUpdate.lastRankedEndedAt = sessionInput.endedAt;
+  }
   if (sessionInput.todos) profileUpdate.todos = sessionInput.todos;
 
   try {

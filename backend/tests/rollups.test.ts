@@ -50,7 +50,7 @@ describe("year rollups", () => {
     expect(next.subjectDaily["2026-12-19"]).toBeUndefined();
   });
 
-  it("counts no-data minutes without adding a scored session", () => {
+  it("skips no-data minutes and scored-session counts", () => {
     const next = applySessionRollups(emptyRollups(), {
       todayKey: "2026-12-19",
       durationMinutes: 25,
@@ -60,11 +60,12 @@ describe("year rollups", () => {
       noData: true,
     });
     expect(next.dailyRollup["2026-12-19"]).toEqual({
-      minutes: 25,
+      minutes: 0,
       sessions: 0,
       focusSum: 0,
       gradeSum: 0,
     });
+    expect(next.subjectDaily["2026-12-19"]).toBeUndefined();
   });
 
   it("prunes buckets older than 365 days on write", () => {

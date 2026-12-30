@@ -547,9 +547,50 @@ describe("sessions", () => {
     expect(body(saved).profile).toMatchObject({
       coins: pointsFromScore(91, 30),
       streak: 1,
-      todayMinutes: 50,
-      dailyRollup: { "2026-12-19": { minutes: 50, sessions: 1, focusSum: 91, gradeSum: 91 } },
+      todayMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
     });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    const sessions = body(listed).sessions as Array<Record<string, unknown>>;
+    expect(sessions).toHaveLength(2);
+    expect(sessions.some((row) => row.noData === true && row.durationMinutes === 20)).toBe(true);
+  });
+
+  it("saves overlapping sessions without stacking ranking minutes", async () => {
+    const store = new MemoryStore();
+    await postSession(store, { ...session, clientSessionId: "session-a" });
+    const overlap = await postSession(store, {
+      ...session,
+      durationMinutes: 30,
+      startedAt: "2026-12-19T17:40:00.000Z",
+      endedAt: "2026-12-19T18:10:00.000Z",
+      clientSessionId: "session-b",
+    });
+    expect(overlap.statusCode).toBe(200);
+    expect(body(overlap).duplicate).toBeUndefined();
+    expect(body(overlap).profile).toMatchObject({
+      todayMinutes: 30,
+      weekMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 2, focusSum: 182, gradeSum: 182 } },
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(2);
+  });
+
+  it("treats a retry with the same clientSessionId as a duplicate", async () => {
+    const store = new MemoryStore();
+    const first = await postSession(store, { ...session, clientSessionId: "session-retry" });
+    expect(first.statusCode).toBe(200);
+    const retry = await postSession(store, {
+      ...session,
+      endedAt: "2026-12-19T18:00:05.000Z",
+      clientSessionId: "session-retry",
+    });
+    expect(retry.statusCode).toBe(200);
+    expect(body(retry).duplicate).toBe(true);
+    expect(body(retry).profile).toMatchObject({ todayMinutes: 30, weekMinutes: 30 });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(1);
   });
 });
 
