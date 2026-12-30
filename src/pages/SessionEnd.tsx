@@ -51,7 +51,7 @@ export default function SessionEnd({
   const incompleteCount = todos.length - completedCount;
   const focusPoints = pointsEarned + breakPenalty;
   const untracked = !trackingEnabled;
-  const canLeave = saved && !saving && !saveError;
+  const canLeave = !saving && (saved || Boolean(saveError));
 
   const headline = noData || (focusScore === null && !untracked)
     ? "No data"
@@ -206,7 +206,7 @@ export default function SessionEnd({
 
         {/* ── Actions ── */}
         <button className={styles.dashBtn} onClick={() => nav("dashboard")} disabled={!canLeave}>
-          {saving ? "Saving…" : saveError ? "Save this session to continue" : "Back to dashboard"}
+          {saving ? "Saving…" : "Back to dashboard"}
         </button>
 
         <div style={{ height: 32 }} />

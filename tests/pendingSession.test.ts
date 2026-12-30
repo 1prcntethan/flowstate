@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  PENDING_SESSIONS_KEY,
+  clearAllPendingSessions,
+  readPendingSessions,
+  retryPendingSessions,
+  sessionDraftPayload,
+  writePendingSession,
+} from "../src/main/pendingSession";
+
+function memoryStore() {
+  const data = new Map<string, unknown>();
+  return {
+    get: (key: string) => data.get(key),
+    set: (key: string, value: unknown) => {
+      data.set(key, value);
+    },
+    delete: (key: string) => {
+      data.delete(key);
+    },
+  };
+}
+
+describe("pending session drafts", () => {
+  it("keeps only the session fields already sent to the server", () => {
+    expect(
+      sessionDraftPayload({
+        subject: "Calculus",
+        durationMinutes: 25,
+        clientSessionId: "session-1",
+        screenshot: "nope",
+        ocrText: "secret",
+      }),
+    ).toEqual({
+      subject: "Calculus",
+      durationMinutes: 25,
+      clientSessionId: "session-1",
+    });
+  });
+
+  it("retries only the signed-in user's draft and keeps failures", async () => {
+    const target = memoryStore();
+    writePendingSession("a@example.com", { clientSessionId: "a1", durationMinutes: 20 }, target);
+    writePendingSession("b@example.com", { clientSessionId: "b1", durationMinutes: 15 }, target);
+
+    const saved: string[] = [];
+    await retryPendingSessions(
+      "a@example.com",
+      async (payload) => {
+        saved.push(String(payload.clientSessionId));
+        return { ok: payload.clientSessionId !== "a1" };
+      },
+      target,
+    );
+
+    expect(saved).toEqual(["a1"]);
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "a@example.com", payload: { clientSessionId: "a1", durationMinutes: 20 } },
+      { userId: "b@example.com", payload: { clientSessionId: "b1", durationMinutes: 15 } },
+    ]);
+
+    await retryPendingSessions("a@example.com", async () => ({ ok: true }), target);
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "b@example.com", payload: { clientSessionId: "b1", durationMinutes: 15 } },
+    ]);
+  });
+
+  it("clears every draft on sign-out", () => {
+    const target = memoryStore();
+    writePendingSession("a@example.com", { clientSessionId: "a1" }, target);
+    clearAllPendingSessions(target);
+    expect(target.get(PENDING_SESSIONS_KEY)).toBeUndefined();
+  });
+});

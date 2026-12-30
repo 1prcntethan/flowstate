@@ -160,6 +160,10 @@ export function signIn(email: string, password: string) {
   });
 }
 
+export function storedEmail(): string | null {
+  return loadTokens()?.username ?? null;
+}
+
 export async function getSession() {
   const tokens = loadTokens();
   if (!tokens) return null;

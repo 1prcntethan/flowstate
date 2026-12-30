@@ -4,8 +4,14 @@ import { store } from "./store";
 import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
-import { signUp, confirmSignUp, resendSignUp, signIn, getSession, signOut, forgotPassword, confirmPassword } from "./auth";
+import { signUp, confirmSignUp, resendSignUp, signIn, getSession, storedEmail, signOut, forgotPassword, confirmPassword } from "./auth";
 import { normalizeAllowedApps } from "../allowedApps";
+import {
+  clearAllPendingSessions,
+  clearPendingSession,
+  retryPendingSessions,
+  writePendingSession,
+} from "./pendingSession";
 import {
   claimUsername,
   createSquad,
@@ -132,13 +138,22 @@ export function registerIpc() {
 
   ipcMain.handle("auth:resendSignUp", (_, email: string) => resendSignUp(email));
 
-  ipcMain.handle("auth:signIn", (_, { email, password }) =>
-    signIn(email, password),
-  );
+  ipcMain.handle("auth:signIn", async (_, { email, password }) => {
+    const result = await signIn(email, password);
+    await retryPendingSessions(email, saveSession, store);
+    return result;
+  });
 
-  ipcMain.handle("auth:getSession", () => getSession());
+  ipcMain.handle("auth:getSession", async () => {
+    const session = await getSession();
+    if (session) await retryPendingSessions(session.email, saveSession, store);
+    return session;
+  });
 
-  ipcMain.handle("auth:signOut", () => signOut());
+  ipcMain.handle("auth:signOut", () => {
+    clearAllPendingSessions(store);
+    signOut();
+  });
 
   ipcMain.handle("auth:forgotPassword", (_, email: string) => forgotPassword(email));
 
@@ -150,7 +165,16 @@ export function registerIpc() {
 
   ipcMain.handle("api:claimUsername", (_, username: string) => claimUsername(username));
 
-  ipcMain.handle("api:saveSession", (_, result: Record<string, unknown>) => saveSession(result));
+  ipcMain.handle("api:saveSession", async (_, result: Record<string, unknown>) => {
+    const email = (await getSession())?.email ?? storedEmail();
+    if (email) writePendingSession(email, result, store);
+    const saved = await saveSession(result);
+    if (saved.ok && email) {
+      const clientSessionId = typeof result.clientSessionId === "string" ? result.clientSessionId : undefined;
+      clearPendingSession(email, clientSessionId, store);
+    }
+    return saved;
+  });
 
   ipcMain.handle("api:getRecentSessions", (_, length: number) => getRecentSessions(length));
 
@@ -176,7 +200,11 @@ export function registerIpc() {
 
   ipcMain.handle("api:deleteSessionHistory", () => deleteSessionHistory());
 
-  ipcMain.handle("api:deleteAccount", () => deleteAccount());
+  ipcMain.handle("api:deleteAccount", async () => {
+    const result = await deleteAccount();
+    if (result.ok) clearAllPendingSessions(store);
+    return result;
+  });
 
   ipcMain.handle("api:getTodaySessions", () => getTodaySessions());
 
