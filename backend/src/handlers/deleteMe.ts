@@ -104,6 +104,7 @@ export async function handleDeleteMe(
           kind: "delete",
           table: tables.usernames,
           key: { username: profile.username },
+          userId: caller.userId,
           ifExists: "username",
         },
       ]);
