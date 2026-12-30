@@ -27,6 +27,14 @@ describe("SAM template", () => {
     expect(template).toContain("blockedId-index");
     expect(template).toContain("PAY_PER_REQUEST");
     expect(template).toContain("SSEEnabled: true");
+    expect(template).toContain("PointInTimeRecoveryEnabled: true");
+    expect(template).toContain("DeletionProtectionEnabled: true");
+    expect(template).toContain("DeletionPolicy: Retain");
+    expect(template).toContain("UpdateReplacePolicy: Retain");
+    expect(template.match(/PointInTimeRecoveryEnabled: true/g)?.length).toBe(7);
+    expect(template.match(/DeletionProtectionEnabled: true/g)?.length).toBe(7);
+    expect(template.match(/DeletionPolicy: Retain/g)?.length).toBe(7);
+    expect(template.match(/UpdateReplacePolicy: Retain/g)?.length).toBe(7);
     expect(template).toContain("nodejs22.x");
     expect(template).toContain("BuildMethod: esbuild");
     for (const output of ["ApiUrl", "UserPoolId", "UserPoolClientId", "Region", "UsersTableName", "GroupsTableName"]) {
