@@ -33,7 +33,7 @@ describe("year rollups", () => {
     expect(second.subjectDaily["2026-12-19"]).toEqual({ Calculus: 30, History: 15 });
   });
 
-  it("counts untracked minutes without adding a scored session", () => {
+  it("skips untracked minutes and scored-session counts", () => {
     const next = applySessionRollups(emptyRollups(), {
       todayKey: "2026-12-19",
       durationMinutes: 30,
@@ -42,11 +42,12 @@ describe("year rollups", () => {
       trackingEnabled: false,
     });
     expect(next.dailyRollup["2026-12-19"]).toEqual({
-      minutes: 30,
+      minutes: 0,
       sessions: 0,
       focusSum: 0,
       gradeSum: 0,
     });
+    expect(next.subjectDaily["2026-12-19"]).toBeUndefined();
   });
 
   it("counts no-data minutes without adding a scored session", () => {

@@ -234,10 +234,11 @@ export function applySession(profile: {
 }, session: SessionInput): { ok: true; coins: number; todayMinutes: number; weekMinutes: number } | { ok: false; error: string } {
   const coins = profile.coins + session.coinsDelta;
   if (coins < 0) return { ok: false, error: "coinsDelta would make coins negative" };
+  const rankedMinutes = session.trackingEnabled ? session.durationMinutes : 0;
   return {
     ok: true,
     coins,
-    todayMinutes: profile.todayKey === session.todayKey ? profile.todayMinutes + session.durationMinutes : session.durationMinutes,
-    weekMinutes: profile.weekKey === session.weekKey ? profile.weekMinutes + session.durationMinutes : session.durationMinutes,
+    todayMinutes: profile.todayKey === session.todayKey ? profile.todayMinutes + rankedMinutes : rankedMinutes,
+    weekMinutes: profile.weekKey === session.weekKey ? profile.weekMinutes + rankedMinutes : rankedMinutes,
   };
 }

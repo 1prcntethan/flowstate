@@ -453,8 +453,30 @@ describe("sessions", () => {
     expect(body(saved).profile).toMatchObject({
       coins: pointsFromUntracked(30),
       streak: 1,
+      todayMinutes: 0,
+      weekMinutes: 0,
+      dailyRollup: { "2026-12-19": { minutes: 0, sessions: 0, focusSum: 0, gradeSum: 0 } },
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    const sessions = body(listed).sessions as Array<Record<string, unknown>>;
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ durationMinutes: 30, trackingEnabled: false });
+  });
+
+  it("keeps tracked leaderboard minutes when a later session has tracking off", async () => {
+    const store = new MemoryStore();
+    await postSession(store, session);
+    const saved = await postSession(store, {
+      ...session,
+      durationMinutes: 20,
+      endedAt: "2026-12-19T19:00:00.000Z",
+      trackingEnabled: false,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).profile).toMatchObject({
       todayMinutes: 30,
-      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 0, focusSum: 0, gradeSum: 0 } },
+      weekMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
     });
   });
 
