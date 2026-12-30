@@ -70,5 +70,11 @@ describe("SAM template", () => {
     expect(template).toContain("Protocol: email");
     expect(template).toContain("Endpoint: !Ref AlarmEmail");
     expect(template).not.toMatch(/AlarmEmail:[\s\S]*Default: (?!"")/);
+    expect(template).toContain("SesEmailIdentity:");
+    expect(template).toContain("SesFromEmail:");
+    expect(template).toContain("HasSesIdentity:");
+    expect(template).toContain("EmailSendingAccount: DEVELOPER");
+    expect(template).toContain("arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesEmailIdentity}");
+    expect(template).toContain("!Ref AWS::NoValue");
   });
 });

@@ -4,7 +4,7 @@ import { store } from "./store";
 import { setMiniWindow, setExpandWindow } from "./windows";
 import { getSidecarStatus, retrySidecar } from "./sidecar";
 import { getSystemIdleTime, classifySession, startTrackedSession, endTrackedSession } from "./tracker";
-import { signUp, confirmSignUp, signIn, getSession, signOut, forgotPassword, confirmPassword } from "./auth";
+import { signUp, confirmSignUp, resendSignUp, signIn, getSession, signOut, forgotPassword, confirmPassword } from "./auth";
 import { normalizeAllowedApps } from "../allowedApps";
 import {
   claimUsername,
@@ -129,6 +129,8 @@ export function registerIpc() {
   ipcMain.handle("auth:confirmSignUp", (_, { email, code }) =>
     confirmSignUp(email, code),
   );
+
+  ipcMain.handle("auth:resendSignUp", (_, email: string) => resendSignUp(email));
 
   ipcMain.handle("auth:signIn", (_, { email, password }) =>
     signIn(email, password),

@@ -10,7 +10,7 @@ type Props = {
 };
 
 export default function Auth({ onExistingAccount, onNewAccount }: Props) {
-  const { login, signUp, confirmSignUp, forgotPassword, confirmPassword } = useAuth();
+  const { login, signUp, confirmSignUp, resendSignUp, forgotPassword, confirmPassword } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -49,6 +49,11 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
       await confirmSignUp(email, code);
       await login(email, password);
       onNewAccount();
+    });
+  const handleResend = () =>
+    run(async () => {
+      await resendSignUp(email);
+      setNotice("We sent a new verification code.");
     });
   const handleForgot = () =>
     run(async () => {
@@ -191,6 +196,11 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
             }}
           >
             Already have an account? Sign in
+          </button>
+        )}
+        {mode === "signup-verify" && (
+          <button className={styles.linkBtn} disabled={loading} onClick={handleResend}>
+            Resend code
           </button>
         )}
         {(mode === "forgot" || mode === "forgot-code" || mode === "signup-verify") && (

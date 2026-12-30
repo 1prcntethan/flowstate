@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("auth:signUp", { email, password }),
   confirmSignUp: (email: string, code: string) =>
     ipcRenderer.invoke("auth:confirmSignUp", { email, code }),
+  resendSignUp: (email: string) => ipcRenderer.invoke("auth:resendSignUp", email),
   signIn: (email: string, password: string) =>
     ipcRenderer.invoke("auth:signIn", { email, password }),
   getSession: () => ipcRenderer.invoke("auth:getSession"),

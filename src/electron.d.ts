@@ -50,6 +50,7 @@ declare interface Window {
     setExpandMode: () => Promise<void>;
     signUp: (email: string, password: string) => Promise<{ userSub: string }>;
     confirmSignUp: (email: string, code: string) => Promise<any>;
+    resendSignUp: (email: string) => Promise<void>;
     signIn: (email: string, password: string) => Promise<{ email: string }>;
     getSession: () => Promise<{ email: string; sub: string; hasSession: boolean } | null>;
     signOut: () => Promise<void>;

@@ -23,6 +23,8 @@ When `sam deploy --guided` asks, use:
 - Stack name: `flowstate-dev`
 - Parameter `Stage`: `dev`
 - Parameter `AlarmEmail`: leave empty, or set an inbox that should receive CloudWatch alarms
+- Parameter `SesEmailIdentity`: leave empty to keep Cognito's default email sender, or set a verified SES email address or domain
+- Parameter `SesFromEmail`: leave empty to send from `SesEmailIdentity`, or set the From address when the identity is a domain
 - Capabilities: `CAPABILITY_IAM`
 
 If you set `AlarmEmail`, AWS SNS sends a confirmation message to that address. Alarms are delivered only after the recipient confirms the subscription. You can also pass it later:
@@ -32,6 +34,18 @@ sam deploy --parameter-overrides Stage=dev AlarmEmail=alerts@example.com
 ```
 
 Use a real inbox you control. Do not commit that address.
+
+Cognito's default sender allows 50 emails a day per AWS account, shared by sign-up verification and password reset. To send through Amazon SES instead:
+
+1. In the same region as the stack (`us-west-1` for this project), verify the sender email address or domain in Amazon SES.
+2. If the account is still in the SES sandbox for that region, request production access. Sandbox accounts can only mail verified recipients, so Cognito cannot email ordinary users.
+3. Redeploy with the verified identity. Leave `SesEmailIdentity` empty to keep the default sender.
+
+```bash
+sam deploy --parameter-overrides Stage=dev SesEmailIdentity=verified-identity SesFromEmail=sender@verified-identity
+```
+
+Use identities you have verified. Do not commit those values. `us-west-1` user pools can use SES identities only in `us-west-1`.
 
 `samconfig.toml` is local and should not be committed if it contains account details. The example file only sets `us-west-1`.
 
