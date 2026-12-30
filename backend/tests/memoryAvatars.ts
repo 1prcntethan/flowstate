@@ -7,8 +7,8 @@ export class MemoryAvatarStore implements AvatarStore {
     this.objects.set(key, { contentType, bytes });
   }
 
-  async presignPut(key: string): Promise<string> {
-    return `https://avatars.test/${encodeURIComponent(key)}?upload=1`;
+  async presignPut(key: string, contentLength: number): Promise<string> {
+    return `https://avatars.test/${encodeURIComponent(key)}?upload=1&bytes=${contentLength}`;
   }
 
   async presignGet(key: string): Promise<string> {
@@ -19,6 +19,12 @@ export class MemoryAvatarStore implements AvatarStore {
     const object = this.objects.get(key);
     if (!object) return null;
     return { contentType: object.contentType, contentLength: object.bytes.byteLength };
+  }
+
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    const object = this.objects.get(fromKey);
+    if (!object) throw new Error("missing");
+    this.objects.set(toKey, { contentType: object.contentType, bytes: object.bytes });
   }
 
   async delete(key: string): Promise<void> {

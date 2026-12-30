@@ -67,6 +67,10 @@ describe("SAM template", () => {
     expect(template).toContain("s3:HeadObject");
     expect(template).toContain("s3:DeleteObject");
     expect(template).toContain("${AvatarsBucket.Arn}/avatars/*");
+    expect(template).toContain("${AvatarsBucket.Arn}/pending/*");
+    expect(template).toContain("ExpirePendingAvatars");
+    expect(template).toContain("Prefix: pending/");
+    expect(template).toContain("ExpirationInDays: 1");
     expect(template).toContain("AVATARS_BUCKET");
     expect(template).toContain("ThrottlingRateLimit: 50");
     expect(template).toContain("ThrottlingBurstLimit: 100");

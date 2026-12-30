@@ -72,7 +72,7 @@ Use region `us-west-1`.
 - Restore: point-in-time recovery restores to a new table. In DynamoDB, open the table, Backups, Restore, and pick a time in the last 35 days. Point the stack or a replacement table at the restored data only after you confirm the restore. PITR adds backup storage cost based on table size.
 - Intentional stack delete: deletion protection blocks table deletes. Turn off deletion protection on each table first, then delete the stack. `DeletionPolicy: Retain` keeps the tables even if the stack is removed, so delete those retained tables yourself if you mean to wipe the data.
 - Reports: owners review `flowstate-reports-dev` by hand. In DynamoDB, open the table, choose Explore items, and read `reporterId`, `targetUserId`, `reason`, `note`, `squadId`, and `createdAt`. There is no in-app review queue. Reports do not store screenshots or OCR text.
-- S3: Bucket `flowstate-avatars-dev-<account>` is encrypted, blocks all public access, and stores only user-chosen 256×256 WebP photos under `avatars/{userId}/`.
+- S3: Bucket `flowstate-avatars-dev-<account>` is encrypted, blocks all public access, and stores confirmed 256×256 WebP photos under `avatars/{userId}/`. Uploads land in `pending/{userId}/` with a signed size and type. Confirm copies a valid photo to `avatars/` and deletes the pending object. Rejected pending objects are deleted immediately. Unconfirmed `pending/` objects expire after 1 day.
 
 ## Local checks
 

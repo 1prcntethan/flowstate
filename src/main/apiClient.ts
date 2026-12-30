@@ -508,11 +508,11 @@ function asAvatarBytes(value: unknown): Uint8Array | null {
   return null;
 }
 
-export async function requestAvatarUploadUrl(): Promise<
-  ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>
-> {
+export async function requestAvatarUploadUrl(
+  contentLength: number,
+): Promise<ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>> {
   try {
-    const body = asRecord(await request("POST", "/me/avatar-upload-url"));
+    const body = asRecord(await request("POST", "/me/avatar-upload-url", { contentLength }));
     const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl : "";
     const key = typeof body.key === "string" ? body.key : "";
     const contentType = typeof body.contentType === "string" ? body.contentType : AVATAR_CONTENT_TYPE;
@@ -549,7 +549,7 @@ export async function saveAvatar(bytes: unknown): Promise<ApiResult<{ profile: R
   if (!payload || payload.byteLength === 0) return { ok: false, error: "Choose a photo to upload." };
   if (payload.byteLength > AVATAR_MAX_BYTES) return { ok: false, error: "Avatar must be at most 100 KB." };
 
-  const signed = await requestAvatarUploadUrl();
+  const signed = await requestAvatarUploadUrl(payload.byteLength);
   if (!signed.ok) return signed;
   if (payload.byteLength > signed.maxBytes) return { ok: false, error: "Avatar must be at most 100 KB." };
 
