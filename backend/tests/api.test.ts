@@ -485,6 +485,23 @@ describe("sessions", () => {
       () => new Date("2026-12-19T18:00:00.000Z"),
     );
     expect(future.statusCode).toBe(400);
+
+    const fractional = await postSession(store, { ...session, durationMinutes: 30.5 });
+    expect(fractional.statusCode).toBe(400);
+
+    const badTracking = await postSession(store, { ...session, trackingEnabled: "yes" });
+    expect(badTracking.statusCode).toBe(400);
+  });
+
+  it("zeros a claimed focus percent when tracking is off", async () => {
+    const store = new MemoryStore();
+    const saved = await postSession(store, {
+      ...session,
+      trackingEnabled: false,
+      onTaskPercent: 100,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).session).toMatchObject({ trackingEnabled: false, onTaskPercent: 0 });
   });
 
   it("saves tracking-on no-data sessions without coins, streak, or focus rollups", async () => {

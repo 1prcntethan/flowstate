@@ -59,3 +59,5 @@ sam validate --template template.yaml --region us-west-1
 ```
 
 Handlers read the caller from the API Gateway JWT claim `sub`. A request body cannot choose the user. Screenshots, OCR text, embeddings, and focused app names are rejected and are not stored. Public and social responses never include email, todos, or raw session rows. Leaderboards read denormalized profile minutes with `BatchGetItem` and do not scan the sessions table.
+
+Session writes recompute coins on the server and ignore client coin or streak values. `durationMinutes` must be an integer from 1 to 1440, `startedAt` and `endedAt` are required, and duration cannot exceed that clock by more than 2 minutes. `onTaskPercent` must be between 0 and 100. `trackingEnabled` must be a boolean when it is sent. Focus is classified on the device, so the server still trusts the client's tracking flag and focus percent. A modified client can still report those two fields.
