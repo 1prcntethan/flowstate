@@ -192,7 +192,7 @@ describe("study squads", () => {
     expect(created.statusCode).toBe(200);
     const squad = body(created);
     expect(squad).toMatchObject({ name: "Night Owls", memberCount: 1, role: "owner" });
-    expect(String(squad.inviteCode)).toMatch(/^FLOW-[A-Z2-9]{4}$/);
+    expect(String(squad.inviteCode)).toMatch(/^FLOW-[A-Z2-9]{8}$/);
 
     const joined = await handleJoinSquad(
       event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: String(squad.inviteCode).toLowerCase() }) }),
@@ -222,6 +222,49 @@ describe("study squads", () => {
     expect(raw).not.toContain("Secret todo");
     expect(members[0].userId).toBeUndefined();
     expect(store.batchChunks.some((size) => size <= 100)).toBe(true);
+  });
+
+  it("still joins an existing 4-character invite code", async () => {
+    await store.put("groups", {
+      groupId: "legacy-squad",
+      itemKey: "META",
+      name: "Legacy",
+      inviteCode: "FLOW-AB23",
+      ownerId: SUB,
+      memberCount: 1,
+      createdAt: "2026-12-19T18:00:00.000Z",
+    });
+    await store.put("groups", {
+      groupId: "legacy-squad",
+      itemKey: "MEMBER#user-sub-1",
+      userId: SUB,
+      role: "owner",
+      joinedAt: "2026-12-19T18:00:00.000Z",
+    });
+    const joined = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "flow-ab23" }) }),
+      store,
+    );
+    expect(joined.statusCode).toBe(200);
+    expect(body(joined).memberCount).toBe(2);
+  });
+
+  it("locks join attempts after repeated unknown invite codes", async () => {
+    const now = () => new Date("2026-12-19T18:00:00.000Z");
+    for (let index = 0; index < 10; index += 1) {
+      const missed = await handleJoinSquad(
+        event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "FLOW-ZZZZZZZZ" }) }),
+        store,
+        now,
+      );
+      expect(missed.statusCode).toBe(404);
+    }
+    const locked = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "FLOW-ZZZZZZZZ" }) }),
+      store,
+      now,
+    );
+    expect(locked.statusCode).toBe(429);
   });
 
   it("returns 409 when a squad is full and 400 when a user already has 10 squads", async () => {

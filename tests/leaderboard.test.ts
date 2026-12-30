@@ -86,6 +86,8 @@ describe("invite codes and durations", () => {
   it("normalizes invite codes to FLOW-XXXX", () => {
     expect(normalizeInviteCode(" flow-ab23 ")).toBe("FLOW-AB23");
     expect(normalizeInviteCode("FLOWAB23")).toBe("FLOW-AB23");
+    expect(normalizeInviteCode("flow-ab23cd45")).toBe("FLOW-AB23CD45");
+    expect(normalizeInviteCode("FLOWAB23CD45")).toBe("FLOW-AB23CD45");
     expect(normalizeInviteCode("ab23")).toBeNull();
     expect(normalizeInviteCode("FLOW-IO01")).toBeNull();
     expect(normalizeInviteCode("nope")).toBeNull();

@@ -12,7 +12,7 @@ export const RESERVED_USERNAMES = new Set([
 ]);
 
 const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
-const INVITE_PATTERN = /^FLOW-[A-Z2-9]{4}$/;
+const INVITE_PATTERN = /^FLOW-[A-Z2-9]{4}(?:[A-Z2-9]{4})?$/;
 export type DayBucket = {
   minutes: number;
   sessions: number;
@@ -193,7 +193,7 @@ export function usernameClaimError(error: string): string {
 export function normalizeInviteCode(raw: string): string | null {
   const compact = raw.trim().toUpperCase().replace(/\s+/g, "");
   if (!compact) return null;
-  if (/^FLOW[A-Z2-9]{4}$/.test(compact)) return `FLOW-${compact.slice(4)}`;
+  if (/^FLOW[A-Z2-9]{4}(?:[A-Z2-9]{4})?$/.test(compact)) return `FLOW-${compact.slice(4)}`;
   return INVITE_PATTERN.test(compact) ? compact : null;
 }
 

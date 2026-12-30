@@ -594,7 +594,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
-              Resource: !GetAtt GroupsTable.Arn
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !GetAtt UsersTable.Arn
             - Effect: Allow
               Action: [dynamodb:Query]
               Resource:
