@@ -64,5 +64,11 @@ describe("SAM template", () => {
     expect(template).toContain("flowstate-api-latency-${Stage}");
     expect(template).toContain("flowstate-post-session-errors-${Stage}");
     expect(template).toContain("AlarmTopicArn:");
+    expect(template).toContain("AlarmEmail:");
+    expect(template).toContain("HasAlarmEmail:");
+    expect(template).toContain("AlarmEmailSubscription:");
+    expect(template).toContain("Protocol: email");
+    expect(template).toContain("Endpoint: !Ref AlarmEmail");
+    expect(template).not.toMatch(/AlarmEmail:[\s\S]*Default: (?!"")/);
   });
 });

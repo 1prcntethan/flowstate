@@ -22,11 +22,20 @@ When `sam deploy --guided` asks, use:
 - Region: `us-west-1`
 - Stack name: `flowstate-dev`
 - Parameter `Stage`: `dev`
+- Parameter `AlarmEmail`: leave empty, or set an inbox that should receive CloudWatch alarms
 - Capabilities: `CAPABILITY_IAM`
+
+If you set `AlarmEmail`, AWS SNS sends a confirmation message to that address. Alarms are delivered only after the recipient confirms the subscription. You can also pass it later:
+
+```bash
+sam deploy --parameter-overrides Stage=dev AlarmEmail=alerts@example.com
+```
+
+Use a real inbox you control. Do not commit that address.
 
 `samconfig.toml` is local and should not be committed if it contains account details. The example file only sets `us-west-1`.
 
-After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, the five table names, and `AvatarsBucketName`.
+After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, the five table names, `AvatarsBucketName`, and `AlarmTopicArn`. CloudWatch alarms publish to that SNS topic. The topic has no subscriber unless `AlarmEmail` is set at deploy time.
 
 Copy the three public outputs into the repo-root `.env` (see `.env.example`):
 
