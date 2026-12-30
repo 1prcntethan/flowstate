@@ -6,7 +6,7 @@ import { asProfile } from "../profile";
 import { ConditionalError, dynamoStore, tableNames, type Store, type TransactItem } from "../store";
 import { deleteAllSessions } from "./deleteSessions";
 import { handleLeaveSquad } from "./leaveSquad";
-import { loadProfile, requireCaller } from "./shared";
+import { requireCaller } from "./shared";
 
 async function dropFollow(store: Store, followerId: string, followeeId: string): Promise<void> {
   const tables = tableNames();
@@ -68,7 +68,7 @@ export async function handleDeleteMe(
   if (!("userId" in caller)) return caller;
   const tables = tableNames();
   const existing = await store.get(tables.users, { userId: caller.userId });
-  const profile = existing ? asProfile(caller.userId, existing) : await loadProfile(store, caller.userId);
+  const profile = existing ? asProfile(caller.userId, existing) : null;
 
   await deleteAllSessions(store, caller.userId);
 
@@ -97,7 +97,7 @@ export async function handleDeleteMe(
     }
   }
 
-  if (profile.username) {
+  if (profile?.username) {
     try {
       await store.transact([
         {
@@ -112,7 +112,7 @@ export async function handleDeleteMe(
     }
   }
 
-  if (profile.avatarKey) {
+  if (profile?.avatarKey) {
     try {
       await avatars.delete(profile.avatarKey);
     } catch {
@@ -121,19 +121,26 @@ export async function handleDeleteMe(
   }
 
   try {
-    await store.transact([
-      {
-        kind: "delete",
-        table: tables.users,
-        key: { userId: caller.userId },
-        ifExists: "userId",
-      },
-    ]);
-  } catch (error) {
-    if (!(error instanceof ConditionalError)) throw error;
+    await cognito.deleteUser(caller.userId, callerEmail(event));
+  } catch {
+    return json(500, { error: "Could not finish deleting this account. Try again." });
   }
 
-  await cognito.deleteUser(caller.userId, callerEmail(event));
+  if (existing) {
+    try {
+      await store.transact([
+        {
+          kind: "delete",
+          table: tables.users,
+          key: { userId: caller.userId },
+          ifExists: "userId",
+        },
+      ]);
+    } catch (error) {
+      if (!(error instanceof ConditionalError)) throw error;
+    }
+  }
+
   return json(200, { deleted: true });
 }
 

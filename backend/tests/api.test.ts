@@ -595,6 +595,52 @@ describe("DELETE /sessions and /me", () => {
     const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
     expect((body(listed).sessions as unknown[]).length).toBe(0);
   });
+
+  it("keeps the profile when Cognito deletion fails so a retry can finish", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    await postSession(store, {
+      durationMinutes: 20,
+      subject: "History",
+      onTaskPercent: 80,
+      todayKey: "2026-12-19",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-19T18:00:00.000Z",
+    });
+    let attempts = 0;
+    const cognito = {
+      deleteUser: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Cognito unavailable");
+      },
+    };
+    const avatars = { delete: async () => undefined } as never;
+
+    const failed = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(failed.statusCode).toBe(500);
+    expect(await store.get("users", { userId: SUB })).toBeTruthy();
+    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+
+    const retried = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(retried.statusCode).toBe(200);
+    expect(attempts).toBe(2);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(0);
+  });
+
+  it("finishes deletion when the profile row is already gone", async () => {
+    const store = new MemoryStore();
+    const deletedUsers: string[] = [];
+    const result = await handleDeleteMe(event(), store, { delete: async () => undefined } as never, {
+      deleteUser: async (userId) => {
+        deletedUsers.push(userId);
+      },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(deletedUsers).toEqual([SUB]);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
+  });
 });
 
 describe("privacy", () => {
