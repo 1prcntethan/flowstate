@@ -139,8 +139,13 @@ export function normalizeSession(
 ): { ok: true; session: SessionInput } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object") return { ok: false, error: "Session body must be an object" };
   const body = raw as Record<string, unknown>;
-  if (!finiteNumber(body.durationMinutes) || body.durationMinutes <= 0 || body.durationMinutes > 1440) {
-    return { ok: false, error: "durationMinutes must be between 0 and 1440" };
+  if (
+    !finiteNumber(body.durationMinutes) ||
+    !Number.isInteger(body.durationMinutes) ||
+    body.durationMinutes <= 0 ||
+    body.durationMinutes > 1440
+  ) {
+    return { ok: false, error: "durationMinutes must be an integer between 1 and 1440" };
   }
   const subjects = splitSubjectLabels(Array.isArray(body.subjects) && body.subjects.length > 0 ? body.subjects : body.subject);
   if (subjects.length === 0) return { ok: false, error: "subject must be 1-60 characters" };
@@ -149,6 +154,9 @@ export function normalizeSession(
   }
   if (!finiteNumber(body.onTaskPercent) || body.onTaskPercent < 0 || body.onTaskPercent > 100) {
     return { ok: false, error: "onTaskPercent must be between 0 and 100" };
+  }
+  if (body.trackingEnabled != null && typeof body.trackingEnabled !== "boolean") {
+    return { ok: false, error: "trackingEnabled must be a boolean" };
   }
   if (body.coinsDelta != null && !finiteNumber(body.coinsDelta)) {
     return { ok: false, error: "coinsDelta must be a number" };
@@ -213,7 +221,7 @@ export function normalizeSession(
   }
   session.startedAt = startedAt;
   session.endedAt = endedAt;
-  if (session.noData) session.onTaskPercent = 0;
+  if (session.noData || !session.trackingEnabled) session.onTaskPercent = 0;
   return { ok: true, session };
 }
 
@@ -226,10 +234,11 @@ export function applySession(profile: {
 }, session: SessionInput): { ok: true; coins: number; todayMinutes: number; weekMinutes: number } | { ok: false; error: string } {
   const coins = profile.coins + session.coinsDelta;
   if (coins < 0) return { ok: false, error: "coinsDelta would make coins negative" };
+  const rankedMinutes = session.trackingEnabled ? session.durationMinutes : 0;
   return {
     ok: true,
     coins,
-    todayMinutes: profile.todayKey === session.todayKey ? profile.todayMinutes + session.durationMinutes : session.durationMinutes,
-    weekMinutes: profile.weekKey === session.weekKey ? profile.weekMinutes + session.durationMinutes : session.durationMinutes,
+    todayMinutes: profile.todayKey === session.todayKey ? profile.todayMinutes + rankedMinutes : rankedMinutes,
+    weekMinutes: profile.weekKey === session.weekKey ? profile.weekMinutes + rankedMinutes : rankedMinutes,
   };
 }

@@ -22,11 +22,20 @@ When `sam deploy --guided` asks, use:
 - Region: `us-west-1`
 - Stack name: `flowstate-dev`
 - Parameter `Stage`: `dev`
+- Parameter `AlarmEmail`: leave empty, or set an inbox that should receive CloudWatch alarms
 - Capabilities: `CAPABILITY_IAM`
+
+If you set `AlarmEmail`, AWS SNS sends a confirmation message to that address. Alarms are delivered only after the recipient confirms the subscription. You can also pass it later:
+
+```bash
+sam deploy --parameter-overrides Stage=dev AlarmEmail=alerts@example.com
+```
+
+Use a real inbox you control. Do not commit that address.
 
 `samconfig.toml` is local and should not be committed if it contains account details. The example file only sets `us-west-1`.
 
-After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, the five table names, and `AvatarsBucketName`.
+After deploy, the stack outputs are `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `Region`, the five table names, `AvatarsBucketName`, and `AlarmTopicArn`. CloudWatch alarms publish to that SNS topic. The topic has no subscriber unless `AlarmEmail` is set at deploy time.
 
 Copy the three public outputs into the repo-root `.env` (see `.env.example`):
 
@@ -59,3 +68,7 @@ sam validate --template template.yaml --region us-west-1
 ```
 
 Handlers read the caller from the API Gateway JWT claim `sub`. A request body cannot choose the user. Screenshots, OCR text, embeddings, and focused app names are rejected and are not stored. Public and social responses never include email, todos, or raw session rows. Leaderboards read denormalized profile minutes with `BatchGetItem` and do not scan the sessions table.
+
+Session writes recompute coins on the server and ignore client coin or streak values. `durationMinutes` must be an integer from 1 to 1440, `startedAt` and `endedAt` are required, and duration cannot exceed that clock by more than 2 minutes. `onTaskPercent` must be between 0 and 100. `trackingEnabled` must be a boolean when it is sent. Focus is classified on the device, so the server still trusts the client's tracking flag and focus percent. A modified client can still report those two fields.
+
+Tracking-off sessions stay in the user's session history, but their minutes do not add to `todayMinutes`, `weekMinutes`, or the daily rollups used by leaderboards and squads.

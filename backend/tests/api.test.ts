@@ -453,8 +453,30 @@ describe("sessions", () => {
     expect(body(saved).profile).toMatchObject({
       coins: pointsFromUntracked(30),
       streak: 1,
+      todayMinutes: 0,
+      weekMinutes: 0,
+      dailyRollup: { "2026-12-19": { minutes: 0, sessions: 0, focusSum: 0, gradeSum: 0 } },
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    const sessions = body(listed).sessions as Array<Record<string, unknown>>;
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ durationMinutes: 30, trackingEnabled: false });
+  });
+
+  it("keeps tracked leaderboard minutes when a later session has tracking off", async () => {
+    const store = new MemoryStore();
+    await postSession(store, session);
+    const saved = await postSession(store, {
+      ...session,
+      durationMinutes: 20,
+      endedAt: "2026-12-19T19:00:00.000Z",
+      trackingEnabled: false,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).profile).toMatchObject({
       todayMinutes: 30,
-      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 0, focusSum: 0, gradeSum: 0 } },
+      weekMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
     });
   });
 
@@ -485,6 +507,23 @@ describe("sessions", () => {
       () => new Date("2026-12-19T18:00:00.000Z"),
     );
     expect(future.statusCode).toBe(400);
+
+    const fractional = await postSession(store, { ...session, durationMinutes: 30.5 });
+    expect(fractional.statusCode).toBe(400);
+
+    const badTracking = await postSession(store, { ...session, trackingEnabled: "yes" });
+    expect(badTracking.statusCode).toBe(400);
+  });
+
+  it("zeros a claimed focus percent when tracking is off", async () => {
+    const store = new MemoryStore();
+    const saved = await postSession(store, {
+      ...session,
+      trackingEnabled: false,
+      onTaskPercent: 100,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(body(saved).session).toMatchObject({ trackingEnabled: false, onTaskPercent: 0 });
   });
 
   it("saves tracking-on no-data sessions without coins, streak, or focus rollups", async () => {
@@ -555,6 +594,84 @@ describe("DELETE /sessions and /me", () => {
     expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
     const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
     expect((body(listed).sessions as unknown[]).length).toBe(0);
+  });
+
+  it("keeps the profile when Cognito deletion fails so a retry can finish", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    await postSession(store, {
+      durationMinutes: 20,
+      subject: "History",
+      onTaskPercent: 80,
+      todayKey: "2026-12-19",
+      weekKey: "2026-W51",
+      endedAt: "2026-12-19T18:00:00.000Z",
+    });
+    let attempts = 0;
+    const cognito = {
+      deleteUser: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Cognito unavailable");
+      },
+    };
+    const avatars = { delete: async () => undefined } as never;
+
+    const failed = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(failed.statusCode).toBe(500);
+    expect(await store.get("users", { userId: SUB })).toBeTruthy();
+    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+
+    const retried = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(retried.statusCode).toBe(200);
+    expect(attempts).toBe(2);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(0);
+  });
+
+  it("does not release a username another user claimed before a delete retry", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    let attempts = 0;
+    const cognito = {
+      deleteUser: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Cognito unavailable");
+      },
+    };
+    const avatars = { delete: async () => undefined } as never;
+
+    const failed = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(failed.statusCode).toBe(500);
+    expect(await store.get("users", { userId: SUB })).toMatchObject({ username: "ethan" });
+    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+
+    const claimed = await handleSetUsername(
+      event({ sub: "user-sub-2", body: JSON.stringify({ username: "ethan" }) }),
+      store,
+    );
+    expect(claimed.statusCode).toBe(200);
+    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: "user-sub-2" });
+
+    const retried = await handleDeleteMe(event(), store, avatars, cognito);
+    expect(retried.statusCode).toBe(200);
+    expect(attempts).toBe(2);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
+    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: "user-sub-2" });
+    expect(await store.get("users", { userId: "user-sub-2" })).toMatchObject({ username: "ethan" });
+  });
+
+  it("finishes deletion when the profile row is already gone", async () => {
+    const store = new MemoryStore();
+    const deletedUsers: string[] = [];
+    const result = await handleDeleteMe(event(), store, { delete: async () => undefined } as never, {
+      deleteUser: async (userId) => {
+        deletedUsers.push(userId);
+      },
+    });
+    expect(result.statusCode).toBe(200);
+    expect(deletedUsers).toEqual([SUB]);
+    expect(await store.get("users", { userId: SUB })).toBeUndefined();
   });
 });
 

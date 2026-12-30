@@ -30,6 +30,28 @@ export type Page =
   | "history"
   | "leaderboard";
 
+export function BootErrorScreen({
+  message,
+  onRetry,
+  onSignOut,
+}: {
+  message: string;
+  onRetry: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <div className={styles.bootScreen}>
+      <p>{message}</p>
+      <button type="button" className={styles.bootRetry} onClick={onRetry}>
+        Try again
+      </button>
+      <button type="button" className={styles.bootSignOut} onClick={onSignOut}>
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 export type SessionResult = {
   subject: string;
   subjects: string[];
@@ -65,6 +87,7 @@ export default function App() {
     updateTodos,
     bootError,
     retryBoot,
+    signOut,
   } = useAuth();
   useTheme();
   const [page, setPage] = useState<Page>("dashboard");
@@ -206,12 +229,11 @@ export default function App() {
         <div className={styles.titlebar}>
           <img src="./logo512dark.svg" alt="Flowstate" />
         </div>
-        <div className={styles.bootScreen}>
-          <p>{bootError}</p>
-          <button type="button" className={styles.bootRetry} onClick={() => void retryBoot()}>
-            Try again
-          </button>
-        </div>
+        <BootErrorScreen
+          message={bootError}
+          onRetry={() => void retryBoot()}
+          onSignOut={() => void signOut()}
+        />
       </div>
     );
   }

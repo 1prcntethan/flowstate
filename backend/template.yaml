@@ -7,6 +7,13 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, prod]
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Optional email address for CloudWatch alarm notifications. Leave empty to skip. After deploy, the recipient must confirm the SNS subscription email.
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
 
 Globals:
   Function:
@@ -813,6 +820,14 @@ Resources:
     Type: AWS::SNS::Topic
     Properties:
       TopicName: !Sub flowstate-alarms-${Stage}
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
 
   Api5xxAlarm:
     Type: AWS::CloudWatch::Alarm

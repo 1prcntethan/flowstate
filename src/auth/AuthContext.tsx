@@ -135,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await window.electronAPI.signOut();
     setUser(null);
     setIsCompletingSignup(false);
+    setBootError(null);
   };
 
   const completeOnboarding = async () => {
