@@ -39,7 +39,7 @@ Cognito's default sender allows 50 emails a day per AWS account, shared by sign-
 
 1. In the same region as the stack (`us-west-1` for this project), verify the sender email address or domain in Amazon SES.
 2. If the account is still in the SES sandbox for that region, request production access. Sandbox accounts can only mail verified recipients, so Cognito cannot email ordinary users.
-3. Redeploy with the verified identity. Leave `SesEmailIdentity` empty to keep the default sender.
+3. Redeploy with the verified identity. Leave `SesEmailIdentity` empty to keep the default sender. The stack sets `EmailSendingAccount` to `DEVELOPER`. For that mode, Cognito creates the `AWSServiceRoleForAmazonCognitoIdpEmailService` service-linked role and does not need an SES sending authorization policy. The credentials that deploy the stack must allow `iam:CreateServiceLinkedRole`. A sending authorization policy is required only for `COGNITO_DEFAULT` with a custom From address, which this stack does not use.
 
 ```bash
 sam deploy --parameter-overrides Stage=dev SesEmailIdentity=verified-identity SesFromEmail=sender@verified-identity
