@@ -86,6 +86,18 @@ export class MemoryStore implements Store {
       .map((item) => ({ ...item }));
   }
 
+  async queryBlocks(table: string, blockerId: string): Promise<Item[]> {
+    return [...this.bucket(table).values()].filter((item) => item.blockerId === blockerId).map((item) => ({ ...item }));
+  }
+
+  async queryBlocked(table: string, blockedId: string): Promise<Item[]> {
+    return [...this.bucket(table).values()].filter((item) => item.blockedId === blockedId).map((item) => ({ ...item }));
+  }
+
+  async queryReports(table: string, reporterId: string): Promise<Item[]> {
+    return [...this.bucket(table).values()].filter((item) => item.reporterId === reporterId).map((item) => ({ ...item }));
+  }
+
   async queryInvite(table: string, inviteCode: string): Promise<Item | undefined> {
     const item = [...this.bucket(table).values()].find((row) => row.inviteCode === inviteCode && row.itemKey === "META");
     return item ? { ...item } : undefined;

@@ -225,6 +225,15 @@ Resources:
           KeyType: HASH
         - AttributeName: blockedId
           KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: blockedId-index
+          KeySchema:
+            - AttributeName: blockedId
+              KeyType: HASH
+            - AttributeName: blockerId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
 
   ReportsTable:
     Type: AWS::DynamoDB::Table
@@ -855,6 +864,12 @@ Resources:
               Resource:
                 - !GetAtt GroupsTable.Arn
                 - !Sub "${GroupsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
+                - !GetAtt ReportsTable.Arn
             - Effect: Allow
               Action: [s3:DeleteObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"

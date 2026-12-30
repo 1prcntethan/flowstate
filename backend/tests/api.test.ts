@@ -704,6 +704,26 @@ describe("DELETE /sessions and /me", () => {
     expect(await store.get("users", { userId: "user-sub-2" })).toMatchObject({ username: "ethan" });
   });
 
+  it("removes the deleted user's blocks and reports", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    await store.put("blocks", { blockerId: SUB, blockedId: "user-sub-2" });
+    await store.put("blocks", { blockerId: "user-sub-3", blockedId: SUB });
+    await store.put("reports", { reporterId: SUB, reportKey: "USER#user-sub-2", targetUserId: "user-sub-2", reason: "spam" });
+    await store.put("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1", targetUserId: SUB, reason: "other" });
+
+    const result = await handleDeleteMe(event(), store, { delete: async () => undefined } as never, {
+      deleteUser: async () => undefined,
+    });
+    expect(result.statusCode).toBe(200);
+    expect(await store.get("blocks", { blockerId: SUB, blockedId: "user-sub-2" })).toBeUndefined();
+    expect(await store.get("blocks", { blockerId: "user-sub-3", blockedId: SUB })).toBeUndefined();
+    expect(await store.get("reports", { reporterId: SUB, reportKey: "USER#user-sub-2" })).toBeUndefined();
+    expect(await store.get("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1" })).toMatchObject({
+      targetUserId: SUB,
+    });
+  });
+
   it("finishes deletion when the profile row is already gone", async () => {
     const store = new MemoryStore();
     const deletedUsers: string[] = [];

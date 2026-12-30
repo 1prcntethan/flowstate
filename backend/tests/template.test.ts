@@ -24,6 +24,7 @@ describe("SAM template", () => {
     expect(template).toContain("followeeId-index");
     expect(template).toContain("userId-index");
     expect(template).toContain("inviteCode-index");
+    expect(template).toContain("blockedId-index");
     expect(template).toContain("PAY_PER_REQUEST");
     expect(template).toContain("SSEEnabled: true");
     expect(template).toContain("nodejs22.x");
