@@ -83,18 +83,6 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
         <h1 className={styles.title}>{title}</h1>
         <p className={styles.subtitle}>{subtitle}</p>
 
-        {(mode === "login" || mode === "signup-details") && (
-          <>
-            <button className={styles.googleBtn} disabled title="Coming soon">
-              Continue with Google
-            </button>
-
-            <div className={styles.divider}>
-              <span>or</span>
-            </div>
-          </>
-        )}
-
         {(mode === "login" || mode === "signup-details" || mode === "forgot" || mode === "forgot-code") && (
           <input
             className={styles.input}
