@@ -14,6 +14,11 @@ import {
   writePendingSession,
 } from "./pendingSession";
 import {
+  clearActiveSessionCheckpoint,
+  recoverActiveSessionCheckpoint,
+  writeActiveSessionCheckpoint,
+} from "./sessionCheckpoint";
+import {
   claimUsername,
   createSquad,
   deleteAccount,
@@ -73,6 +78,13 @@ export function registerIpc() {
   );
 
   ipcMain.handle("session:end", (_, sessionId: string) => endTrackedSession(sessionId));
+
+  ipcMain.handle("session:checkpoint", async (_, payload: Record<string, unknown>) => {
+    const email = (await getSession())?.email ?? storedEmail();
+    if (!email || !payload || typeof payload !== "object") return { ok: false };
+    writeActiveSessionCheckpoint(email, payload, store);
+    return { ok: true };
+  });
 
   ipcMain.handle(
     "session:classify",
@@ -144,18 +156,23 @@ export function registerIpc() {
 
   ipcMain.handle("auth:signIn", async (_, { email, password }) => {
     const result = await signIn(email, password);
+    recoverActiveSessionCheckpoint(email, store);
     await retryPendingSessions(email, saveSession, store);
     return result;
   });
 
   ipcMain.handle("auth:getSession", async () => {
     const session = await getSession();
-    if (session) await retryPendingSessions(session.email, saveSession, store);
+    if (session) {
+      recoverActiveSessionCheckpoint(session.email, store);
+      await retryPendingSessions(session.email, saveSession, store);
+    }
     return session;
   });
 
   ipcMain.handle("auth:signOut", () => {
     clearAllPendingSessions(store);
+    clearActiveSessionCheckpoint(store);
     signOut();
   });
 
@@ -171,7 +188,10 @@ export function registerIpc() {
 
   ipcMain.handle("api:saveSession", async (_, result: Record<string, unknown>) => {
     const email = (await getSession())?.email ?? storedEmail();
-    if (email) writePendingSession(email, result, store);
+    if (email) {
+      writePendingSession(email, result, store);
+      clearActiveSessionCheckpoint(store);
+    }
     const saved = await saveSession(result);
     if (email && (saved.ok || isPermanentSessionRejection(saved.status))) {
       const clientSessionId = typeof result.clientSessionId === "string" ? result.clientSessionId : undefined;
@@ -206,7 +226,10 @@ export function registerIpc() {
 
   ipcMain.handle("api:deleteAccount", async () => {
     const result = await deleteAccount();
-    if (result.ok) clearAllPendingSessions(store);
+    if (result.ok) {
+      clearAllPendingSessions(store);
+      clearActiveSessionCheckpoint(store);
+    }
     return result;
   });
 

@@ -7,6 +7,7 @@ declare interface Window {
       allowed?: string[];
     }) => Promise<{ ok: boolean; expansion: "off" }>;
     endSession: (sessionId: string) => Promise<{ ok: boolean }>;
+    checkpointSession: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
     classify: (payload: {
       subjects: string[];
       todos: { text: string }[];

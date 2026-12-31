@@ -508,6 +508,33 @@ export default function ActiveSession({ config, onEnd }: Props) {
     setAfkPhase(next.phase);
   };
 
+  useEffect(() => {
+    const checkpoint = () => {
+      if (endedRef.current) return;
+      const elapsed = elapsedMinutesFromTimer(totalSeconds, timeLeftRef.current);
+      const ordered = withOrder(todosRef.current);
+      const live = config.trackingEnabled ? scoreSession(captures, elapsed) : scoreUntrackedSession(elapsed);
+      const untrackedNow = !config.trackingEnabled;
+      void window.electronAPI.checkpointSession({
+        subject: config.subject,
+        subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject].filter(Boolean),
+        durationMinutes: elapsed,
+        noData: live.noData,
+        focusScore: live.noData || untrackedNow ? null : live.curvedScore,
+        pointsEarned: live.pointsEarned,
+        todos: ordered,
+        todosCompleted: ordered.filter((todo) => isTodoDone(todo)).length,
+        clientSessionId: sessionIdRef.current,
+        startedAt: startedAtRef.current,
+        endedAt: new Date().toISOString(),
+        trackingEnabled: config.trackingEnabled,
+      });
+    };
+    checkpoint();
+    const timer = window.setInterval(checkpoint, 60_000);
+    return () => window.clearInterval(timer);
+  }, [captures, config, todos, totalSeconds]);
+
   const handleEnd = async () => {
     if (!endedRef.current) {
       endedRef.current = true;

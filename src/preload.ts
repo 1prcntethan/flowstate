@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     allowed?: string[];
   }) => ipcRenderer.invoke("session:start", payload),
   endSession: (sessionId: string) => ipcRenderer.invoke("session:end", sessionId),
+  checkpointSession: (payload: Record<string, unknown>) => ipcRenderer.invoke("session:checkpoint", payload),
   setMiniMode: () => ipcRenderer.invoke("window:mini"),
   setExpandMode: () => ipcRenderer.invoke("window:expand"),
   signUp: (email: string, password: string) =>

@@ -4,6 +4,8 @@ import "dotenv/config";
 import { createWindow } from "./main/windows";
 import { startPythonSidecar, stopPythonSidecarSync } from "./main/sidecar";
 import { registerIpc } from "./main/ipc";
+import { store } from "./main/store";
+import { readActiveSessionCheckpoint, writeActiveSessionCheckpoint } from "./main/sessionCheckpoint";
 
 if (started) {
   app.quit();
@@ -18,6 +20,8 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", () => {
+  const checkpoint = readActiveSessionCheckpoint(store);
+  if (checkpoint) writeActiveSessionCheckpoint(checkpoint.userId, checkpoint.payload, store);
   stopPythonSidecarSync();
 });
 
