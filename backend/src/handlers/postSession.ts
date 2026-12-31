@@ -1,12 +1,48 @@
 import type { ApiEvent } from "../auth";
 import { badRequest, json, readJson, type ApiResult } from "../http";
 import { publicProfile } from "../profile";
-import { ConditionalError, dynamoStore, tableNames, type Store } from "../store";
+import { ConditionalError, dynamoStore, tableNames, type Item, type Store } from "../store";
 import { applySessionRollups } from "../rollups";
 import { pointsFromScore, pointsFromUntracked } from "../scoring";
 import { nextStreak } from "../streak";
 import { applySession, normalizeSession, overlapsInterval, rankingMinutes } from "../validate";
 import { loadProfile, requireCaller } from "./shared";
+
+const MAX_SESSION_MS = (24 * 60 + 2) * 60_000;
+
+function sessionWasRanked(item: Item): boolean {
+  if (item.ranked === true) return true;
+  if (item.ranked === false) return false;
+  return item.trackingEnabled === true && item.noData !== true;
+}
+
+async function overlapsRankedSession(
+  store: Store,
+  userId: string,
+  startedAt: string,
+  endedAt: string,
+): Promise<boolean> {
+  const tables = tableNames();
+  const start = `SESSION#${startedAt}`;
+  const end = `SESSION#${new Date(Date.parse(endedAt) + MAX_SESSION_MS).toISOString()}`;
+  let cursor: Item | undefined;
+  do {
+    const page = await store.querySessions({
+      table: tables.sessions,
+      userId,
+      start,
+      end,
+      limit: 100,
+      exclusiveStartKey: cursor,
+    });
+    for (const item of page.items) {
+      if (!sessionWasRanked(item)) continue;
+      if (overlapsInterval(startedAt, endedAt, item.startedAt, item.endedAt)) return true;
+    }
+    cursor = page.lastKey;
+  } while (cursor);
+  return false;
+}
 
 export async function handlePostSession(event: ApiEvent, store: Store, now = () => new Date()): Promise<ApiResult> {
   const parsed = readJson(event);
@@ -52,12 +88,13 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
     });
   }
 
-  const skipRanking = overlapsInterval(
-    sessionInput.startedAt,
-    sessionInput.endedAt,
-    stored?.lastRankedStartedAt,
-    stored?.lastRankedEndedAt,
-  );
+  const skipRanking =
+    overlapsInterval(
+      sessionInput.startedAt,
+      sessionInput.endedAt,
+      stored?.lastRankedStartedAt,
+      stored?.lastRankedEndedAt,
+    ) || (await overlapsRankedSession(store, caller.userId, sessionInput.startedAt, sessionInput.endedAt));
   const rankedInput = { ...sessionInput, skipRanking };
   const rolled = applySession(profile, rankedInput);
   if (!rolled.ok) return badRequest(rolled.error);
@@ -77,6 +114,7 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
     weekKey: sessionInput.weekKey,
     trackingEnabled: sessionInput.trackingEnabled,
     noData: sessionInput.noData,
+    ranked: rankingMinutes(sessionInput, skipRanking) > 0,
   };
   if (sessionInput.completedTodosCount != null) item.completedTodosCount = sessionInput.completedTodosCount;
   if (sessionInput.startedAt) item.startedAt = sessionInput.startedAt;

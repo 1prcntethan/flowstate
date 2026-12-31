@@ -438,7 +438,7 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:TransactWriteItems]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:TransactWriteItems]
               Resource: !GetAtt SessionsTable.Arn
             - Effect: Allow
               Action: [dynamodb:TransactWriteItems]

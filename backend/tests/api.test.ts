@@ -579,6 +579,39 @@ describe("sessions", () => {
     expect((body(listed).sessions as unknown[]).length).toBe(2);
   });
 
+  it("does not rank a session that overlaps an earlier ranked session", async () => {
+    const store = new MemoryStore();
+    await postSession(store, {
+      ...session,
+      durationMinutes: 120,
+      startedAt: "2026-12-19T10:00:00.000Z",
+      endedAt: "2026-12-19T12:00:00.000Z",
+      clientSessionId: "session-a",
+    });
+    await postSession(store, {
+      ...session,
+      durationMinutes: 60,
+      startedAt: "2026-12-19T08:00:00.000Z",
+      endedAt: "2026-12-19T09:00:00.000Z",
+      clientSessionId: "session-b",
+    });
+    const later = await postSession(store, {
+      ...session,
+      durationMinutes: 60,
+      startedAt: "2026-12-19T10:30:00.000Z",
+      endedAt: "2026-12-19T11:30:00.000Z",
+      clientSessionId: "session-c",
+    });
+    expect(later.statusCode).toBe(200);
+    expect(body(later).duplicate).toBeUndefined();
+    expect(body(later).profile).toMatchObject({
+      todayMinutes: 180,
+      weekMinutes: 180,
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(3);
+  });
+
   it("treats a retry with the same clientSessionId as a duplicate", async () => {
     const store = new MemoryStore();
     const first = await postSession(store, { ...session, clientSessionId: "session-retry" });
