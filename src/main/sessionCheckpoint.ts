@@ -1,4 +1,4 @@
-import { sessionDraftPayload, writePendingSession } from "./pendingSession";
+import { PENDING_SESSION_MAX_AGE_MS, sessionDraftPayload, writePendingSession } from "./pendingSession";
 
 export const ACTIVE_SESSION_KEY = "activeSessionCheckpoint";
 
@@ -27,8 +27,22 @@ function asCheckpoint(value: unknown): ActiveSessionCheckpoint | null {
   };
 }
 
+export function readActiveSessionCheckpoints(target: CheckpointStore): ActiveSessionCheckpoint[] {
+  const raw = target.get(ACTIVE_SESSION_KEY);
+  const rows = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return rows.flatMap((row) => {
+    const checkpoint = asCheckpoint(row);
+    return checkpoint ? [checkpoint] : [];
+  });
+}
+
 export function readActiveSessionCheckpoint(target: CheckpointStore): ActiveSessionCheckpoint | null {
-  return asCheckpoint(target.get(ACTIVE_SESSION_KEY));
+  return readActiveSessionCheckpoints(target)[0] ?? null;
+}
+
+function writeCheckpoints(target: CheckpointStore, rows: ActiveSessionCheckpoint[]): void {
+  if (rows.length === 0) target.delete(ACTIVE_SESSION_KEY);
+  else target.set(ACTIVE_SESSION_KEY, rows);
 }
 
 export function writeActiveSessionCheckpoint(
@@ -40,24 +54,45 @@ export function writeActiveSessionCheckpoint(
   const draft = sessionDraftPayload(payload);
   const checkpointedAt =
     typeof draft.endedAt === "string" && draft.endedAt ? draft.endedAt : now().toISOString();
-  target.set(ACTIVE_SESSION_KEY, {
+  const next = readActiveSessionCheckpoints(target).filter((row) => row.userId !== userId);
+  next.push({
     userId,
     checkpointedAt,
     payload: { ...draft, endedAt: checkpointedAt },
   });
+  writeCheckpoints(target, next);
 }
 
-export function clearActiveSessionCheckpoint(target: CheckpointStore): void {
-  target.delete(ACTIVE_SESSION_KEY);
+export function clearActiveSessionCheckpoint(target: CheckpointStore, userId?: string): void {
+  if (!userId) {
+    target.delete(ACTIVE_SESSION_KEY);
+    return;
+  }
+  writeCheckpoints(
+    target,
+    readActiveSessionCheckpoints(target).filter((row) => row.userId !== userId),
+  );
+}
+
+export function pruneActiveSessionCheckpoints(target: CheckpointStore, now = () => new Date()): void {
+  const cutoff = now().getTime() - PENDING_SESSION_MAX_AGE_MS;
+  writeCheckpoints(
+    target,
+    readActiveSessionCheckpoints(target).filter((row) => {
+      const started = typeof row.payload.startedAt === "string" ? Date.parse(row.payload.startedAt) : Number.NaN;
+      const stamped = Number.isFinite(started) ? started : Date.parse(row.checkpointedAt);
+      return !Number.isFinite(stamped) || stamped >= cutoff;
+    }),
+  );
 }
 
 export function recoverActiveSessionCheckpoint(
   userId: string,
   target: CheckpointStore,
 ): Record<string, unknown> | null {
-  const checkpoint = readActiveSessionCheckpoint(target);
-  if (!checkpoint || checkpoint.userId !== userId) return null;
-  clearActiveSessionCheckpoint(target);
+  const checkpoint = readActiveSessionCheckpoints(target).find((row) => row.userId === userId);
+  if (!checkpoint) return null;
+  clearActiveSessionCheckpoint(target, userId);
   const startedAt = typeof checkpoint.payload.startedAt === "string" ? checkpoint.payload.startedAt : "";
   const endedAt = checkpoint.checkpointedAt;
   const startedMs = Date.parse(startedAt);

@@ -89,6 +89,25 @@ export function clearAllPendingSessions(target: PendingStore): void {
   target.delete(PENDING_SESSIONS_KEY);
 }
 
+export const PENDING_SESSION_MAX_AGE_MS = 14 * 24 * 60 * 60_000;
+
+function draftStartedMs(payload: Record<string, unknown>): number | null {
+  const started = typeof payload.startedAt === "string" ? Date.parse(payload.startedAt) : Number.NaN;
+  if (Number.isFinite(started)) return started;
+  const ended = typeof payload.endedAt === "string" ? Date.parse(payload.endedAt) : Number.NaN;
+  return Number.isFinite(ended) ? ended : null;
+}
+
+export function prunePendingSessions(target: PendingStore, now = () => new Date()): void {
+  const cutoff = now().getTime() - PENDING_SESSION_MAX_AGE_MS;
+  const next = readPendingSessions(target).filter((row) => {
+    const startedMs = draftStartedMs(row.payload);
+    return startedMs == null || startedMs >= cutoff;
+  });
+  if (next.length === 0) target.delete(PENDING_SESSIONS_KEY);
+  else target.set(PENDING_SESSIONS_KEY, next);
+}
+
 export function isPermanentSessionRejection(status: number | undefined): boolean {
   return status === 400;
 }

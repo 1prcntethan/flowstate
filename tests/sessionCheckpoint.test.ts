@@ -3,7 +3,9 @@ import { readPendingSessions } from "../src/main/pendingSession";
 import {
   ACTIVE_SESSION_KEY,
   clearActiveSessionCheckpoint,
+  pruneActiveSessionCheckpoints,
   readActiveSessionCheckpoint,
+  readActiveSessionCheckpoints,
   recoverActiveSessionCheckpoint,
   writeActiveSessionCheckpoint,
 } from "../src/main/sessionCheckpoint";
@@ -68,6 +70,19 @@ describe("active session checkpoints", () => {
     expect(recoverActiveSessionCheckpoint("b@example.com", target)).toBeNull();
     expect(readActiveSessionCheckpoint(target)?.userId).toBe("a@example.com");
 
+    writeActiveSessionCheckpoint(
+      "b@example.com",
+      {
+        clientSessionId: "session-b",
+        startedAt: "2026-12-19T18:00:00.000Z",
+        endedAt: "2026-12-19T18:10:00.000Z",
+        trackingEnabled: true,
+      },
+      target,
+    );
+    expect(recoverActiveSessionCheckpoint("b@example.com", target)?.clientSessionId).toBe("session-b");
+    expect(readActiveSessionCheckpoint(target)?.userId).toBe("a@example.com");
+
     const recovered = recoverActiveSessionCheckpoint("a@example.com", target);
     expect(recovered).toMatchObject({
       clientSessionId: "session-2",
@@ -76,7 +91,8 @@ describe("active session checkpoints", () => {
       durationMinutes: 20,
       trackingEnabled: false,
     });
-    expect(readPendingSessions(target)).toEqual([{ userId: "a@example.com", payload: recovered }]);
+    expect(readPendingSessions(target).map((row) => row.userId)).toEqual(["b@example.com", "a@example.com"]);
+    expect(readPendingSessions(target).find((row) => row.userId === "a@example.com")?.payload).toEqual(recovered);
     expect(target.get(ACTIVE_SESSION_KEY)).toBeUndefined();
   });
 
@@ -95,5 +111,41 @@ describe("active session checkpoints", () => {
     expect(recoverActiveSessionCheckpoint("a@example.com", target)).toBeNull();
     expect(readPendingSessions(target)).toEqual([]);
     clearActiveSessionCheckpoint(target);
+  });
+
+  it("clears only the deleted user's checkpoint and prunes checkpoints older than 14 days", () => {
+    const target = memoryStore();
+    writeActiveSessionCheckpoint(
+      "a@example.com",
+      {
+        clientSessionId: "old-a",
+        startedAt: "2026-12-01T17:00:00.000Z",
+        endedAt: "2026-12-01T17:20:00.000Z",
+      },
+      target,
+    );
+    writeActiveSessionCheckpoint(
+      "b@example.com",
+      {
+        clientSessionId: "recent-b",
+        startedAt: "2026-12-18T17:00:00.000Z",
+        endedAt: "2026-12-18T17:20:00.000Z",
+      },
+      target,
+    );
+    clearActiveSessionCheckpoint(target, "a@example.com");
+    expect(readActiveSessionCheckpoints(target).map((row) => row.userId)).toEqual(["b@example.com"]);
+
+    writeActiveSessionCheckpoint(
+      "a@example.com",
+      {
+        clientSessionId: "old-a",
+        startedAt: "2026-12-01T17:00:00.000Z",
+        endedAt: "2026-12-01T17:20:00.000Z",
+      },
+      target,
+    );
+    pruneActiveSessionCheckpoints(target, () => new Date("2026-12-19T18:00:00.000Z"));
+    expect(readActiveSessionCheckpoints(target).map((row) => row.userId)).toEqual(["b@example.com"]);
   });
 });

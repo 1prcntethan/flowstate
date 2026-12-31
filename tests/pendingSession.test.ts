@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  PENDING_SESSIONS_KEY,
-  clearAllPendingSessions,
+  clearPendingSessionsForUser,
+  prunePendingSessions,
   readPendingSessions,
   retryPendingSessions,
   sessionDraftPayload,
@@ -87,10 +87,31 @@ describe("pending session drafts", () => {
     expect(readPendingSessions(target)).toHaveLength(1);
   });
 
-  it("clears every draft on sign-out", () => {
+  it("keeps another user's draft when one account is cleared", () => {
     const target = memoryStore();
-    writePendingSession("a@example.com", { clientSessionId: "a1" }, target);
-    clearAllPendingSessions(target);
-    expect(target.get(PENDING_SESSIONS_KEY)).toBeUndefined();
+    writePendingSession("a@example.com", { clientSessionId: "a1", startedAt: "2026-12-19T17:00:00.000Z" }, target);
+    writePendingSession("b@example.com", { clientSessionId: "b1", startedAt: "2026-12-19T17:00:00.000Z" }, target);
+    clearPendingSessionsForUser("a@example.com", target);
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "b@example.com", payload: { clientSessionId: "b1", startedAt: "2026-12-19T17:00:00.000Z" } },
+    ]);
+  });
+
+  it("prunes drafts older than 14 days and keeps newer ones", () => {
+    const target = memoryStore();
+    writePendingSession(
+      "a@example.com",
+      { clientSessionId: "old", startedAt: "2026-12-01T17:00:00.000Z" },
+      target,
+    );
+    writePendingSession(
+      "b@example.com",
+      { clientSessionId: "recent", startedAt: "2026-12-18T17:00:00.000Z" },
+      target,
+    );
+    prunePendingSessions(target, () => new Date("2026-12-19T18:00:00.000Z"));
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "b@example.com", payload: { clientSessionId: "recent", startedAt: "2026-12-18T17:00:00.000Z" } },
+    ]);
   });
 });
