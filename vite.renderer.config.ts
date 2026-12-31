@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { PRODUCTION_CSP } from "./src/main/contentSecurityPolicy";
 
 export default defineConfig({
+  base: "./",
   plugins: [
     {
       name: "production-csp",

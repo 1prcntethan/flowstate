@@ -222,7 +222,7 @@ export default function PreSession({
               className={styles.chipSubjectAdd}
               onClick={() => setShowSubjectInput(!showSubjectInput)}
             >
-              <img src="/AddSubjectPlus.svg" alt="+" />
+              <img src="./AddSubjectPlus.svg" alt="+" />
             </button>
           </div>
           {showSubjectInput && (
@@ -337,7 +337,7 @@ export default function PreSession({
               maxLength={100}
             />
             <button onClick={handleAddTodo}>
-              <img src="/AddTaskPlus.svg" alt="+" />
+              <img src="./AddTaskPlus.svg" alt="+" />
             </button>
           </div>
           {todos.map((t, index) => (
@@ -352,7 +352,7 @@ export default function PreSession({
               onDragOver={(e) => e.preventDefault()}
             >
               <img
-                src="/MoveSelector.svg"
+                src="./MoveSelector.svg"
                 alt="drag"
                 style={{ cursor: "grab" }}
               />

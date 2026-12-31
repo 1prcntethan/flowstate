@@ -659,7 +659,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     <div className={`page${startedWithMotion && !startReduced ? ` ${motion.holdPage}` : ""}${startMotion && startReduced ? ` ${motion.reducedFade}` : ""}`}>
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <img src="/logo512.svg" className={styles.pageLogo} alt="" />
+          <img src="./logo512.svg" className={styles.pageLogo} alt="" />
           {/* Badge slides in when collapsed */}
           <div
             className={`${styles.headerBadge} ${scrolled ? styles.headerBadgeVisible : ""} ${statusClass}`}
