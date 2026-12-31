@@ -11,6 +11,11 @@ describe("SAM template", () => {
     expect(template).toContain("ALLOW_USER_SRP_AUTH");
     expect(template).toContain("ALLOW_REFRESH_TOKEN_AUTH");
     expect(template).toContain("AutoVerifiedAttributes: [email]");
+    expect(template).toContain("MinimumLength: 12");
+    expect(template).toContain("RequireUppercase: true");
+    expect(template).toContain("RequireLowercase: true");
+    expect(template).toContain("RequireNumbers: true");
+    expect(template).toContain("RequireSymbols: true");
     expect(template).toContain("DefaultAuthorizer: CognitoAuth");
     expect(template).toContain("flowstate-users-v2-${Stage}");
     expect(template).toContain("flowstate-usernames-${Stage}");
