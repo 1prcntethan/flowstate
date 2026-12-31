@@ -9,6 +9,7 @@ import { handleSetTodos } from "../src/handlers/setTodos";
 import { handleSetUsername } from "../src/handlers/setUsername";
 import type { ApiEvent } from "../src/auth";
 import { pointsFromScore, pointsFromUntracked } from "../src/scoring";
+import { MemoryAvatarStore } from "./memoryAvatars";
 import { MemoryStore } from "./memoryStore";
 
 process.env.USERS_TABLE = "users";
@@ -804,9 +805,22 @@ describe("DELETE /sessions and /me", () => {
     expect(await store.get("blocks", { blockerId: SUB, blockedId: "user-sub-2" })).toBeUndefined();
     expect(await store.get("blocks", { blockerId: "user-sub-3", blockedId: SUB })).toBeUndefined();
     expect(await store.get("reports", { reporterId: SUB, reportKey: "USER#user-sub-2" })).toBeUndefined();
-    expect(await store.get("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1" })).toMatchObject({
-      targetUserId: SUB,
-    });
+    expect(await store.get("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1" })).toBeUndefined();
+  });
+
+  it("deletes pending avatar uploads for the deleted user", async () => {
+    const store = new MemoryStore();
+    const avatars = new MemoryAvatarStore();
+    avatars.put(`pending/${SUB}/1.webp`, "image/webp", new Uint8Array([1]));
+    avatars.put("pending/user-sub-2/1.webp", "image/webp", new Uint8Array([1]));
+    avatars.put(`avatars/${SUB}/1.webp`, "image/webp", new Uint8Array([1]));
+    await store.put("users", { userId: SUB, avatarKey: `avatars/${SUB}/1.webp` });
+
+    const result = await handleDeleteMe(event(), store, avatars, { deleteUser: async () => undefined });
+    expect(result.statusCode).toBe(200);
+    expect(avatars.objects.has(`pending/${SUB}/1.webp`)).toBe(false);
+    expect(avatars.objects.has(`avatars/${SUB}/1.webp`)).toBe(false);
+    expect(avatars.objects.has("pending/user-sub-2/1.webp")).toBe(true);
   });
 
   it("finishes deletion when the profile row is already gone", async () => {

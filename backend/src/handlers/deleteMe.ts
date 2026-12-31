@@ -114,6 +114,17 @@ export async function handleDeleteMe(
       },
     ]);
   }
+  const reportsAbout = await store.queryReportsAbout(tables.reports, caller.userId);
+  for (const row of reportsAbout) {
+    if (typeof row.reporterId !== "string" || typeof row.reportKey !== "string") continue;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.reports,
+        key: { reporterId: row.reporterId, reportKey: row.reportKey },
+      },
+    ]);
+  }
 
   const memberships = await store.queryUserGroups(tables.groups, caller.userId);
   for (const row of memberships) {
@@ -153,6 +164,11 @@ export async function handleDeleteMe(
     } catch {
       // Best-effort object cleanup; the account row still goes away.
     }
+  }
+  try {
+    await avatars.deletePrefix(`pending/${caller.userId}/`);
+  } catch {
+    // Best-effort cleanup of unconfirmed uploads; lifecycle still expires them.
   }
 
   try {

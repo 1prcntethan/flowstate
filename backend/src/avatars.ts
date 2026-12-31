@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -24,6 +25,7 @@ export interface AvatarStore {
   head(key: string): Promise<AvatarHead | null>;
   copy(fromKey: string, toKey: string): Promise<void>;
   delete(key: string): Promise<void>;
+  deletePrefix(prefix: string): Promise<void>;
 }
 
 const KEY_PATTERN = /^avatars\/[A-Za-z0-9._:-]+\/\d+\.webp$/;
@@ -82,6 +84,9 @@ class UnconfiguredAvatarStore implements AvatarStore {
   async delete(): Promise<void> {
     return;
   }
+  async deletePrefix(): Promise<void> {
+    return;
+  }
 }
 
 export function s3AvatarStore(bucket = process.env.AVATARS_BUCKET ?? ""): AvatarStore {
@@ -127,6 +132,22 @@ export function s3AvatarStore(bucket = process.env.AVATARS_BUCKET ?? ""): Avatar
     },
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+    async deletePrefix(prefix) {
+      let token: string | undefined;
+      do {
+        const listed = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: prefix,
+            ContinuationToken: token,
+          }),
+        );
+        for (const object of listed.Contents ?? []) {
+          if (object.Key) await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+        }
+        token = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+      } while (token);
     },
   };
 }

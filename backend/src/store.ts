@@ -49,6 +49,7 @@ export interface Store {
   queryBlocks(table: string, blockerId: string): Promise<Item[]>;
   queryBlocked(table: string, blockedId: string): Promise<Item[]>;
   queryReports(table: string, reporterId: string): Promise<Item[]>;
+  queryReportsAbout(table: string, targetUserId: string): Promise<Item[]>;
   batchGet(table: string, keys: Item[]): Promise<Item[]>;
   transact(items: TransactItem[]): Promise<void>;
 }
@@ -193,6 +194,14 @@ export function dynamoStore(): Store {
         TableName: table,
         KeyConditionExpression: "reporterId = :r",
         ExpressionAttributeValues: { ":r": reporterId },
+      });
+    },
+    async queryReportsAbout(table, targetUserId) {
+      return queryAll(doc, {
+        TableName: table,
+        IndexName: "targetUserId-index",
+        KeyConditionExpression: "targetUserId = :t",
+        ExpressionAttributeValues: { ":t": targetUserId },
       });
     },
     async queryInvite(table, inviteCode) {

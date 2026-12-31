@@ -30,4 +30,10 @@ export class MemoryAvatarStore implements AvatarStore {
   async delete(key: string): Promise<void> {
     this.objects.delete(key);
   }
+
+  async deletePrefix(prefix: string): Promise<void> {
+    for (const key of [...this.objects.keys()]) {
+      if (key.startsWith(prefix)) this.objects.delete(key);
+    }
+  }
 }

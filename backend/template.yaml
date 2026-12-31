@@ -282,11 +282,22 @@ Resources:
           AttributeType: S
         - AttributeName: reportKey
           AttributeType: S
+        - AttributeName: targetUserId
+          AttributeType: S
       KeySchema:
         - AttributeName: reporterId
           KeyType: HASH
         - AttributeName: reportKey
           KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: targetUserId-index
+          KeySchema:
+            - AttributeName: targetUserId
+              KeyType: HASH
+            - AttributeName: reporterId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
 
   AvatarsBucket:
     Type: AWS::S3::Bucket
@@ -926,9 +937,19 @@ Resources:
                 - !GetAtt BlocksTable.Arn
                 - !Sub "${BlocksTable.Arn}/index/*"
                 - !GetAtt ReportsTable.Arn
+                - !Sub "${ReportsTable.Arn}/index/*"
             - Effect: Allow
               Action: [s3:DeleteObject]
-              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+              Resource:
+                - !Sub "${AvatarsBucket.Arn}/avatars/*"
+                - !Sub "${AvatarsBucket.Arn}/pending/*"
+            - Effect: Allow
+              Action: [s3:ListBucket]
+              Resource: !GetAtt AvatarsBucket.Arn
+              Condition:
+                StringLike:
+                  s3:prefix:
+                    - pending/*
             - Effect: Allow
               Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
               Resource: !GetAtt UserPool.Arn

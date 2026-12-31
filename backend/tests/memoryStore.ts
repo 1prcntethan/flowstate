@@ -98,6 +98,10 @@ export class MemoryStore implements Store {
     return [...this.bucket(table).values()].filter((item) => item.reporterId === reporterId).map((item) => ({ ...item }));
   }
 
+  async queryReportsAbout(table: string, targetUserId: string): Promise<Item[]> {
+    return [...this.bucket(table).values()].filter((item) => item.targetUserId === targetUserId).map((item) => ({ ...item }));
+  }
+
   async queryInvite(table: string, inviteCode: string): Promise<Item | undefined> {
     const item = [...this.bucket(table).values()].find((row) => row.inviteCode === inviteCode && row.itemKey === "META");
     return item ? { ...item } : undefined;

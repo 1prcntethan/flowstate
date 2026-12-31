@@ -30,6 +30,8 @@ describe("SAM template", () => {
     expect(template).toContain("userId-index");
     expect(template).toContain("inviteCode-index");
     expect(template).toContain("blockedId-index");
+    expect(template).toContain("targetUserId-index");
+    expect(template).toContain("${AvatarsBucket.Arn}/pending/*");
     expect(template).toContain("PAY_PER_REQUEST");
     expect(template).toContain("SSEEnabled: true");
     expect(template).toContain("PointInTimeRecoveryEnabled: true");
