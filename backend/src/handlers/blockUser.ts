@@ -11,6 +11,20 @@ export async function blockedEitherWay(store: Store, leftId: string, rightId: st
   return Boolean(left || right);
 }
 
+export async function blockedUserIds(store: Store, userId: string): Promise<Set<string>> {
+  const tables = tableNames();
+  const blocked = await store.queryBlocks(tables.blocks, userId);
+  const blockedBy = await store.queryBlocked(tables.blocks, userId);
+  const ids = new Set<string>();
+  for (const row of blocked) {
+    if (typeof row.blockedId === "string") ids.add(row.blockedId);
+  }
+  for (const row of blockedBy) {
+    if (typeof row.blockerId === "string") ids.add(row.blockerId);
+  }
+  return ids;
+}
+
 async function dropFollow(store: Store, followerId: string, followeeId: string): Promise<void> {
   const tables = tableNames();
   const existing = await store.get(tables.follows, { followerId, followeeId });

@@ -3,6 +3,7 @@ import { s3AvatarStore, signedAvatarUrl, type AvatarStore } from "../avatars";
 import { badRequest, json, type ApiResult } from "../http";
 import { leaderboardRow, loadProfiles, readPeriodKeys, sortLeaderboard } from "../social";
 import { dynamoStore, tableNames, type Store } from "../store";
+import { blockedUserIds } from "./blockUser";
 import { loadProfile, requireCaller } from "./shared";
 
 export async function handleFollowingLeaderboard(
@@ -17,7 +18,8 @@ export async function handleFollowingLeaderboard(
 
   await loadProfile(store, caller.userId);
   const follows = await store.queryFollows(tableNames().follows, caller.userId);
-  const userIds = [caller.userId, ...follows.map((row) => String(row.followeeId))];
+  const hidden = await blockedUserIds(store, caller.userId);
+  const userIds = [caller.userId, ...follows.map((row) => String(row.followeeId)).filter((userId) => !hidden.has(userId))];
   const profiles = await loadProfiles(store, userIds);
   const rows = sortLeaderboard(
     await Promise.all(

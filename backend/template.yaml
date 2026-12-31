@@ -594,6 +594,11 @@ Resources:
               Action: [dynamodb:Query]
               Resource: !GetAtt FollowsTable.Arn
             - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
+            - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
@@ -626,6 +631,11 @@ Resources:
               Resource:
                 - !GetAtt FollowsTable.Arn
                 - !Sub "${FollowsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
             - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
@@ -776,6 +786,11 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:BatchGetItem]
               Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
             - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"

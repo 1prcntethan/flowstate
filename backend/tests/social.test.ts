@@ -273,6 +273,29 @@ describe("study squads", () => {
     expect(store.batchChunks.some((size) => size <= 100)).toBe(true);
   });
 
+  it("hides blocked squad members from the leaderboard without removing them", async () => {
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Night Owls" }) }), store);
+    const squad = body(created);
+    await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: squad.inviteCode }) }),
+      store,
+    );
+    const blocked = await handleBlockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(blocked.statusCode).toBe(200);
+
+    const board = await handleSquadLeaderboard(event({ pathParameters: { squadId: String(squad.squadId) } }), store);
+    const members = body(board).members as Array<Record<string, unknown>>;
+    expect(members.map((row) => row.username)).toEqual(["ethan"]);
+    expect((body(board).squad as Record<string, unknown>).memberCount).toBe(2);
+
+    const blockedView = await handleSquadLeaderboard(
+      event({ sub: "user-sub-2", pathParameters: { squadId: String(squad.squadId) } }),
+      store,
+    );
+    expect((body(blockedView).members as Array<Record<string, unknown>>).map((row) => row.username)).toEqual(["maya"]);
+    expect(await store.get("groups", { groupId: squad.squadId, itemKey: "MEMBER#user-sub-2" })).toBeTruthy();
+  });
+
   it("still joins an existing 4-character invite code", async () => {
     await store.put("groups", {
       groupId: "legacy-squad",
