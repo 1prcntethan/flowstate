@@ -135,7 +135,7 @@ async function launch(): Promise<void> {
     buffer = lines.pop() ?? "";
     for (const line of lines) {
       const safe = safeSidecarLine(line, token);
-      if (safe) console.log(safe);
+      if (safe && !app.isPackaged) console.log(safe);
       if (sawReady) continue;
       const ready = parseReadyLine(line);
       if (!ready) continue;

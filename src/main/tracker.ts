@@ -91,7 +91,6 @@ export async function classifySession(payload: {
 }): Promise<ClassifyResult | { skipped: true }> {
   const outcome = await classifyFlight(() => classifyOnce(payload));
   if (isSkipped(outcome)) {
-    console.log(JSON.stringify({ event: "check_skipped" }));
     return outcome;
   }
   return outcome;

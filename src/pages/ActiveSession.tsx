@@ -231,7 +231,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
           : 0;
         const cumulativePaused = totalPausedMsRef.current + pausedFor;
         const escalated = cumulativePaused > PAUSE_GRACE_MS; // one-time budget for the whole session
-        console.log("tracking paused");
         const pausedLine = escalated ? "Off task · Tracking paused" : "Ambiguous · Tracking paused";
         const pausedDebug = "Tracking is paused, so this check did not read the screen.";
         setCheckerLine(pausedLine);
@@ -258,7 +257,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       // Away wins over the unchanged-screen shortcut. The check is recorded
       // here and classify is not called, so a cached label cannot be reused.
       if (afkCheckAction(afk) === "off_task") {
-        console.log("away");
         const awayDebug = "Idle time crossed the away limit, so classify was skipped.";
         setCheckerLine("Off task · Away");
         setCheckDebug(awayDebug);
@@ -292,7 +290,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         allowed,
       });
       if (stopped || isSkipped(result)) return;
-      console.log("classify function run");
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
       const usedFallback = smoothed.label === result.label && result.stage === "degraded";
@@ -306,7 +303,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         captureBlank: result.captureBlank,
       };
       const debugLine = checkDebugCopy(debug);
-      console.log(JSON.stringify({ event: "check_debug", ...debug, smoothed: smoothed.label !== result.label }));
       setCheckerLine(line);
       setCheckDebug(debugLine);
       setLastDebug(debug);
@@ -327,7 +323,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       timer = setTimeout(() => {
         schedule();
         if (checkInFlightRef.current) {
-          console.log(JSON.stringify({ event: "check_skipped" }));
           return;
         }
         checkInFlightRef.current = true;
@@ -566,7 +561,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const handleMiniMode = async () => {
     try {
       await window.electronAPI?.setMiniMode();
-      console.log("mini mode");
     } catch {
       // stay in the current window size
     }
