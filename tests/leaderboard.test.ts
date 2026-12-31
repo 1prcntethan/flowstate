@@ -83,13 +83,16 @@ describe("username helpers", () => {
 });
 
 describe("invite codes and durations", () => {
-  it("normalizes invite codes to FLOW-XXXX", () => {
+  it("normalizes old and new invite codes with or without the hyphen", () => {
     expect(normalizeInviteCode(" flow-ab23 ")).toBe("FLOW-AB23");
     expect(normalizeInviteCode("FLOWAB23")).toBe("FLOW-AB23");
     expect(normalizeInviteCode("flow-ab23cd45")).toBe("FLOW-AB23CD45");
     expect(normalizeInviteCode("FLOWAB23CD45")).toBe("FLOW-AB23CD45");
+    expect(normalizeInviteCode(" FLOW-AB23CD45 ")).toBe("FLOW-AB23CD45");
+    expect(normalizeInviteCode("FLOW-AB23CD45")?.length).toBe(13);
     expect(normalizeInviteCode("ab23")).toBeNull();
     expect(normalizeInviteCode("FLOW-IO01")).toBeNull();
+    expect(normalizeInviteCode("FLOW-AB23CD4")).toBeNull();
     expect(normalizeInviteCode("nope")).toBeNull();
   });
 

@@ -574,7 +574,7 @@ export default function Leaderboard({ user, streak }: Props) {
   const joinSquad = async () => {
     const code = normalizeInviteCode(inviteInput);
     if (!code) {
-      setSquadActionError("Invite codes look like FLOW-AB23.");
+      setSquadActionError("Invite codes look like FLOW-AB23CD45.");
       return;
     }
     try {
@@ -856,8 +856,8 @@ export default function Leaderboard({ user, streak }: Props) {
                   className={styles.input}
                   type="text"
                   value={inviteInput}
-                  placeholder="FLOW-AB23"
-                  maxLength={12}
+                  placeholder="FLOW-AB23CD45"
+                  maxLength={13}
                   aria-label="Squad invite code"
                   onChange={(event) => setInviteInput(event.target.value)}
                 />
