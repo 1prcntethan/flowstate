@@ -1,7 +1,9 @@
-import { BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import path from "node:path";
+import { PRODUCTION_CSP } from "./contentSecurityPolicy";
 
 let mainWindow: BrowserWindow | null = null;
+let cspApplied = false;
 
 export function createWindow() {
   const isMac = process.platform === "darwin";
@@ -28,6 +30,18 @@ export function createWindow() {
   mainWindow.webContents.on("will-navigate", (e) => {
     e.preventDefault();
   });
+
+  if (app.isPackaged && !cspApplied) {
+    cspApplied = true;
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          "Content-Security-Policy": [PRODUCTION_CSP],
+        },
+      });
+    });
+  }
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
