@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import {
   normalizeStage,
@@ -54,6 +55,16 @@ export function acceptPythonVersion(version: string | null): boolean {
   return version === "3.11" || version === "3.12";
 }
 
+export function screenAccessPythonCandidates(
+  platform: NodeJS.Platform,
+  pythonOverride: string | null,
+): { command: string; args: string[] }[] {
+  const override = pythonOverride?.trim() || null;
+  if (override) return [{ command: override, args: [] }];
+  if (platform === "darwin") return [{ command: "python3.12", args: [] }];
+  return pythonLaunchCandidates(platform);
+}
+
 export function pythonLaunchCandidates(
   platform: NodeJS.Platform,
 ): { command: string; args: string[] }[] {
@@ -69,6 +80,55 @@ export function pythonLaunchCandidates(
     { command: "python3.11", args: [] },
     { command: "python3", args: [] },
   ];
+}
+
+export function probePythonVersion(command: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    let proc: ChildProcess;
+    try {
+      proc = spawn(
+        command,
+        [...args, "-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"],
+        { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
+      );
+    } catch {
+      finish(null);
+      return;
+    }
+    let out = "";
+    proc.stdout?.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    proc.on("error", () => finish(null));
+    proc.on("exit", () => {
+      const version = out.trim();
+      finish(/^\d+\.\d+$/.test(version) ? version : null);
+    });
+    setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        // probe already finished
+      }
+      finish(null);
+    }, 4000).unref();
+  });
+}
+
+export async function probedPythonCandidates(
+  platform: NodeJS.Platform,
+): Promise<PythonCandidate[]> {
+  const found: PythonCandidate[] = [];
+  for (const candidate of pythonLaunchCandidates(platform)) {
+    found.push({ ...candidate, version: await probePythonVersion(candidate.command, candidate.args) });
+  }
+  return found;
 }
 
 export function selectPython(
