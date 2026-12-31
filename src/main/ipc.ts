@@ -9,6 +9,7 @@ import { normalizeAllowedApps } from "../allowedApps";
 import {
   clearAllPendingSessions,
   clearPendingSession,
+  isPermanentSessionRejection,
   retryPendingSessions,
   writePendingSession,
 } from "./pendingSession";
@@ -172,7 +173,7 @@ export function registerIpc() {
     const email = (await getSession())?.email ?? storedEmail();
     if (email) writePendingSession(email, result, store);
     const saved = await saveSession(result);
-    if (saved.ok && email) {
+    if (email && (saved.ok || isPermanentSessionRejection(saved.status))) {
       const clientSessionId = typeof result.clientSessionId === "string" ? result.clientSessionId : undefined;
       clearPendingSession(email, clientSessionId, store);
     }

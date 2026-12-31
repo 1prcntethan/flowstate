@@ -612,6 +612,58 @@ describe("sessions", () => {
     expect((body(listed).sessions as unknown[]).length).toBe(3);
   });
 
+  it("saves a late session to history without ranking minutes, coins, or streak changes", async () => {
+    const store = new MemoryStore();
+    await postSession(store, { ...session, clientSessionId: "session-now" });
+    const before = await store.get("users", { userId: SUB });
+    const late = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          durationMinutes: 40,
+          todayKey: "2026-12-16",
+          weekKey: "2026-W51",
+          startedAt: "2026-12-16T17:00:00.000Z",
+          endedAt: "2026-12-16T17:40:00.000Z",
+          clientSessionId: "session-late",
+        }),
+      }),
+      store,
+      () => new Date("2026-12-19T18:01:00.000Z"),
+    );
+    expect(late.statusCode).toBe(200);
+    expect(body(late).session).toMatchObject({
+      durationMinutes: 40,
+      coinsDelta: 0,
+      ranked: false,
+    });
+    expect(await store.get("users", { userId: SUB })).toMatchObject({
+      coins: before?.coins,
+      streak: before?.streak,
+      todayKey: before?.todayKey,
+      todayMinutes: before?.todayMinutes,
+      weekMinutes: before?.weekMinutes,
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(2);
+
+    const tooOld = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          todayKey: "2026-12-01",
+          weekKey: "2026-W49",
+          startedAt: "2026-12-01T17:00:00.000Z",
+          endedAt: "2026-12-01T17:30:00.000Z",
+          clientSessionId: "session-old",
+        }),
+      }),
+      store,
+      () => new Date("2026-12-19T18:01:00.000Z"),
+    );
+    expect(tooOld.statusCode).toBe(400);
+  });
+
   it("treats a retry with the same clientSessionId as a duplicate", async () => {
     const store = new MemoryStore();
     const first = await postSession(store, { ...session, clientSessionId: "session-retry" });

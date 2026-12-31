@@ -89,17 +89,22 @@ export function clearAllPendingSessions(target: PendingStore): void {
   target.delete(PENDING_SESSIONS_KEY);
 }
 
+export function isPermanentSessionRejection(status: number | undefined): boolean {
+  return status === 400;
+}
+
 export async function retryPendingSessions(
   userId: string,
-  save: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>,
+  save: (payload: Record<string, unknown>) => Promise<{ ok: boolean; status?: number }>,
   target: PendingStore,
 ): Promise<void> {
   const pending = readPendingSessions(target);
   for (const row of pending) {
     if (row.userId !== userId) continue;
     const saved = await save(row.payload);
-    if (!saved.ok) continue;
     const clientSessionId = typeof row.payload.clientSessionId === "string" ? row.payload.clientSessionId : undefined;
-    clearPendingSession(userId, clientSessionId, target);
+    if (saved.ok || isPermanentSessionRejection(saved.status)) {
+      clearPendingSession(userId, clientSessionId, target);
+    }
   }
 }

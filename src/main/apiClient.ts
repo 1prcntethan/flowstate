@@ -17,14 +17,24 @@ const FORBIDDEN_FIELDS = [
 ] as const;
 
 export type ApiOk<T> = { ok: true } & T;
-export type ApiFail = { ok: false; error: string };
+export type ApiFail = { ok: false; error: string; status?: number };
+
+class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 export type ApiResult<T> = ApiOk<T> | ApiFail;
 
 type SessionRow = Record<string, unknown>;
 
 function fail(error: unknown): ApiFail {
-  if (error instanceof AuthRequiredError) return { ok: false, error: "Sign in required" };
+  if (error instanceof AuthRequiredError) return { ok: false, error: "Sign in required", status: 401 };
   if (error instanceof BackendConfigError) return { ok: false, error: error.message };
+  if (error instanceof ApiError) return { ok: false, error: error.message, status: error.status };
   if (error instanceof Error) return { ok: false, error: error.message };
   return { ok: false, error: String(error) };
 }
@@ -91,7 +101,7 @@ async function request(method: string, path: string, body?: unknown): Promise<un
       parsed && typeof parsed === "object" && "error" in parsed && typeof parsed.error === "string"
         ? parsed.error
         : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new ApiError(response.status, message);
   }
   return parsed;
 }

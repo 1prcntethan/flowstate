@@ -207,7 +207,7 @@ export function normalizeSession(
   const endedMs = Date.parse(endedAt);
   const nowMs = now.getTime();
   if (endedMs > nowMs + 15 * 60_000) return { ok: false, error: "endedAt is too far in the future" };
-  if (startedMs < nowMs - 36 * 60 * 60_000) return { ok: false, error: "startedAt is too far in the past" };
+  if (startedMs < nowMs - 14 * 24 * 60 * 60_000) return { ok: false, error: "startedAt is too far in the past" };
   const elapsedMinutes = (endedMs - startedMs) / 60_000;
   if (elapsedMinutes > 1440 + 2) return { ok: false, error: "session is longer than 24 hours" };
   if (session.durationMinutes > elapsedMinutes + 2) {
@@ -223,6 +223,13 @@ export function normalizeSession(
   session.endedAt = endedAt;
   if (session.noData || !session.trackingEnabled) session.onTaskPercent = 0;
   return { ok: true, session };
+}
+
+export const SESSION_RANK_WINDOW_MS = 36 * 60 * 60_000;
+
+export function sessionIsLate(startedAt: string, now: Date): boolean {
+  const startedMs = Date.parse(startedAt);
+  return Number.isFinite(startedMs) && startedMs < now.getTime() - SESSION_RANK_WINDOW_MS;
 }
 
 export function rankingMinutes(

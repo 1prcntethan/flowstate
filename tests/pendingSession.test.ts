@@ -65,6 +65,28 @@ describe("pending session drafts", () => {
     ]);
   });
 
+  it("drops a draft after a validation rejection and keeps it after a temporary failure", async () => {
+    const target = memoryStore();
+    writePendingSession("a@example.com", { clientSessionId: "bad", durationMinutes: 20 }, target);
+    writePendingSession("a@example.com", { clientSessionId: "later", durationMinutes: 15 }, target);
+
+    await retryPendingSessions(
+      "a@example.com",
+      async (payload) => {
+        if (payload.clientSessionId === "bad") return { ok: false, status: 400 };
+        return { ok: false, status: 503 };
+      },
+      target,
+    );
+
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "a@example.com", payload: { clientSessionId: "later", durationMinutes: 15 } },
+    ]);
+
+    await retryPendingSessions("a@example.com", async () => ({ ok: false, status: 401 }), target);
+    expect(readPendingSessions(target)).toHaveLength(1);
+  });
+
   it("clears every draft on sign-out", () => {
     const target = memoryStore();
     writePendingSession("a@example.com", { clientSessionId: "a1" }, target);
