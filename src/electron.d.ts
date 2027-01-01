@@ -15,6 +15,7 @@ declare interface Window {
       away?: boolean;
     }) => Promise<
       | { skipped: true }
+      | { unavailable: true }
       | {
           label: "on_task" | "off_task" | "ambiguous";
           confidence: number;

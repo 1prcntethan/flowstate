@@ -9,7 +9,6 @@ import {
   normalizeSessionStart,
   sessionEndRequest,
   sessionStartRequest,
-  unreachableClassify,
   type ClassifyResult,
   type SessionStart,
 } from "./sidecarLifecycle";
@@ -63,9 +62,9 @@ async function classifyOnce(payload: {
   todos: { text: string }[];
   allowed?: string[];
   away?: boolean;
-}): Promise<ClassifyResult | { skipped: true }> {
+}): Promise<ClassifyResult | { skipped: true } | { unavailable: true }> {
   const endpoint = getSidecarEndpoint();
-  if (!endpoint) return unreachableClassify();
+  if (!endpoint) return { unavailable: true };
   const request = classifyRequest(endpoint.port, endpoint.token, payload);
   try {
     const response = await fetch(request.url, {
@@ -75,11 +74,11 @@ async function classifyOnce(payload: {
       signal: AbortSignal.timeout(CLASSIFY_TIMEOUT_MS),
     });
     if (response.status === 429) return { skipped: true };
-    if (!response.ok) return unreachableClassify();
+    if (!response.ok) return { unavailable: true };
     return normalizeClassifyResult(await response.json());
   } catch {
     console.log(JSON.stringify({ event: "classification_failed" }));
-    return unreachableClassify();
+    return { unavailable: true };
   }
 }
 
@@ -88,7 +87,7 @@ export async function classifySession(payload: {
   todos: { text: string }[];
   allowed?: string[];
   away?: boolean;
-}): Promise<ClassifyResult | { skipped: true }> {
+}): Promise<ClassifyResult | { skipped: true } | { unavailable: true }> {
   const outcome = await classifyFlight(() => classifyOnce(payload));
   if (isSkipped(outcome)) {
     return outcome;

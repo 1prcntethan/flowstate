@@ -16,3 +16,7 @@ export function createSingleFlight() {
 export function isSkipped(value: unknown): value is { skipped: true } {
   return typeof value === "object" && value !== null && "skipped" in value && value.skipped === true;
 }
+
+export function isSidecarUnavailable(value: unknown): value is { unavailable: true } {
+  return typeof value === "object" && value !== null && "unavailable" in value && value.unavailable === true;
+}

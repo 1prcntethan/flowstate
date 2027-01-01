@@ -26,7 +26,7 @@ import {
   type SmoothState,
 } from "../scoring";
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
-import { isSkipped } from "../checkFlight";
+import { isSidecarUnavailable, isSkipped } from "../checkFlight";
 import {
   captureDotKind,
   checkDebugCopy,
@@ -294,7 +294,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           .filter((t) => t.text.length > 0),
         allowed,
       });
-      if (stopped || isSkipped(result)) return;
+      if (stopped || isSkipped(result) || isSidecarUnavailable(result)) return;
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
       const usedFallback = smoothed.label === result.label && result.stage === "degraded";
