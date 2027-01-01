@@ -56,6 +56,7 @@ describe("active session checkpoints", () => {
       "a@example.com",
       {
         subject: "History",
+        durationMinutes: 20,
         clientSessionId: "session-2",
         startedAt: "2026-12-19T17:00:00.000Z",
         endedAt: "2026-12-19T17:20:00.000Z",
@@ -94,6 +95,43 @@ describe("active session checkpoints", () => {
     expect(readPendingSessions(target).map((row) => row.userId)).toEqual(["b@example.com", "a@example.com"]);
     expect(readPendingSessions(target).find((row) => row.userId === "a@example.com")?.payload).toEqual(recovered);
     expect(target.get(ACTIVE_SESSION_KEY)).toBeUndefined();
+  });
+
+  it("keeps timer minutes when the wall clock includes sleep", () => {
+    const target = memoryStore();
+    writeActiveSessionCheckpoint(
+      "a@example.com",
+      {
+        clientSessionId: "session-sleep",
+        startedAt: "2026-12-19T17:00:00.000Z",
+        endedAt: "2026-12-19T20:00:00.000Z",
+        durationMinutes: 25,
+        trackingEnabled: true,
+      },
+      target,
+    );
+    expect(recoverActiveSessionCheckpoint("a@example.com", target)).toMatchObject({
+      clientSessionId: "session-sleep",
+      startedAt: "2026-12-19T17:00:00.000Z",
+      endedAt: "2026-12-19T20:00:00.000Z",
+      durationMinutes: 25,
+    });
+  });
+
+  it("caps recovered minutes to the wall-clock span", () => {
+    const target = memoryStore();
+    writeActiveSessionCheckpoint(
+      "a@example.com",
+      {
+        clientSessionId: "session-cap",
+        startedAt: "2026-12-19T17:00:00.000Z",
+        endedAt: "2026-12-19T17:20:00.000Z",
+        durationMinutes: 90,
+        trackingEnabled: true,
+      },
+      target,
+    );
+    expect(recoverActiveSessionCheckpoint("a@example.com", target)?.durationMinutes).toBe(20);
   });
 
   it("discards a checkpoint shorter than one minute", () => {

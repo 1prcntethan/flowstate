@@ -100,12 +100,18 @@ export function recoverActiveSessionCheckpoint(
   if (!Number.isFinite(startedMs) || !Number.isFinite(endedMs) || endedMs - startedMs < 60_000) {
     return null;
   }
-  const elapsedMinutes = (endedMs - startedMs) / 60_000;
+  const wallMinutes = (endedMs - startedMs) / 60_000;
+  const wallCap = Math.min(1440, Math.max(1, Math.round(wallMinutes)));
+  const stored = checkpoint.payload.durationMinutes;
+  const timerMinutes =
+    typeof stored === "number" && Number.isFinite(stored) && stored > 0
+      ? Math.min(1440, Math.max(1, Math.round(stored)))
+      : wallCap;
   const payload = {
     ...checkpoint.payload,
     startedAt,
     endedAt,
-    durationMinutes: Math.min(1440, Math.max(1, Math.round(elapsedMinutes))),
+    durationMinutes: Math.min(timerMinutes, wallCap),
   };
   writePendingSession(userId, payload, target);
   return payload;
