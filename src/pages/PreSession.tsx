@@ -10,6 +10,7 @@ import {
 } from "../todos";
 import type { Page } from "../App";
 import { captureSessionStartSources } from "../sessionStart";
+import { customSessionMinutes } from "../sessionDuration";
 import styles from "./PreSession.module.css";
 import motion from "./SessionStartMotion.module.css";
 
@@ -143,7 +144,7 @@ export default function PreSession({
 
   // --- start ---
   const getFinalDuration = (): number => {
-    if (showCustomDuration) return parseInt(customDuration) || 0;
+    if (showCustomDuration) return customSessionMinutes(customDuration);
     return duration ?? 0;
   };
 
