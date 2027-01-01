@@ -39,6 +39,9 @@ declare interface Window {
       port: number | null;
       embedder: "ready" | "missing" | "checksum" | "unknown";
     }>;
+    onSessionPower: (
+      callback: (event: { action: "pause" | "continue" | "checkpoint" | "end-sleep"; endedAt?: string }) => void,
+    ) => () => void;
     onSidecarStatus: (
       callback: (status: {
         state: "stopped" | "starting" | "ready" | "restarting" | "error";

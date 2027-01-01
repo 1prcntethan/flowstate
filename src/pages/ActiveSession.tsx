@@ -108,6 +108,11 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const sessionIdRef = useRef(crypto.randomUUID());
   const startedAtRef = useRef(new Date().toISOString());
   const endedRef = useRef(false);
+  const [clockPaused, setClockPaused] = useState(false);
+  const clockPausedRef = useRef(false);
+  const endSleepRef = useRef(false);
+  const endAtRef = useRef<string | null>(null);
+  clockPausedRef.current = clockPaused;
   const checkInFlightRef = useRef(false);
   const checkInterval = useMemo(
     () => config.checkInterval ?? checkIntervalForDuration(config.durationMinutes),
@@ -219,7 +224,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     // Screen capture stays off for the whole break. Allotted time records
     // nothing; overtime inserts ambiguous checks in the effect below.
     // Each check waits a fresh 60–150s draw. The draw is not logged.
-    if (!config.trackingEnabled || onBreak) return;
+    if (!config.trackingEnabled || onBreak || clockPaused) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -337,12 +342,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [trackingPaused, onBreak, checkInterval]);
+  }, [trackingPaused, onBreak, checkInterval, clockPaused]);
 
   useEffect(() => {
-    if (!config.trackingEnabled || onBreak || trackingPaused) {
-      afkRef.current = initialAfkState;
-      setAfkPhase("active");
+    if (!config.trackingEnabled || onBreak || trackingPaused || clockPaused) {
+      if (!clockPaused) {
+        afkRef.current = initialAfkState;
+        setAfkPhase("active");
+      }
       return;
     }
     let stopped = false;
@@ -361,7 +368,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       clearInterval(id);
     };
-  }, [config.trackingEnabled, onBreak, trackingPaused]);
+  }, [config.trackingEnabled, onBreak, trackingPaused, clockPaused]);
 
   useEffect(() => {
     if (trackingPaused) {
@@ -380,16 +387,17 @@ export default function ActiveSession({ config, onEnd }: Props) {
     // Allotted breaks used to return here, which froze the session clock
     // until overtime. The clock runs through the break and can end it.
     if (SESSION_CLOCK_PAUSES_ON_BREAK && onBreak) return;
+    if (clockPaused) return;
     const tick = setInterval(() => setTimeLeft((t) => t - 1), 1000);
     return () => clearInterval(tick);
-  }, [timeLeft, onBreak]);
+  }, [timeLeft, onBreak, clockPaused]);
 
   useEffect(() => {
     //break elapsed counts up
-    if (!onBreak) return;
+    if (!onBreak || clockPaused) return;
     const tick = setInterval(() => setBreakElapsed((t) => t + 1), 1000);
     return () => clearInterval(tick);
-  }, [onBreak]);
+  }, [onBreak, clockPaused]);
 
   useEffect(() => {
     //pomodoro auto-break logic
@@ -407,7 +415,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
   useEffect(() => {
     // allotted break records nothing; overtime draws again from the session interval
-    if (!breakOvertime) return;
+    if (!breakOvertime || clockPaused) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     const schedule = () => {
@@ -436,7 +444,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [breakOvertime, checkInterval]);
+  }, [breakOvertime, checkInterval, clockPaused]);
 
   const handleScroll = () => {
     if (!scrollRef.current) return;
@@ -525,8 +533,12 @@ export default function ActiveSession({ config, onEnd }: Props) {
         trackingEnabled: config.trackingEnabled,
       });
     };
+    checkpointNowRef.current = checkpoint;
     checkpoint();
-    const timer = window.setInterval(checkpoint, 60_000);
+    const timer = window.setInterval(() => {
+      if (clockPausedRef.current) return;
+      checkpoint();
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [captures, config, todos, totalSeconds]);
 
@@ -553,10 +565,37 @@ export default function ActiveSession({ config, onEnd }: Props) {
       todosCompleted: ordered.filter((t) => isTodoDone(t)).length,
       clientSessionId: sessionIdRef.current,
       startedAt: startedAtRef.current,
-      endedAt: new Date().toISOString(),
+      endedAt: endAtRef.current ?? new Date().toISOString(),
       trackingEnabled: config.trackingEnabled,
+      endedBecauseSleep: endSleepRef.current,
     });
   };
+  const handleEndRef = useRef(handleEnd);
+  handleEndRef.current = handleEnd;
+  const checkpointNowRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    const stop = window.electronAPI.onSessionPower((event) => {
+      if (endedRef.current) return;
+      if (event.action === "pause" || event.action === "checkpoint") {
+        checkpointNowRef.current();
+        setClockPaused(true);
+        clockPausedRef.current = true;
+        return;
+      }
+      if (event.action === "continue") {
+        setClockPaused(false);
+        clockPausedRef.current = false;
+        return;
+      }
+      if (event.action === "end-sleep") {
+        endSleepRef.current = true;
+        endAtRef.current = event.endedAt ?? new Date().toISOString();
+        void handleEndRef.current();
+      }
+    });
+    return () => stop();
+  }, []);
 
   const handleMiniMode = async () => {
     try {

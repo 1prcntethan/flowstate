@@ -70,6 +70,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("settings:setAllowedApps", apps),
   getSidecarStatus: () => ipcRenderer.invoke("sidecar:getStatus"),
   retrySidecar: () => ipcRenderer.invoke("sidecar:retry"),
+  onSessionPower: (callback: (event: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on("session:power", listener);
+    return () => ipcRenderer.removeListener("session:power", listener);
+  },
   onSidecarStatus: (callback: (status: unknown) => void) => {
     const listener = (_event: unknown, status: unknown) => callback(status);
     ipcRenderer.on("sidecar:status", listener);

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, Menu } from "electron";
 import started from "electron-squirrel-startup";
 import "dotenv/config";
-import { createWindow } from "./main/windows";
+import { createWindow, getMainWindow } from "./main/windows";
+import { registerPowerEvents } from "./main/powerEvents";
 import { startPythonSidecar, stopPythonSidecarSync } from "./main/sidecar";
 import { registerIpc } from "./main/ipc";
 import { store } from "./main/store";
@@ -16,6 +17,8 @@ registerIpc();
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   createWindow();
+  const win = getMainWindow();
+  if (win) registerPowerEvents(win);
   await startPythonSidecar();
 });
 

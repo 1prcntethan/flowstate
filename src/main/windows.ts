@@ -54,6 +54,10 @@ export function createWindow() {
   }
 }
 
+export function getMainWindow(): BrowserWindow | null {
+  return mainWindow;
+}
+
 export function setMiniWindow() {
   if (!mainWindow) return;
   mainWindow.setResizable(true);
