@@ -35,7 +35,7 @@ export default function NavBarBottom({ nav, current }: Props) {
         aria-current={current === "history" ? "page" : undefined}
         onClick={() => nav("history")}
       >
-        <img className={styles.icon} src="/history.svg" alt="" />
+        <img className={styles.icon} src="./history.svg" alt="" />
         <span>History</span>
       </button>
       <button
@@ -44,12 +44,12 @@ export default function NavBarBottom({ nav, current }: Props) {
         aria-current={current === "leaderboard" ? "page" : undefined}
         onClick={() => nav("leaderboard")}
       >
-        <img className={styles.icon} src="/trophy.svg" alt="" />
+        <img className={styles.icon} src="./trophy.svg" alt="" />
         <span>Social</span>
       </button>
       {SHOW_COLLECTION && (
         <button type="button" className={styles.item} onClick={() => undefined}>
-          <img className={styles.icon} src="/collection.svg" alt="" />
+          <img className={styles.icon} src="./collection.svg" alt="" />
           <span>Collection</span>
         </button>
       )}
@@ -59,7 +59,7 @@ export default function NavBarBottom({ nav, current }: Props) {
         aria-current={current === "settings" ? "page" : undefined}
         onClick={() => nav("settings")}
       >
-        <img className={styles.icon} src="/settings.svg" alt="" />
+        <img className={styles.icon} src="./settings.svg" alt="" />
         <span>Settings</span>
       </button>
     </nav>

@@ -114,10 +114,14 @@ export function normalizeSquadName(raw: unknown): { ok: true; name: string } | {
   return { ok: true, name };
 }
 
+export const INVITE_CODE_LENGTH = 8;
+export const JOIN_FAIL_LIMIT = 10;
+export const JOIN_FAIL_WINDOW_MS = 60 * 60 * 1000;
+
 export function normalizeInviteCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const code = raw.trim().toUpperCase();
-  return /^FLOW-[A-Z2-9]{4}$/.test(code) ? code : null;
+  return /^FLOW-[A-Z2-9]{4}(?:[A-Z2-9]{4})?$/.test(code) ? code : null;
 }
 
 export function newGroupId(): string {
@@ -126,7 +130,7 @@ export function newGroupId(): string {
 
 export function newInviteCode(): string {
   let suffix = "";
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < INVITE_CODE_LENGTH; index += 1) {
     suffix += INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)];
   }
   return `FLOW-${suffix}`;

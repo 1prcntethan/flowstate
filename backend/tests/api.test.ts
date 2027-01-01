@@ -9,6 +9,7 @@ import { handleSetTodos } from "../src/handlers/setTodos";
 import { handleSetUsername } from "../src/handlers/setUsername";
 import type { ApiEvent } from "../src/auth";
 import { pointsFromScore, pointsFromUntracked } from "../src/scoring";
+import { MemoryAvatarStore } from "./memoryAvatars";
 import { MemoryStore } from "./memoryStore";
 
 process.env.USERS_TABLE = "users";
@@ -16,6 +17,8 @@ process.env.USERNAMES_TABLE = "usernames";
 process.env.SESSIONS_TABLE = "sessions";
 process.env.FOLLOWS_TABLE = "follows";
 process.env.GROUPS_TABLE = "groups";
+process.env.BLOCKS_TABLE = "blocks";
+process.env.REPORTS_TABLE = "reports";
 
 const SUB = "user-sub-1";
 
@@ -547,9 +550,135 @@ describe("sessions", () => {
     expect(body(saved).profile).toMatchObject({
       coins: pointsFromScore(91, 30),
       streak: 1,
-      todayMinutes: 50,
-      dailyRollup: { "2026-12-19": { minutes: 50, sessions: 1, focusSum: 91, gradeSum: 91 } },
+      todayMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 1, focusSum: 91, gradeSum: 91 } },
     });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    const sessions = body(listed).sessions as Array<Record<string, unknown>>;
+    expect(sessions).toHaveLength(2);
+    expect(sessions.some((row) => row.noData === true && row.durationMinutes === 20)).toBe(true);
+  });
+
+  it("saves overlapping sessions without stacking ranking minutes", async () => {
+    const store = new MemoryStore();
+    await postSession(store, { ...session, clientSessionId: "session-a" });
+    const overlap = await postSession(store, {
+      ...session,
+      durationMinutes: 30,
+      startedAt: "2026-12-19T17:40:00.000Z",
+      endedAt: "2026-12-19T18:10:00.000Z",
+      clientSessionId: "session-b",
+    });
+    expect(overlap.statusCode).toBe(200);
+    expect(body(overlap).duplicate).toBeUndefined();
+    expect(body(overlap).profile).toMatchObject({
+      todayMinutes: 30,
+      weekMinutes: 30,
+      dailyRollup: { "2026-12-19": { minutes: 30, sessions: 2, focusSum: 182, gradeSum: 182 } },
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(2);
+  });
+
+  it("does not rank a session that overlaps an earlier ranked session", async () => {
+    const store = new MemoryStore();
+    await postSession(store, {
+      ...session,
+      durationMinutes: 120,
+      startedAt: "2026-12-19T10:00:00.000Z",
+      endedAt: "2026-12-19T12:00:00.000Z",
+      clientSessionId: "session-a",
+    });
+    await postSession(store, {
+      ...session,
+      durationMinutes: 60,
+      startedAt: "2026-12-19T08:00:00.000Z",
+      endedAt: "2026-12-19T09:00:00.000Z",
+      clientSessionId: "session-b",
+    });
+    const later = await postSession(store, {
+      ...session,
+      durationMinutes: 60,
+      startedAt: "2026-12-19T10:30:00.000Z",
+      endedAt: "2026-12-19T11:30:00.000Z",
+      clientSessionId: "session-c",
+    });
+    expect(later.statusCode).toBe(200);
+    expect(body(later).duplicate).toBeUndefined();
+    expect(body(later).profile).toMatchObject({
+      todayMinutes: 180,
+      weekMinutes: 180,
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(3);
+  });
+
+  it("saves a late session to history without ranking minutes, coins, or streak changes", async () => {
+    const store = new MemoryStore();
+    await postSession(store, { ...session, clientSessionId: "session-now" });
+    const before = await store.get("users", { userId: SUB });
+    const late = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          durationMinutes: 40,
+          todayKey: "2026-12-16",
+          weekKey: "2026-W51",
+          startedAt: "2026-12-16T17:00:00.000Z",
+          endedAt: "2026-12-16T17:40:00.000Z",
+          clientSessionId: "session-late",
+        }),
+      }),
+      store,
+      () => new Date("2026-12-19T18:01:00.000Z"),
+    );
+    expect(late.statusCode).toBe(200);
+    expect(body(late).session).toMatchObject({
+      durationMinutes: 40,
+      coinsDelta: 0,
+      ranked: false,
+    });
+    expect(await store.get("users", { userId: SUB })).toMatchObject({
+      coins: before?.coins,
+      streak: before?.streak,
+      todayKey: before?.todayKey,
+      todayMinutes: before?.todayMinutes,
+      weekMinutes: before?.weekMinutes,
+    });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(2);
+
+    const tooOld = await handlePostSession(
+      event({
+        body: JSON.stringify({
+          ...session,
+          todayKey: "2026-12-01",
+          weekKey: "2026-W49",
+          startedAt: "2026-12-01T17:00:00.000Z",
+          endedAt: "2026-12-01T17:30:00.000Z",
+          clientSessionId: "session-old",
+        }),
+      }),
+      store,
+      () => new Date("2026-12-19T18:01:00.000Z"),
+    );
+    expect(tooOld.statusCode).toBe(400);
+  });
+
+  it("treats a retry with the same clientSessionId as a duplicate", async () => {
+    const store = new MemoryStore();
+    const first = await postSession(store, { ...session, clientSessionId: "session-retry" });
+    expect(first.statusCode).toBe(200);
+    const retry = await postSession(store, {
+      ...session,
+      endedAt: "2026-12-19T18:00:05.000Z",
+      clientSessionId: "session-retry",
+    });
+    expect(retry.statusCode).toBe(200);
+    expect(body(retry).duplicate).toBe(true);
+    expect(body(retry).profile).toMatchObject({ todayMinutes: 30, weekMinutes: 30 });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(1);
   });
 });
 
@@ -659,6 +788,39 @@ describe("DELETE /sessions and /me", () => {
     expect(await store.get("users", { userId: SUB })).toBeUndefined();
     expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: "user-sub-2" });
     expect(await store.get("users", { userId: "user-sub-2" })).toMatchObject({ username: "ethan" });
+  });
+
+  it("removes the deleted user's blocks and reports", async () => {
+    const store = new MemoryStore();
+    await handleSetUsername(event({ body: JSON.stringify({ username: "ethan" }) }), store);
+    await store.put("blocks", { blockerId: SUB, blockedId: "user-sub-2" });
+    await store.put("blocks", { blockerId: "user-sub-3", blockedId: SUB });
+    await store.put("reports", { reporterId: SUB, reportKey: "USER#user-sub-2", targetUserId: "user-sub-2", reason: "spam" });
+    await store.put("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1", targetUserId: SUB, reason: "other" });
+
+    const result = await handleDeleteMe(event(), store, { delete: async () => undefined } as never, {
+      deleteUser: async () => undefined,
+    });
+    expect(result.statusCode).toBe(200);
+    expect(await store.get("blocks", { blockerId: SUB, blockedId: "user-sub-2" })).toBeUndefined();
+    expect(await store.get("blocks", { blockerId: "user-sub-3", blockedId: SUB })).toBeUndefined();
+    expect(await store.get("reports", { reporterId: SUB, reportKey: "USER#user-sub-2" })).toBeUndefined();
+    expect(await store.get("reports", { reporterId: "user-sub-2", reportKey: "USER#user-sub-1" })).toBeUndefined();
+  });
+
+  it("deletes pending avatar uploads for the deleted user", async () => {
+    const store = new MemoryStore();
+    const avatars = new MemoryAvatarStore();
+    avatars.put(`pending/${SUB}/1.webp`, "image/webp", new Uint8Array([1]));
+    avatars.put("pending/user-sub-2/1.webp", "image/webp", new Uint8Array([1]));
+    avatars.put(`avatars/${SUB}/1.webp`, "image/webp", new Uint8Array([1]));
+    await store.put("users", { userId: SUB, avatarKey: `avatars/${SUB}/1.webp` });
+
+    const result = await handleDeleteMe(event(), store, avatars, { deleteUser: async () => undefined });
+    expect(result.statusCode).toBe(200);
+    expect(avatars.objects.has(`pending/${SUB}/1.webp`)).toBe(false);
+    expect(avatars.objects.has(`avatars/${SUB}/1.webp`)).toBe(false);
+    expect(avatars.objects.has("pending/user-sub-2/1.webp")).toBe(true);
   });
 
   it("finishes deletion when the profile row is already gone", async () => {

@@ -1,5 +1,12 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { systemPreferences } from "electron";
+import {
+  acceptPythonVersion,
+  probePythonVersion,
+  screenAccessPythonCandidates,
+  selectPython,
+  type PythonCandidate,
+} from "./sidecarLifecycle";
 
 const PROBE = `
 import mss
@@ -36,33 +43,61 @@ with mss.mss() as sct:
 print("1" if readable else "0")
 `;
 
-function pythonCommand(): string {
-  return process.env.FLOWSTATE_PYTHON?.trim() || "python3.12";
+async function resolveProbePython(): Promise<{ command: string; args: string[] } | null> {
+  const override = process.env.FLOWSTATE_PYTHON?.trim() || null;
+  const candidates = screenAccessPythonCandidates(process.platform, override);
+  if (process.platform === "darwin" || override) {
+    const chosen = candidates[0];
+    if (!chosen) return null;
+    if (override && process.platform !== "darwin") {
+      const version = await probePythonVersion(chosen.command, chosen.args);
+      if (!acceptPythonVersion(version)) return null;
+    }
+    return chosen;
+  }
+  const probed: PythonCandidate[] = [];
+  for (const candidate of candidates) {
+    probed.push({ ...candidate, version: await probePythonVersion(candidate.command, candidate.args) });
+  }
+  const selected = selectPython(probed);
+  return "error" in selected ? null : selected;
 }
 
-function captureServiceCanReadScreen(): Promise<boolean> {
+function captureServiceCanReadScreen(
+  python: { command: string; args: string[] },
+): Promise<"readable" | "blocked" | "missing"> {
   return new Promise((resolve) => {
-    const child = spawn(pythonCommand(), ["-c", PROBE], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
+    let child: ChildProcess;
+    try {
+      child = spawn(python.command, [...python.args, "-c", PROBE], {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      resolve("missing");
+      return;
+    }
     let output = "";
-    const finish = (ok: boolean) => {
-      resolve(ok);
+    let settled = false;
+    const finish = (result: "readable" | "blocked" | "missing") => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
     };
     const timer = setTimeout(() => {
       child.kill();
-      finish(false);
+      finish("blocked");
     }, 5000);
     child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
     });
     child.on("error", () => {
       clearTimeout(timer);
-      finish(false);
+      finish("missing");
     });
     child.on("close", () => {
       clearTimeout(timer);
-      finish(output.trim() === "1");
+      finish(output.trim() === "1" ? "readable" : "blocked");
     });
   });
 }
@@ -76,9 +111,14 @@ export async function readScreenAccessStatus(): Promise<
     // Dev launches capture from the Python sidecar, which has its own macOS
     // Screen Recording entry. Electron can still report denied after that grant.
     // A near-solid placeholder frame means the capture is still blocked.
-    if (await captureServiceCanReadScreen()) return "granted";
+    const python = await resolveProbePython();
+    if (python && (await captureServiceCanReadScreen(python)) === "readable") return "granted";
     return status;
   }
-  if (await captureServiceCanReadScreen()) return "granted";
+  const python = await resolveProbePython();
+  if (!python) return "unknown";
+  const probe = await captureServiceCanReadScreen(python);
+  if (probe === "readable") return "granted";
+  if (probe === "missing") return "unknown";
   return "denied";
 }

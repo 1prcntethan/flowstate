@@ -11,9 +11,19 @@ Parameters:
     Type: String
     Default: ""
     Description: Optional email address for CloudWatch alarm notifications. Leave empty to skip. After deploy, the recipient must confirm the SNS subscription email.
+  SesEmailIdentity:
+    Type: String
+    Default: ""
+    Description: Optional verified SES email address or domain. Leave empty to keep Cognito's default sender. The identity must be verified in the stack region.
+  SesFromEmail:
+    Type: String
+    Default: ""
+    Description: Optional From address for Cognito mail. Required when SesEmailIdentity is a domain. Leave empty to send from SesEmailIdentity.
 
 Conditions:
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  HasSesIdentity: !Not [!Equals [!Ref SesEmailIdentity, ""]]
+  HasSesFromEmail: !Not [!Equals [!Ref SesFromEmail, ""]]
 
 Globals:
   Function:
@@ -28,6 +38,8 @@ Globals:
         SESSIONS_TABLE: !Ref SessionsTable
         FOLLOWS_TABLE: !Ref FollowsTable
         GROUPS_TABLE: !Ref GroupsTable
+        BLOCKS_TABLE: !Ref BlocksTable
+        REPORTS_TABLE: !Ref ReportsTable
         AVATARS_BUCKET: !Ref AvatarsBucket
         USER_POOL_ID: !Ref UserPool
 
@@ -45,6 +57,12 @@ Resources:
           RequireLowercase: true
           RequireNumbers: true
           RequireSymbols: true
+      EmailConfiguration: !If
+        - HasSesIdentity
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Sub arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesEmailIdentity}
+          From: !If [HasSesFromEmail, !Ref SesFromEmail, !Ref SesEmailIdentity]
+        - !Ref AWS::NoValue
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
@@ -82,8 +100,13 @@ Resources:
 
   UsersTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub flowstate-users-v2-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -96,8 +119,13 @@ Resources:
 
   UsernamesTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub flowstate-usernames-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -110,8 +138,13 @@ Resources:
 
   SessionsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub flowstate-sessions-v2-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -128,8 +161,13 @@ Resources:
 
   FollowsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub flowstate-follows-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -155,8 +193,13 @@ Resources:
 
   GroupsTable:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TableName: !Sub flowstate-groups-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
       BillingMode: PAY_PER_REQUEST
       SSESpecification:
         SSEEnabled: true
@@ -190,6 +233,72 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  BlocksTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub flowstate-blocks-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: blockerId
+          AttributeType: S
+        - AttributeName: blockedId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: blockerId
+          KeyType: HASH
+        - AttributeName: blockedId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: blockedId-index
+          KeySchema:
+            - AttributeName: blockedId
+              KeyType: HASH
+            - AttributeName: blockerId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub flowstate-reports-${Stage}
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: reporterId
+          AttributeType: S
+        - AttributeName: reportKey
+          AttributeType: S
+        - AttributeName: targetUserId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: reporterId
+          KeyType: HASH
+        - AttributeName: reportKey
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: targetUserId-index
+          KeySchema:
+            - AttributeName: targetUserId
+              KeyType: HASH
+            - AttributeName: reporterId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
   AvatarsBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -212,6 +321,10 @@ Resources:
             Status: Enabled
             AbortIncompleteMultipartUpload:
               DaysAfterInitiation: 1
+          - Id: ExpirePendingAvatars
+            Status: Enabled
+            Prefix: pending/
+            ExpirationInDays: 1
       CorsConfiguration:
         CorsRules:
           - AllowedHeaders: ["*"]
@@ -336,7 +449,7 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:TransactWriteItems]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:TransactWriteItems]
               Resource: !GetAtt SessionsTable.Arn
             - Effect: Allow
               Action: [dynamodb:TransactWriteItems]
@@ -394,6 +507,7 @@ Resources:
                 - !GetAtt UsersTable.Arn
                 - !GetAtt UsernamesTable.Arn
                 - !GetAtt FollowsTable.Arn
+                - !GetAtt BlocksTable.Arn
             - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
@@ -428,6 +542,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem]
               Resource: !GetAtt FollowsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt BlocksTable.Arn
       Events:
         Api:
           Type: HttpApi
@@ -488,6 +605,11 @@ Resources:
               Action: [dynamodb:Query]
               Resource: !GetAtt FollowsTable.Arn
             - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
+            - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
@@ -520,6 +642,11 @@ Resources:
               Resource:
                 - !GetAtt FollowsTable.Arn
                 - !Sub "${FollowsTable.Arn}/index/*"
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
             - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
@@ -578,7 +705,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
-              Resource: !GetAtt GroupsTable.Arn
+              Resource:
+                - !GetAtt GroupsTable.Arn
+                - !GetAtt UsersTable.Arn
             - Effect: Allow
               Action: [dynamodb:Query]
               Resource:
@@ -669,6 +798,11 @@ Resources:
               Action: [dynamodb:BatchGetItem]
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
+            - Effect: Allow
               Action: [s3:GetObject]
               Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
       Events:
@@ -698,7 +832,7 @@ Resources:
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
               Action: [s3:PutObject]
-              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+              Resource: !Sub "${AvatarsBucket.Arn}/pending/*"
       Events:
         Api:
           Type: HttpApi
@@ -725,8 +859,10 @@ Resources:
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt UsersTable.Arn
             - Effect: Allow
-              Action: [s3:GetObject, s3:HeadObject, s3:DeleteObject]
-              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+              Action: [s3:GetObject, s3:HeadObject, s3:DeleteObject, s3:PutObject]
+              Resource:
+                - !Sub "${AvatarsBucket.Arn}/avatars/*"
+                - !Sub "${AvatarsBucket.Arn}/pending/*"
       Events:
         Api:
           Type: HttpApi
@@ -796,8 +932,24 @@ Resources:
                 - !GetAtt GroupsTable.Arn
                 - !Sub "${GroupsTable.Arn}/index/*"
             - Effect: Allow
+              Action: [dynamodb:Query, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource:
+                - !GetAtt BlocksTable.Arn
+                - !Sub "${BlocksTable.Arn}/index/*"
+                - !GetAtt ReportsTable.Arn
+                - !Sub "${ReportsTable.Arn}/index/*"
+            - Effect: Allow
               Action: [s3:DeleteObject]
-              Resource: !Sub "${AvatarsBucket.Arn}/avatars/*"
+              Resource:
+                - !Sub "${AvatarsBucket.Arn}/avatars/*"
+                - !Sub "${AvatarsBucket.Arn}/pending/*"
+            - Effect: Allow
+              Action: [s3:ListBucket]
+              Resource: !GetAtt AvatarsBucket.Arn
+              Condition:
+                StringLike:
+                  s3:prefix:
+                    - pending/*
             - Effect: Allow
               Action: [cognito-idp:AdminDeleteUser, cognito-idp:ListUsers]
               Resource: !GetAtt UserPool.Arn
@@ -890,6 +1042,100 @@ Resources:
       AlarmActions:
         - !Ref AlarmTopic
 
+  ReportUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/reportUser.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource:
+                - !GetAtt UsernamesTable.Arn
+                - !GetAtt GroupsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource:
+                - !GetAtt UsersTable.Arn
+                - !GetAtt ReportsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /reports
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/reportUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  BlockUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/blockUser.blockHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt BlocksTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+              Resource: !GetAtt UsersTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem, dynamodb:TransactWriteItems]
+              Resource: !GetAtt FollowsTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /blocks/{username}
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/blockUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
+  UnblockUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/blockUser.unblockHandler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem]
+              Resource: !GetAtt UsernamesTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:DeleteItem]
+              Resource: !GetAtt BlocksTable.Arn
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /blocks/{username}
+            Method: DELETE
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handlers/blockUser.ts]
+        Target: es2022
+        Format: cjs
+        Sourcemap: false
+
   DeleteAvatarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -937,6 +1183,10 @@ Outputs:
     Value: !Ref FollowsTable
   GroupsTableName:
     Value: !Ref GroupsTable
+  BlocksTableName:
+    Value: !Ref BlocksTable
+  ReportsTableName:
+    Value: !Ref ReportsTable
   AvatarsBucketName:
     Value: !Ref AvatarsBucket
   AlarmTopicArn:

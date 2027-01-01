@@ -26,7 +26,7 @@ import {
   type SmoothState,
 } from "../scoring";
 import { isTodoDone, todoTextForClassifier, toggleTodo, withOrder } from "../todos";
-import { isSkipped } from "../checkFlight";
+import { isSidecarUnavailable, isSkipped } from "../checkFlight";
 import {
   captureDotKind,
   checkDebugCopy,
@@ -108,6 +108,11 @@ export default function ActiveSession({ config, onEnd }: Props) {
   const sessionIdRef = useRef(crypto.randomUUID());
   const startedAtRef = useRef(new Date().toISOString());
   const endedRef = useRef(false);
+  const [clockPaused, setClockPaused] = useState(false);
+  const clockPausedRef = useRef(false);
+  const endSleepRef = useRef(false);
+  const endAtRef = useRef<string | null>(null);
+  clockPausedRef.current = clockPaused;
   const checkInFlightRef = useRef(false);
   const checkInterval = useMemo(
     () => config.checkInterval ?? checkIntervalForDuration(config.durationMinutes),
@@ -219,7 +224,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     // Screen capture stays off for the whole break. Allotted time records
     // nothing; overtime inserts ambiguous checks in the effect below.
     // Each check waits a fresh 60–150s draw. The draw is not logged.
-    if (!config.trackingEnabled || onBreak) return;
+    if (!config.trackingEnabled || onBreak || clockPaused) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -231,7 +236,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
           : 0;
         const cumulativePaused = totalPausedMsRef.current + pausedFor;
         const escalated = cumulativePaused > PAUSE_GRACE_MS; // one-time budget for the whole session
-        console.log("tracking paused");
         const pausedLine = escalated ? "Off task · Tracking paused" : "Ambiguous · Tracking paused";
         const pausedDebug = "Tracking is paused, so this check did not read the screen.";
         setCheckerLine(pausedLine);
@@ -258,7 +262,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       // Away wins over the unchanged-screen shortcut. The check is recorded
       // here and classify is not called, so a cached label cannot be reused.
       if (afkCheckAction(afk) === "off_task") {
-        console.log("away");
         const awayDebug = "Idle time crossed the away limit, so classify was skipped.";
         setCheckerLine("Off task · Away");
         setCheckDebug(awayDebug);
@@ -291,8 +294,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
           .filter((t) => t.text.length > 0),
         allowed,
       });
-      if (stopped || isSkipped(result)) return;
-      console.log("classify function run");
+      if (stopped || isSkipped(result) || isSidecarUnavailable(result)) return;
       const smoothed = smoothCheck(smoothRef.current, result.label);
       smoothRef.current = smoothed.state;
       const usedFallback = smoothed.label === result.label && result.stage === "degraded";
@@ -306,7 +308,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
         captureBlank: result.captureBlank,
       };
       const debugLine = checkDebugCopy(debug);
-      console.log(JSON.stringify({ event: "check_debug", ...debug, smoothed: smoothed.label !== result.label }));
       setCheckerLine(line);
       setCheckDebug(debugLine);
       setLastDebug(debug);
@@ -327,7 +328,6 @@ export default function ActiveSession({ config, onEnd }: Props) {
       timer = setTimeout(() => {
         schedule();
         if (checkInFlightRef.current) {
-          console.log(JSON.stringify({ event: "check_skipped" }));
           return;
         }
         checkInFlightRef.current = true;
@@ -342,12 +342,14 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [trackingPaused, onBreak, checkInterval]);
+  }, [trackingPaused, onBreak, checkInterval, clockPaused]);
 
   useEffect(() => {
-    if (!config.trackingEnabled || onBreak || trackingPaused) {
-      afkRef.current = initialAfkState;
-      setAfkPhase("active");
+    if (!config.trackingEnabled || onBreak || trackingPaused || clockPaused) {
+      if (!clockPaused) {
+        afkRef.current = initialAfkState;
+        setAfkPhase("active");
+      }
       return;
     }
     let stopped = false;
@@ -366,7 +368,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       clearInterval(id);
     };
-  }, [config.trackingEnabled, onBreak, trackingPaused]);
+  }, [config.trackingEnabled, onBreak, trackingPaused, clockPaused]);
 
   useEffect(() => {
     if (trackingPaused) {
@@ -385,16 +387,17 @@ export default function ActiveSession({ config, onEnd }: Props) {
     // Allotted breaks used to return here, which froze the session clock
     // until overtime. The clock runs through the break and can end it.
     if (SESSION_CLOCK_PAUSES_ON_BREAK && onBreak) return;
+    if (clockPaused) return;
     const tick = setInterval(() => setTimeLeft((t) => t - 1), 1000);
     return () => clearInterval(tick);
-  }, [timeLeft, onBreak]);
+  }, [timeLeft, onBreak, clockPaused]);
 
   useEffect(() => {
     //break elapsed counts up
-    if (!onBreak) return;
+    if (!onBreak || clockPaused) return;
     const tick = setInterval(() => setBreakElapsed((t) => t + 1), 1000);
     return () => clearInterval(tick);
-  }, [onBreak]);
+  }, [onBreak, clockPaused]);
 
   useEffect(() => {
     //pomodoro auto-break logic
@@ -412,7 +415,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
 
   useEffect(() => {
     // allotted break records nothing; overtime draws again from the session interval
-    if (!breakOvertime) return;
+    if (!breakOvertime || clockPaused) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     const schedule = () => {
@@ -441,7 +444,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [breakOvertime, checkInterval]);
+  }, [breakOvertime, checkInterval, clockPaused]);
 
   const handleScroll = () => {
     if (!scrollRef.current) return;
@@ -508,6 +511,37 @@ export default function ActiveSession({ config, onEnd }: Props) {
     setAfkPhase(next.phase);
   };
 
+  useEffect(() => {
+    const checkpoint = () => {
+      if (endedRef.current) return;
+      const elapsed = elapsedMinutesFromTimer(totalSeconds, timeLeftRef.current);
+      const ordered = withOrder(todosRef.current);
+      const live = config.trackingEnabled ? scoreSession(captures, elapsed) : scoreUntrackedSession(elapsed);
+      const untrackedNow = !config.trackingEnabled;
+      void window.electronAPI.checkpointSession({
+        subject: config.subject,
+        subjects: (config.subjects ?? []).length > 0 ? config.subjects : [config.subject].filter(Boolean),
+        durationMinutes: elapsed,
+        noData: live.noData,
+        focusScore: live.noData || untrackedNow ? null : live.curvedScore,
+        pointsEarned: live.pointsEarned,
+        todos: ordered,
+        todosCompleted: ordered.filter((todo) => isTodoDone(todo)).length,
+        clientSessionId: sessionIdRef.current,
+        startedAt: startedAtRef.current,
+        endedAt: new Date().toISOString(),
+        trackingEnabled: config.trackingEnabled,
+      });
+    };
+    checkpointNowRef.current = checkpoint;
+    checkpoint();
+    const timer = window.setInterval(() => {
+      if (clockPausedRef.current) return;
+      checkpoint();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [captures, config, todos, totalSeconds]);
+
   const handleEnd = async () => {
     if (!endedRef.current) {
       endedRef.current = true;
@@ -531,15 +565,41 @@ export default function ActiveSession({ config, onEnd }: Props) {
       todosCompleted: ordered.filter((t) => isTodoDone(t)).length,
       clientSessionId: sessionIdRef.current,
       startedAt: startedAtRef.current,
-      endedAt: new Date().toISOString(),
+      endedAt: endAtRef.current ?? new Date().toISOString(),
       trackingEnabled: config.trackingEnabled,
+      endedBecauseSleep: endSleepRef.current,
     });
   };
+  const handleEndRef = useRef(handleEnd);
+  handleEndRef.current = handleEnd;
+  const checkpointNowRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    const stop = window.electronAPI.onSessionPower((event) => {
+      if (endedRef.current) return;
+      if (event.action === "pause" || event.action === "checkpoint") {
+        checkpointNowRef.current();
+        setClockPaused(true);
+        clockPausedRef.current = true;
+        return;
+      }
+      if (event.action === "continue") {
+        setClockPaused(false);
+        clockPausedRef.current = false;
+        return;
+      }
+      if (event.action === "end-sleep") {
+        endSleepRef.current = true;
+        endAtRef.current = event.endedAt ?? new Date().toISOString();
+        void handleEndRef.current();
+      }
+    });
+    return () => stop();
+  }, []);
 
   const handleMiniMode = async () => {
     try {
       await window.electronAPI?.setMiniMode();
-      console.log("mini mode");
     } catch {
       // stay in the current window size
     }
@@ -638,7 +698,7 @@ export default function ActiveSession({ config, onEnd }: Props) {
     <div className={`page${startedWithMotion && !startReduced ? ` ${motion.holdPage}` : ""}${startMotion && startReduced ? ` ${motion.reducedFade}` : ""}`}>
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <img src="/logo512.svg" className={styles.pageLogo} alt="" />
+          <img src="./logo512.svg" className={styles.pageLogo} alt="" />
           {/* Badge slides in when collapsed */}
           <div
             className={`${styles.headerBadge} ${scrolled ? styles.headerBadgeVisible : ""} ${statusClass}`}

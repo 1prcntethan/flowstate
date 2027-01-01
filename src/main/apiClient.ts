@@ -17,14 +17,24 @@ const FORBIDDEN_FIELDS = [
 ] as const;
 
 export type ApiOk<T> = { ok: true } & T;
-export type ApiFail = { ok: false; error: string };
+export type ApiFail = { ok: false; error: string; status?: number };
+
+class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 export type ApiResult<T> = ApiOk<T> | ApiFail;
 
 type SessionRow = Record<string, unknown>;
 
 function fail(error: unknown): ApiFail {
-  if (error instanceof AuthRequiredError) return { ok: false, error: "Sign in required" };
+  if (error instanceof AuthRequiredError) return { ok: false, error: "Sign in required", status: 401 };
   if (error instanceof BackendConfigError) return { ok: false, error: error.message };
+  if (error instanceof ApiError) return { ok: false, error: error.message, status: error.status };
   if (error instanceof Error) return { ok: false, error: error.message };
   return { ok: false, error: String(error) };
 }
@@ -91,7 +101,7 @@ async function request(method: string, path: string, body?: unknown): Promise<un
       parsed && typeof parsed === "object" && "error" in parsed && typeof parsed.error === "string"
         ? parsed.error
         : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new ApiError(response.status, message);
   }
   return parsed;
 }
@@ -409,6 +419,30 @@ export async function unfollowUser(username: string) {
   }
 }
 
+export async function reportUser(payload: { username: string; reason: string; note?: string; squadId?: string }) {
+  try {
+    return { ok: true as const, result: await request("POST", "/reports", payload) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function blockUser(username: string) {
+  try {
+    return { ok: true as const, result: await request("POST", `/blocks/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function unblockUser(username: string) {
+  try {
+    return { ok: true as const, result: await request("DELETE", `/blocks/${encodeURIComponent(username)}`) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 export async function getFollowingLeaderboard(): Promise<
   | { ok: true; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
   | { ok: false; error: string; entries: Array<Record<string, unknown> & Partial<SocialRollupFields>> }
@@ -484,11 +518,11 @@ function asAvatarBytes(value: unknown): Uint8Array | null {
   return null;
 }
 
-export async function requestAvatarUploadUrl(): Promise<
-  ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>
-> {
+export async function requestAvatarUploadUrl(
+  contentLength: number,
+): Promise<ApiResult<{ uploadUrl: string; key: string; contentType: string; maxBytes: number }>> {
   try {
-    const body = asRecord(await request("POST", "/me/avatar-upload-url"));
+    const body = asRecord(await request("POST", "/me/avatar-upload-url", { contentLength }));
     const uploadUrl = typeof body.uploadUrl === "string" ? body.uploadUrl : "";
     const key = typeof body.key === "string" ? body.key : "";
     const contentType = typeof body.contentType === "string" ? body.contentType : AVATAR_CONTENT_TYPE;
@@ -525,7 +559,7 @@ export async function saveAvatar(bytes: unknown): Promise<ApiResult<{ profile: R
   if (!payload || payload.byteLength === 0) return { ok: false, error: "Choose a photo to upload." };
   if (payload.byteLength > AVATAR_MAX_BYTES) return { ok: false, error: "Avatar must be at most 100 KB." };
 
-  const signed = await requestAvatarUploadUrl();
+  const signed = await requestAvatarUploadUrl(payload.byteLength);
   if (!signed.ok) return signed;
   if (payload.byteLength > signed.maxBytes) return { ok: false, error: "Avatar must be at most 100 KB." };
 

@@ -2,6 +2,7 @@ import type { ApiEvent } from "../auth";
 import { badRequest, json, notFound, type ApiResult } from "../http";
 import { MAX_FOLLOWING, pathUsername, resolveUsername } from "../social";
 import { ConditionalError, dynamoStore, tableNames, type Store } from "../store";
+import { blockedEitherWay } from "./blockUser";
 import { loadProfile, requireCaller } from "./shared";
 
 export async function handleFollowUser(event: ApiEvent, store: Store): Promise<ApiResult> {
@@ -13,6 +14,7 @@ export async function handleFollowUser(event: ApiEvent, store: Store): Promise<A
   const targetId = await resolveUsername(store, username);
   if (!targetId) return notFound("User not found");
   if (targetId === caller.userId) return badRequest("You cannot follow yourself");
+  if (await blockedEitherWay(store, caller.userId, targetId)) return notFound("User not found");
 
   const tables = tableNames();
   const existing = await store.get(tables.follows, { followerId: caller.userId, followeeId: targetId });

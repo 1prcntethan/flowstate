@@ -70,6 +70,7 @@ export type SessionResult = {
   startedAt: string;
   endedAt: string;
   trackingEnabled: boolean;
+  endedBecauseSleep?: boolean;
 };
 
 export default function App() {
@@ -306,6 +307,7 @@ export default function App() {
         breakMinutes={sessionResult?.breakMinutes ?? 0}
         todos={sessionResult?.todos ?? []}
         trackingEnabled={sessionResult?.trackingEnabled ?? true}
+        endedBecauseSleep={sessionResult?.endedBecauseSleep === true}
         streak={user.streak}
         saveError={saveError}
         saving={savingSession}

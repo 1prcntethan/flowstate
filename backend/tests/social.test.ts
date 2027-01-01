@@ -10,6 +10,8 @@ import { handleLeaveSquad } from "../src/handlers/leaveSquad";
 import { handleListSquads } from "../src/handlers/listSquads";
 import { handleSquadLeaderboard } from "../src/handlers/squadLeaderboard";
 import { handleUnfollowUser } from "../src/handlers/unfollowUser";
+import { handleBlockUser, handleUnblockUser } from "../src/handlers/blockUser";
+import { handleReportUser } from "../src/handlers/reportUser";
 import { emptyProfile } from "../src/profile";
 import { MemoryStore } from "./memoryStore";
 
@@ -18,6 +20,8 @@ process.env.USERNAMES_TABLE = "usernames";
 process.env.SESSIONS_TABLE = "sessions";
 process.env.FOLLOWS_TABLE = "follows";
 process.env.GROUPS_TABLE = "groups";
+process.env.BLOCKS_TABLE = "blocks";
+process.env.REPORTS_TABLE = "reports";
 
 const SUB = "user-sub-1";
 
@@ -64,6 +68,9 @@ describe("social auth", () => {
     expect((await handleLeaveSquad(missing, store)).statusCode).toBe(401);
     expect((await handleListSquads(missing, store)).statusCode).toBe(401);
     expect((await handleSquadLeaderboard(missing, store)).statusCode).toBe(401);
+    expect((await handleReportUser(missing, store)).statusCode).toBe(401);
+    expect((await handleBlockUser(missing, store)).statusCode).toBe(401);
+    expect((await handleUnblockUser(missing, store)).statusCode).toBe(401);
   });
 });
 
@@ -122,6 +129,48 @@ describe("public profiles and follows", () => {
     expect(leftAgain.statusCode).toBe(200);
     expect((await store.get("users", { userId: SUB }))?.followingCount).toBe(0);
     expect((await store.get("users", { userId: "user-sub-2" }))?.followerCount).toBe(0);
+  });
+
+  it("records a report, blocks follows, and hides the blocker from the blocked user", async () => {
+    await handleFollowUser(event({ pathParameters: { username: "maya" } }), store);
+    await handleFollowUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+
+    const reported = await handleReportUser(
+      event({ body: JSON.stringify({ username: "maya", reason: "spam", note: "Repeated invites" }) }),
+      store,
+    );
+    expect(reported.statusCode).toBe(200);
+    const again = await handleReportUser(
+      event({ body: JSON.stringify({ username: "maya", reason: "spam" }) }),
+      store,
+    );
+    expect(body(again).duplicate).toBe(true);
+    expect(await store.get("reports", { reporterId: SUB, reportKey: "USER#user-sub-2" })).toMatchObject({
+      targetUserId: "user-sub-2",
+      reason: "spam",
+      note: "Repeated invites",
+    });
+
+    const blocked = await handleBlockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(blocked.statusCode).toBe(200);
+    expect(await store.get("follows", { followerId: SUB, followeeId: "user-sub-2" })).toBeUndefined();
+    expect(await store.get("follows", { followerId: "user-sub-2", followeeId: SUB })).toBeUndefined();
+
+    const hidden = await handleGetUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+    expect(hidden.statusCode).toBe(404);
+    const visible = await handleGetUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(body(visible).isBlocked).toBe(true);
+
+    const followBlocked = await handleFollowUser(
+      event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }),
+      store,
+    );
+    expect(followBlocked.statusCode).toBe(404);
+
+    const unblocked = await handleUnblockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(unblocked.statusCode).toBe(200);
+    const restored = await handleGetUser(event({ sub: "user-sub-2", pathParameters: { username: "ethan" } }), store);
+    expect(restored.statusCode).toBe(200);
   });
 
   it("rejects following more than 100 people", async () => {
@@ -192,7 +241,7 @@ describe("study squads", () => {
     expect(created.statusCode).toBe(200);
     const squad = body(created);
     expect(squad).toMatchObject({ name: "Night Owls", memberCount: 1, role: "owner" });
-    expect(String(squad.inviteCode)).toMatch(/^FLOW-[A-Z2-9]{4}$/);
+    expect(String(squad.inviteCode)).toMatch(/^FLOW-[A-Z2-9]{8}$/);
 
     const joined = await handleJoinSquad(
       event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: String(squad.inviteCode).toLowerCase() }) }),
@@ -222,6 +271,72 @@ describe("study squads", () => {
     expect(raw).not.toContain("Secret todo");
     expect(members[0].userId).toBeUndefined();
     expect(store.batchChunks.some((size) => size <= 100)).toBe(true);
+  });
+
+  it("hides blocked squad members from the leaderboard without removing them", async () => {
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Night Owls" }) }), store);
+    const squad = body(created);
+    await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: squad.inviteCode }) }),
+      store,
+    );
+    const blocked = await handleBlockUser(event({ pathParameters: { username: "maya" } }), store);
+    expect(blocked.statusCode).toBe(200);
+
+    const board = await handleSquadLeaderboard(event({ pathParameters: { squadId: String(squad.squadId) } }), store);
+    const members = body(board).members as Array<Record<string, unknown>>;
+    expect(members.map((row) => row.username)).toEqual(["ethan"]);
+    expect((body(board).squad as Record<string, unknown>).memberCount).toBe(2);
+
+    const blockedView = await handleSquadLeaderboard(
+      event({ sub: "user-sub-2", pathParameters: { squadId: String(squad.squadId) } }),
+      store,
+    );
+    expect((body(blockedView).members as Array<Record<string, unknown>>).map((row) => row.username)).toEqual(["maya"]);
+    expect(await store.get("groups", { groupId: squad.squadId, itemKey: "MEMBER#user-sub-2" })).toBeTruthy();
+  });
+
+  it("still joins an existing 4-character invite code", async () => {
+    await store.put("groups", {
+      groupId: "legacy-squad",
+      itemKey: "META",
+      name: "Legacy",
+      inviteCode: "FLOW-AB23",
+      ownerId: SUB,
+      memberCount: 1,
+      createdAt: "2026-12-19T18:00:00.000Z",
+    });
+    await store.put("groups", {
+      groupId: "legacy-squad",
+      itemKey: "MEMBER#user-sub-1",
+      userId: SUB,
+      role: "owner",
+      joinedAt: "2026-12-19T18:00:00.000Z",
+    });
+    const joined = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "flow-ab23" }) }),
+      store,
+    );
+    expect(joined.statusCode).toBe(200);
+    expect(body(joined).memberCount).toBe(2);
+  });
+
+  it("locks join attempts after repeated unknown invite codes", async () => {
+    const now = () => new Date("2026-12-19T18:00:00.000Z");
+    for (let index = 0; index < 10; index += 1) {
+      const missed = await handleJoinSquad(
+        event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "FLOW-ZZZZZZZZ" }) }),
+        store,
+        now,
+      );
+      expect(missed.statusCode).toBe(404);
+    }
+    const locked = await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: "FLOW-ZZZZZZZZ" }) }),
+      store,
+      now,
+    );
+    expect(locked.statusCode).toBe(429);
   });
 
   it("returns 409 when a squad is full and 400 when a user already has 10 squads", async () => {

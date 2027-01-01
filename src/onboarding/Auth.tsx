@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import { PASSWORD_RULES, authErrorMessage, passwordPolicyError } from "../passwordPolicy";
 import styles from "./Auth.module.css";
 
 type Mode = "login" | "signup-details" | "signup-verify" | "forgot" | "forgot-code";
@@ -10,7 +11,7 @@ type Props = {
 };
 
 export default function Auth({ onExistingAccount, onNewAccount }: Props) {
-  const { login, signUp, confirmSignUp, forgotPassword, confirmPassword } = useAuth();
+  const { login, signUp, confirmSignUp, resendSignUp, forgotPassword, confirmPassword } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,8 +28,7 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
     try {
       await fn();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      setError(message);
+      setError(authErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -39,16 +39,28 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
       await login(email, password);
       onExistingAccount();
     });
-  const handleSignUp = () =>
-    run(async () => {
+  const handleSignUp = () => {
+    const problem = passwordPolicyError(password);
+    if (problem) {
+      setError(problem);
+      setNotice("");
+      return;
+    }
+    return run(async () => {
       await signUp(email, password);
       setMode("signup-verify");
     });
+  };
   const handleVerify = () =>
     run(async () => {
       await confirmSignUp(email, code);
       await login(email, password);
       onNewAccount();
+    });
+  const handleResend = () =>
+    run(async () => {
+      await resendSignUp(email);
+      setNotice("We sent a new verification code.");
     });
   const handleForgot = () =>
     run(async () => {
@@ -56,13 +68,20 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
       setMode("forgot-code");
       setNotice("If that email has an account, we sent a reset code.");
     });
-  const handleReset = () =>
-    run(async () => {
+  const handleReset = () => {
+    const problem = passwordPolicyError(newPassword);
+    if (problem) {
+      setError(problem);
+      setNotice("");
+      return;
+    }
+    return run(async () => {
       await confirmPassword(email, code, newPassword);
       setPassword(newPassword);
       setMode("login");
       setNotice("Password updated. Sign in with your new password.");
     });
+  };
 
   const title =
     mode === "login"
@@ -103,6 +122,8 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
           />
         )}
 
+        {mode === "signup-details" && <p className={styles.helper}>{PASSWORD_RULES}</p>}
+
         {(mode === "signup-verify" || mode === "forgot-code") && (
           <>
             <p className={styles.helper}>Enter the code sent to {email}</p>
@@ -125,6 +146,8 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
             onChange={(e) => setNewPassword(e.target.value)}
           />
         )}
+
+        {mode === "forgot-code" && <p className={styles.helper}>{PASSWORD_RULES}</p>}
 
         {notice && <p className={styles.helper}>{notice}</p>}
         {error && <p className={styles.error}>{error}</p>}
@@ -191,6 +214,11 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
             }}
           >
             Already have an account? Sign in
+          </button>
+        )}
+        {mode === "signup-verify" && (
+          <button className={styles.linkBtn} disabled={loading} onClick={handleResend}>
+            Resend code
           </button>
         )}
         {(mode === "forgot" || mode === "forgot-code" || mode === "signup-verify") && (

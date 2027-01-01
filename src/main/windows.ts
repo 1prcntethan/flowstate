@@ -1,7 +1,10 @@
-import { BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import path from "node:path";
+import { PRODUCTION_CSP } from "./contentSecurityPolicy";
+import { windowIconPath } from "./windowIcon";
 
 let mainWindow: BrowserWindow | null = null;
+let cspApplied = false;
 
 export function createWindow() {
   const isMac = process.platform === "darwin";
@@ -9,7 +12,7 @@ export function createWindow() {
     width: 960,
     height: 720,
     resizable: false,
-    icon: path.join(__dirname, "../public/logo512dark.ico"),
+    icon: windowIconPath(app.getAppPath(), app.isPackaged),
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 10 } }
@@ -29,6 +32,18 @@ export function createWindow() {
     e.preventDefault();
   });
 
+  if (app.isPackaged && !cspApplied) {
+    cspApplied = true;
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          "Content-Security-Policy": [PRODUCTION_CSP],
+        },
+      });
+    });
+  }
+
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
     mainWindow.webContents.openDevTools({ mode: "detach" });
@@ -37,6 +52,10 @@ export function createWindow() {
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
     );
   }
+}
+
+export function getMainWindow(): BrowserWindow | null {
+  return mainWindow;
 }
 
 export function setMiniWindow() {

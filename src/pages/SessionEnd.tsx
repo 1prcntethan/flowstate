@@ -17,6 +17,7 @@ type Props = {
   breakMinutes: number;
   todos: TodoItem[];
   trackingEnabled?: boolean;
+  endedBecauseSleep?: boolean;
   streak: number;
   saveError?: string | null;
   saving?: boolean;
@@ -38,6 +39,7 @@ export default function SessionEnd({
   breakMinutes,
   todos,
   trackingEnabled = true,
+  endedBecauseSleep = false,
   streak,
   saveError = null,
   saving = false,
@@ -51,7 +53,7 @@ export default function SessionEnd({
   const incompleteCount = todos.length - completedCount;
   const focusPoints = pointsEarned + breakPenalty;
   const untracked = !trackingEnabled;
-  const canLeave = saved && !saving && !saveError;
+  const canLeave = !saving && (saved || Boolean(saveError));
 
   const headline = noData || (focusScore === null && !untracked)
     ? "No data"
@@ -109,6 +111,9 @@ export default function SessionEnd({
 
         {/* ── Headline ── */}
         <h1 className={styles.headline}>{headline}</h1>
+        {endedBecauseSleep ? (
+          <p className={styles.subline}>Your session ended because your computer was asleep.</p>
+        ) : null}
         <p className={styles.subline}>
           {noData
             ? "No focus checks were recorded, so this session does not change your score, coins, or streak."
@@ -206,7 +211,7 @@ export default function SessionEnd({
 
         {/* ── Actions ── */}
         <button className={styles.dashBtn} onClick={() => nav("dashboard")} disabled={!canLeave}>
-          {saving ? "Saving…" : saveError ? "Save this session to continue" : "Back to dashboard"}
+          {saving ? "Saving…" : "Back to dashboard"}
         </button>
 
         <div style={{ height: 32 }} />

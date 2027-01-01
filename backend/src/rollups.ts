@@ -129,13 +129,17 @@ export function applySessionRollups(
     subjects?: string[];
     trackingEnabled?: boolean;
     noData?: boolean;
+    skipRanking?: boolean;
   },
 ): RollupState {
   const dailyRollup = pruneDailyRollup(readDailyRollup(current.dailyRollup), session.todayKey);
   const subjectDaily = pruneSubjectDaily(readSubjectDaily(current.subjectDaily), session.todayKey);
   const bucket = dailyRollup[session.todayKey] ?? { minutes: 0, sessions: 0, focusSum: 0, gradeSum: 0 };
   const scored = session.trackingEnabled !== false && session.noData !== true;
-  const rankedMinutes = session.trackingEnabled !== false ? session.durationMinutes : 0;
+  const rankedMinutes =
+    session.skipRanking === true || session.trackingEnabled === false || session.noData === true
+      ? 0
+      : session.durationMinutes;
   dailyRollup[session.todayKey] = {
     minutes: bucket.minutes + rankedMinutes,
     sessions: bucket.sessions + (scored ? 1 : 0),

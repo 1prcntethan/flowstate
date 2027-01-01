@@ -3,13 +3,20 @@ import {
   AVATAR_CONTENT_TYPE,
   AVATAR_MAX_BYTES,
   AVATAR_PUT_TTL_SECONDS,
-  avatarObjectKey,
+  avatarPendingKey,
   s3AvatarStore,
   type AvatarStore,
 } from "../avatars";
-import { badRequest, json, type ApiResult } from "../http";
+import { badRequest, json, readJson, type ApiResult } from "../http";
 import { dynamoStore, type Store } from "../store";
 import { loadProfile, requireCaller } from "./shared";
+
+function readContentLength(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const contentLength = (value as Record<string, unknown>).contentLength;
+  if (typeof contentLength !== "number" || !Number.isInteger(contentLength)) return null;
+  return contentLength;
+}
 
 export async function handleAvatarUploadUrl(
   event: ApiEvent,
@@ -17,12 +24,18 @@ export async function handleAvatarUploadUrl(
   avatars: AvatarStore = s3AvatarStore(),
   now = () => Date.now(),
 ): Promise<ApiResult> {
-  const caller = requireCaller(event, {});
+  const parsed = readJson(event);
+  if (!parsed.ok) return badRequest(parsed.error);
+  const caller = requireCaller(event, parsed.value);
   if (!("userId" in caller)) return caller;
+  const contentLength = readContentLength(parsed.value);
+  if (contentLength == null || contentLength <= 0 || contentLength > AVATAR_MAX_BYTES) {
+    return badRequest("Avatar must be at most 100 KB");
+  }
   await loadProfile(store, caller.userId);
-  const key = avatarObjectKey(caller.userId, now());
+  const key = avatarPendingKey(caller.userId, now());
   try {
-    const uploadUrl = await avatars.presignPut(key, AVATAR_PUT_TTL_SECONDS);
+    const uploadUrl = await avatars.presignPut(key, contentLength, AVATAR_PUT_TTL_SECONDS);
     return json(200, {
       uploadUrl,
       key,

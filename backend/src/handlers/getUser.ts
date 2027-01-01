@@ -18,6 +18,8 @@ export async function handleGetUser(event: ApiEvent, store: Store, avatars: Avat
 
   const targetId = await resolveUsername(store, username);
   if (!targetId) return notFound("User not found");
+  const blockedYou = await store.get(tableNames().blocks, { blockerId: targetId, blockedId: caller.userId });
+  if (blockedYou && targetId !== caller.userId) return notFound("User not found");
   const item = await store.get(tableNames().users, { userId: targetId });
   if (!item) return notFound("User not found");
   const profile = asProfile(targetId, item);
@@ -37,6 +39,7 @@ export async function handleGetUser(event: ApiEvent, store: Store, avatars: Avat
     isFollowing: Boolean(follow),
     followsYou: Boolean(followsYou) && targetId !== caller.userId,
     isSelf: targetId === caller.userId,
+    isBlocked: Boolean(await store.get(tableNames().blocks, { blockerId: caller.userId, blockedId: targetId })),
     dailyRollup: rollups.dailyRollup,
     recentSubjects: rollups.recentSubjects,
     subjectMinutes: rollups.subjectMinutes,

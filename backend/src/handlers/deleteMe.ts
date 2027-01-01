@@ -81,6 +81,51 @@ export async function handleDeleteMe(
     if (typeof row.followerId === "string") await dropFollow(store, row.followerId, caller.userId);
   }
 
+  const blocks = await store.queryBlocks(tables.blocks, caller.userId);
+  for (const row of blocks) {
+    if (typeof row.blockedId !== "string") continue;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.blocks,
+        key: { blockerId: caller.userId, blockedId: row.blockedId },
+      },
+    ]);
+  }
+  const blockedBy = await store.queryBlocked(tables.blocks, caller.userId);
+  for (const row of blockedBy) {
+    if (typeof row.blockerId !== "string") continue;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.blocks,
+        key: { blockerId: row.blockerId, blockedId: caller.userId },
+      },
+    ]);
+  }
+  const reports = await store.queryReports(tables.reports, caller.userId);
+  for (const row of reports) {
+    if (typeof row.reportKey !== "string") continue;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.reports,
+        key: { reporterId: caller.userId, reportKey: row.reportKey },
+      },
+    ]);
+  }
+  const reportsAbout = await store.queryReportsAbout(tables.reports, caller.userId);
+  for (const row of reportsAbout) {
+    if (typeof row.reporterId !== "string" || typeof row.reportKey !== "string") continue;
+    await store.transact([
+      {
+        kind: "delete",
+        table: tables.reports,
+        key: { reporterId: row.reporterId, reportKey: row.reportKey },
+      },
+    ]);
+  }
+
   const memberships = await store.queryUserGroups(tables.groups, caller.userId);
   for (const row of memberships) {
     const squadId = typeof row.groupId === "string" ? row.groupId : "";
@@ -119,6 +164,11 @@ export async function handleDeleteMe(
     } catch {
       // Best-effort object cleanup; the account row still goes away.
     }
+  }
+  try {
+    await avatars.deletePrefix(`pending/${caller.userId}/`);
+  } catch {
+    // Best-effort cleanup of unconfirmed uploads; lifecycle still expires them.
   }
 
   try {

@@ -207,7 +207,7 @@ export function normalizeSession(
   const endedMs = Date.parse(endedAt);
   const nowMs = now.getTime();
   if (endedMs > nowMs + 15 * 60_000) return { ok: false, error: "endedAt is too far in the future" };
-  if (startedMs < nowMs - 36 * 60 * 60_000) return { ok: false, error: "startedAt is too far in the past" };
+  if (startedMs < nowMs - 14 * 24 * 60 * 60_000) return { ok: false, error: "startedAt is too far in the past" };
   const elapsedMinutes = (endedMs - startedMs) / 60_000;
   if (elapsedMinutes > 1440 + 2) return { ok: false, error: "session is longer than 24 hours" };
   if (session.durationMinutes > elapsedMinutes + 2) {
@@ -225,16 +225,46 @@ export function normalizeSession(
   return { ok: true, session };
 }
 
+export const SESSION_RANK_WINDOW_MS = 36 * 60 * 60_000;
+
+export function sessionIsLate(startedAt: string, now: Date): boolean {
+  const startedMs = Date.parse(startedAt);
+  return Number.isFinite(startedMs) && startedMs < now.getTime() - SESSION_RANK_WINDOW_MS;
+}
+
+export function rankingMinutes(
+  session: { trackingEnabled: boolean; noData: boolean; durationMinutes: number },
+  skipRanking = false,
+): number {
+  if (skipRanking || !session.trackingEnabled || session.noData) return 0;
+  return session.durationMinutes;
+}
+
+export function overlapsInterval(
+  startedAt: string,
+  endedAt: string,
+  otherStart: unknown,
+  otherEnd: unknown,
+): boolean {
+  if (typeof otherStart !== "string" || typeof otherEnd !== "string") return false;
+  const start = Date.parse(startedAt);
+  const end = Date.parse(endedAt);
+  const otherStartMs = Date.parse(otherStart);
+  const otherEndMs = Date.parse(otherEnd);
+  if ([start, end, otherStartMs, otherEndMs].some((value) => Number.isNaN(value))) return false;
+  return start < otherEndMs && otherStartMs < end;
+}
+
 export function applySession(profile: {
   coins: number;
   todayKey: string;
   todayMinutes: number;
   weekKey: string;
   weekMinutes: number;
-}, session: SessionInput): { ok: true; coins: number; todayMinutes: number; weekMinutes: number } | { ok: false; error: string } {
+}, session: SessionInput & { skipRanking?: boolean }): { ok: true; coins: number; todayMinutes: number; weekMinutes: number } | { ok: false; error: string } {
   const coins = profile.coins + session.coinsDelta;
   if (coins < 0) return { ok: false, error: "coinsDelta would make coins negative" };
-  const rankedMinutes = session.trackingEnabled ? session.durationMinutes : 0;
+  const rankedMinutes = rankingMinutes(session, session.skipRanking === true);
   return {
     ok: true,
     coins,

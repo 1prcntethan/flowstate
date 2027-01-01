@@ -18,6 +18,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<{ userSub: string }>;
   confirmSignUp: (email: string, code: string) => Promise<void>;
+  resendSignUp: (email: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   confirmPassword: (email: string, code: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -126,6 +127,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsCompletingSignup(true);
   };
 
+  const resendSignUp = (email: string) => window.electronAPI.resendSignUp(email);
+
   const forgotPassword = (email: string) => window.electronAPI.forgotPassword(email);
 
   const confirmPassword = (email: string, code: string, password: string) =>
@@ -219,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         signUp,
         confirmSignUp,
+        resendSignUp,
         forgotPassword,
         confirmPassword,
         signOut,

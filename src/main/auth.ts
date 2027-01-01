@@ -124,6 +124,19 @@ export function confirmSignUp(email: string, code: string) {
   });
 }
 
+export function resendSignUp(email: string) {
+  const user = new CognitoUser({
+    Username: normalizeEmail(email),
+    Pool: pool(),
+  });
+  return new Promise<void>((resolve, reject) => {
+    user.resendConfirmationCode((err) => {
+      if (err) reject(err.message);
+      else resolve();
+    });
+  });
+}
+
 export function signIn(email: string, password: string) {
   const normalized = normalizeEmail(email);
   const user = new CognitoUser({ Username: normalized, Pool: pool() });
@@ -145,6 +158,10 @@ export function signIn(email: string, password: string) {
       onFailure: (err) => reject(err.message),
     });
   });
+}
+
+export function storedEmail(): string | null {
+  return loadTokens()?.username ?? null;
 }
 
 export async function getSession() {

@@ -1,4 +1,12 @@
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const AVATAR_CONTENT_TYPE = "image/webp";
@@ -12,22 +20,39 @@ export type AvatarHead = {
 };
 
 export interface AvatarStore {
-  presignPut(key: string, expiresIn?: number): Promise<string>;
+  presignPut(key: string, contentLength: number, expiresIn?: number): Promise<string>;
   presignGet(key: string, expiresIn?: number): Promise<string>;
   head(key: string): Promise<AvatarHead | null>;
+  copy(fromKey: string, toKey: string): Promise<void>;
   delete(key: string): Promise<void>;
+  deletePrefix(prefix: string): Promise<void>;
 }
 
 const KEY_PATTERN = /^avatars\/[A-Za-z0-9._:-]+\/\d+\.webp$/;
+const PENDING_KEY_PATTERN = /^pending\/[A-Za-z0-9._:-]+\/\d+\.webp$/;
 
 export function avatarObjectKey(userId: string, timestamp = Date.now()): string {
   return `avatars/${userId}/${timestamp}.webp`;
+}
+
+export function avatarPendingKey(userId: string, timestamp = Date.now()): string {
+  return `pending/${userId}/${timestamp}.webp`;
+}
+
+export function confirmedAvatarKey(pendingKey: string): string {
+  return pendingKey.replace(/^pending\//, "avatars/");
 }
 
 export function ownsAvatarKey(userId: string, key: unknown): key is string {
   if (typeof key !== "string") return false;
   if (!KEY_PATTERN.test(key)) return false;
   return key.startsWith(`avatars/${userId}/`);
+}
+
+export function ownsPendingAvatarKey(userId: string, key: unknown): key is string {
+  if (typeof key !== "string") return false;
+  if (!PENDING_KEY_PATTERN.test(key)) return false;
+  return key.startsWith(`pending/${userId}/`);
 }
 
 export function readAvatarKey(value: unknown): string | null {
@@ -53,7 +78,13 @@ class UnconfiguredAvatarStore implements AvatarStore {
   async head(): Promise<AvatarHead | null> {
     return null;
   }
+  async copy(): Promise<void> {
+    throw new Error("Avatar storage is not configured");
+  }
   async delete(): Promise<void> {
+    return;
+  }
+  async deletePrefix(): Promise<void> {
     return;
   }
 }
@@ -62,15 +93,16 @@ export function s3AvatarStore(bucket = process.env.AVATARS_BUCKET ?? ""): Avatar
   if (!bucket) return new UnconfiguredAvatarStore();
   const client = new S3Client({});
   return {
-    async presignPut(key, expiresIn = AVATAR_PUT_TTL_SECONDS) {
+    async presignPut(key, contentLength, expiresIn = AVATAR_PUT_TTL_SECONDS) {
       return getSignedUrl(
         client,
         new PutObjectCommand({
           Bucket: bucket,
           Key: key,
           ContentType: AVATAR_CONTENT_TYPE,
+          ContentLength: contentLength,
         }),
-        { expiresIn },
+        { expiresIn, signableHeaders: new Set(["content-type"]) },
       );
     },
     async presignGet(key, expiresIn = AVATAR_GET_TTL_SECONDS) {
@@ -87,8 +119,35 @@ export function s3AvatarStore(bucket = process.env.AVATARS_BUCKET ?? ""): Avatar
         return null;
       }
     },
+    async copy(fromKey, toKey) {
+      await client.send(
+        new CopyObjectCommand({
+          Bucket: bucket,
+          CopySource: `${bucket}/${fromKey}`,
+          Key: toKey,
+          ContentType: AVATAR_CONTENT_TYPE,
+          MetadataDirective: "REPLACE",
+        }),
+      );
+    },
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
+    async deletePrefix(prefix) {
+      let token: string | undefined;
+      do {
+        const listed = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: prefix,
+            ContinuationToken: token,
+          }),
+        );
+        for (const object of listed.Contents ?? []) {
+          if (object.Key) await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+        }
+        token = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+      } while (token);
     },
   };
 }

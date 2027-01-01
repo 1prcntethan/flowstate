@@ -9,12 +9,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
     allowed?: string[];
   }) => ipcRenderer.invoke("session:start", payload),
   endSession: (sessionId: string) => ipcRenderer.invoke("session:end", sessionId),
+  checkpointSession: (payload: Record<string, unknown>) => ipcRenderer.invoke("session:checkpoint", payload),
   setMiniMode: () => ipcRenderer.invoke("window:mini"),
   setExpandMode: () => ipcRenderer.invoke("window:expand"),
   signUp: (email: string, password: string) =>
     ipcRenderer.invoke("auth:signUp", { email, password }),
   confirmSignUp: (email: string, code: string) =>
     ipcRenderer.invoke("auth:confirmSignUp", { email, code }),
+  resendSignUp: (email: string) => ipcRenderer.invoke("auth:resendSignUp", email),
   signIn: (email: string, password: string) =>
     ipcRenderer.invoke("auth:signIn", { email, password }),
   getSession: () => ipcRenderer.invoke("auth:getSession"),
@@ -49,6 +51,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getPublicProfile: (username: string) => ipcRenderer.invoke("api:getPublicProfile", username),
   followUser: (username: string) => ipcRenderer.invoke("api:followUser", username),
   unfollowUser: (username: string) => ipcRenderer.invoke("api:unfollowUser", username),
+  reportUser: (payload: { username: string; reason: string; note?: string; squadId?: string }) =>
+    ipcRenderer.invoke("api:reportUser", payload),
+  blockUser: (username: string) => ipcRenderer.invoke("api:blockUser", username),
+  unblockUser: (username: string) => ipcRenderer.invoke("api:unblockUser", username),
   getFollowingLeaderboard: () => ipcRenderer.invoke("api:getFollowingLeaderboard"),
   getFollowersLeaderboard: () => ipcRenderer.invoke("api:getFollowersLeaderboard"),
   createSquad: (name: string) => ipcRenderer.invoke("api:createSquad", name),
@@ -64,6 +70,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("settings:setAllowedApps", apps),
   getSidecarStatus: () => ipcRenderer.invoke("sidecar:getStatus"),
   retrySidecar: () => ipcRenderer.invoke("sidecar:retry"),
+  onSessionPower: (callback: (event: unknown) => void) => {
+    const listener = (_event: unknown, payload: unknown) => callback(payload);
+    ipcRenderer.on("session:power", listener);
+    return () => ipcRenderer.removeListener("session:power", listener);
+  },
   onSidecarStatus: (callback: (status: unknown) => void) => {
     const listener = (_event: unknown, status: unknown) => callback(status);
     ipcRenderer.on("sidecar:status", listener);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSingleFlight, isSkipped } from "../src/checkFlight";
+import { createSingleFlight, isSidecarUnavailable, isSkipped } from "../src/checkFlight";
 import { CLASSIFY_TIMEOUT_MS, SESSION_TIMEOUT_MS } from "../src/scoring";
 
 describe("single-flight checks", () => {
@@ -18,6 +18,12 @@ describe("single-flight checks", () => {
     release();
     await expect(first).resolves.toBe("done");
     await expect(flight(async () => "next")).resolves.toBe("next");
+  });
+
+  it("treats a down sidecar as unavailable and not as a check", () => {
+    expect(isSidecarUnavailable({ unavailable: true })).toBe(true);
+    expect(isSidecarUnavailable({ skipped: true })).toBe(false);
+    expect(isSidecarUnavailable({ label: "ambiguous" })).toBe(false);
   });
 
   it("keeps the classify timeout longer than one OCR cap", () => {

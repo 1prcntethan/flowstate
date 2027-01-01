@@ -49,6 +49,10 @@ export async function handleDeleteSessions(event: ApiEvent, store: Store): Promi
     weekKey: "",
     weekMinutes: 0,
     lastStudiedAt: null,
+    lastSessionId: null,
+    lastClientSessionId: null,
+    lastRankedStartedAt: null,
+    lastRankedEndedAt: null,
     ...emptyRollups(),
   };
   await store.update(tableNames().users, { userId: caller.userId }, reset);

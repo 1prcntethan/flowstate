@@ -176,7 +176,7 @@ describe("api client", () => {
         text: async () =>
           JSON.stringify({
             uploadUrl: "https://avatars.example/put",
-            key: "avatars/user-sub-1/1.webp",
+            key: "pending/user-sub-1/1.webp",
             contentType: "image/webp",
             maxBytes: 102400,
           }),
@@ -196,7 +196,7 @@ describe("api client", () => {
     expect(result.ok).toBe(true);
     const presign = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(presign[0]).toContain("/me/avatar-upload-url");
-    expect(presign[1].body).toBeUndefined();
+    expect(JSON.parse(String(presign[1].body))).toEqual({ contentLength: 32 });
     const put = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(put[0]).toBe("https://avatars.example/put");
     expect(put[1].method).toBe("PUT");
@@ -204,7 +204,7 @@ describe("api client", () => {
     expect(put[1].headers).not.toHaveProperty("Authorization");
     const confirm = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(confirm[0]).toContain("/me/avatar/confirm");
-    expect(JSON.parse(String(confirm[1].body))).toEqual({ key: "avatars/user-sub-1/1.webp" });
+    expect(JSON.parse(String(confirm[1].body))).toEqual({ key: "pending/user-sub-1/1.webp" });
     expect(JSON.stringify(confirm[1].body)).not.toContain("image");
   });
 

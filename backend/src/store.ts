@@ -46,6 +46,10 @@ export interface Store {
   queryUserGroups(table: string, userId: string): Promise<Item[]>;
   queryGroupItems(table: string, groupId: string, prefix?: string): Promise<Item[]>;
   queryInvite(table: string, inviteCode: string): Promise<Item | undefined>;
+  queryBlocks(table: string, blockerId: string): Promise<Item[]>;
+  queryBlocked(table: string, blockedId: string): Promise<Item[]>;
+  queryReports(table: string, reporterId: string): Promise<Item[]>;
+  queryReportsAbout(table: string, targetUserId: string): Promise<Item[]>;
   batchGet(table: string, keys: Item[]): Promise<Item[]>;
   transact(items: TransactItem[]): Promise<void>;
 }
@@ -64,6 +68,8 @@ export function tableNames() {
     sessions: process.env.SESSIONS_TABLE ?? "",
     follows: process.env.FOLLOWS_TABLE ?? "",
     groups: process.env.GROUPS_TABLE ?? "",
+    blocks: process.env.BLOCKS_TABLE ?? "",
+    reports: process.env.REPORTS_TABLE ?? "",
   };
 }
 
@@ -166,6 +172,36 @@ export function dynamoStore(): Store {
         TableName: table,
         KeyConditionExpression: condition,
         ExpressionAttributeValues: values,
+      });
+    },
+    async queryBlocks(table, blockerId) {
+      return queryAll(doc, {
+        TableName: table,
+        KeyConditionExpression: "blockerId = :b",
+        ExpressionAttributeValues: { ":b": blockerId },
+      });
+    },
+    async queryBlocked(table, blockedId) {
+      return queryAll(doc, {
+        TableName: table,
+        IndexName: "blockedId-index",
+        KeyConditionExpression: "blockedId = :b",
+        ExpressionAttributeValues: { ":b": blockedId },
+      });
+    },
+    async queryReports(table, reporterId) {
+      return queryAll(doc, {
+        TableName: table,
+        KeyConditionExpression: "reporterId = :r",
+        ExpressionAttributeValues: { ":r": reporterId },
+      });
+    },
+    async queryReportsAbout(table, targetUserId) {
+      return queryAll(doc, {
+        TableName: table,
+        IndexName: "targetUserId-index",
+        KeyConditionExpression: "targetUserId = :t",
+        ExpressionAttributeValues: { ":t": targetUserId },
       });
     },
     async queryInvite(table, inviteCode) {

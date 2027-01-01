@@ -3,6 +3,7 @@ import { s3AvatarStore, signedAvatarUrl, type AvatarStore } from "../avatars";
 import { badRequest, forbidden, json, notFound, type ApiResult } from "../http";
 import { leaderboardRow, loadProfiles, memberKey, readPeriodKeys, sortLeaderboard } from "../social";
 import { dynamoStore, tableNames, type Store } from "../store";
+import { blockedUserIds } from "./blockUser";
 import { requireCaller } from "./shared";
 
 export async function handleSquadLeaderboard(
@@ -24,9 +25,10 @@ export async function handleSquadLeaderboard(
   if (!membership) return forbidden("You are not a member of this squad");
 
   const members = await store.queryGroupItems(tables.groups, squadId, "MEMBER#");
+  const hidden = await blockedUserIds(store, caller.userId);
   const profiles = await loadProfiles(
     store,
-    members.map((row) => String(row.userId)),
+    members.map((row) => String(row.userId)).filter((userId) => userId === caller.userId || !hidden.has(userId)),
   );
   const rows = sortLeaderboard(
     await Promise.all(

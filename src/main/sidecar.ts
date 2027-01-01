@@ -11,11 +11,11 @@ import {
   parseHealthBody,
   packagedSidecarCandidates,
   parseReadyLine,
-  pythonLaunchCandidates,
+  probePythonVersion,
+  probedPythonCandidates,
   resolveSidecarLaunch,
   safeSidecarLine,
   sidecarEnv,
-  type PythonCandidate,
   type SidecarStatus,
 } from "./sidecarLifecycle";
 import { sendToRenderers } from "./statusBus";
@@ -49,53 +49,6 @@ function resourcesDir(): string | undefined {
   if (app.isPackaged) return process.resourcesPath;
   const dev = path.join(app.getAppPath(), "resources");
   return fs.existsSync(dev) ? dev : undefined;
-}
-
-function probeVersion(command: string, args: string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value: string | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    let proc: ChildProcess;
-    try {
-      proc = spawn(
-        command,
-        [...args, "-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"],
-        { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] },
-      );
-    } catch {
-      finish(null);
-      return;
-    }
-    let out = "";
-    proc.stdout?.on("data", (chunk: Buffer) => {
-      out += chunk.toString("utf8");
-    });
-    proc.on("error", () => finish(null));
-    proc.on("exit", () => {
-      const version = out.trim();
-      finish(/^\d+\.\d+$/.test(version) ? version : null);
-    });
-    setTimeout(() => {
-      try {
-        proc.kill();
-      } catch {
-        // probe already finished
-      }
-      finish(null);
-    }, 4000).unref();
-  });
-}
-
-async function probedCandidates(): Promise<PythonCandidate[]> {
-  const found: PythonCandidate[] = [];
-  for (const candidate of pythonLaunchCandidates(process.platform)) {
-    found.push({ ...candidate, version: await probeVersion(candidate.command, candidate.args) });
-  }
-  return found;
 }
 
 export async function startPythonSidecar(): Promise<void> {
@@ -133,7 +86,7 @@ export function stopPythonSidecarSync(): void {
 async function launch(): Promise<void> {
   const gen = ++generation;
   const override = process.env.FLOWSTATE_PYTHON?.trim() || null;
-  const overrideVersion = override ? await probeVersion(override, []) : null;
+  const overrideVersion = override ? await probePythonVersion(override, []) : null;
   const packaged =
     packagedSidecarCandidates(process.resourcesPath, process.platform).find((file) =>
       fs.existsSync(file),
@@ -144,7 +97,7 @@ async function launch(): Promise<void> {
     scriptPath: scriptPath(),
     pythonOverride: override,
     overrideVersion,
-    probed: override ? [] : await probedCandidates(),
+    probed: override ? [] : await probedPythonCandidates(process.platform),
   });
   if ("error" in spec) {
     supervisor.markError(spec.error);
@@ -182,7 +135,7 @@ async function launch(): Promise<void> {
     buffer = lines.pop() ?? "";
     for (const line of lines) {
       const safe = safeSidecarLine(line, token);
-      if (safe) console.log(safe);
+      if (safe && !app.isPackaged) console.log(safe);
       if (sawReady) continue;
       const ready = parseReadyLine(line);
       if (!ready) continue;

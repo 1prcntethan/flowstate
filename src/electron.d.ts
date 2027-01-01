@@ -7,6 +7,7 @@ declare interface Window {
       allowed?: string[];
     }) => Promise<{ ok: boolean; expansion: "off" }>;
     endSession: (sessionId: string) => Promise<{ ok: boolean }>;
+    checkpointSession: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
     classify: (payload: {
       subjects: string[];
       todos: { text: string }[];
@@ -14,6 +15,7 @@ declare interface Window {
       away?: boolean;
     }) => Promise<
       | { skipped: true }
+      | { unavailable: true }
       | {
           label: "on_task" | "off_task" | "ambiguous";
           confidence: number;
@@ -38,6 +40,9 @@ declare interface Window {
       port: number | null;
       embedder: "ready" | "missing" | "checksum" | "unknown";
     }>;
+    onSessionPower: (
+      callback: (event: { action: "pause" | "continue" | "checkpoint" | "end-sleep"; endedAt?: string }) => void,
+    ) => () => void;
     onSidecarStatus: (
       callback: (status: {
         state: "stopped" | "starting" | "ready" | "restarting" | "error";
@@ -50,6 +55,7 @@ declare interface Window {
     setExpandMode: () => Promise<void>;
     signUp: (email: string, password: string) => Promise<{ userSub: string }>;
     confirmSignUp: (email: string, code: string) => Promise<any>;
+    resendSignUp: (email: string) => Promise<void>;
     signIn: (email: string, password: string) => Promise<{ email: string }>;
     getSession: () => Promise<{ email: string; sub: string; hasSession: boolean } | null>;
     signOut: () => Promise<void>;
@@ -102,6 +108,18 @@ declare interface Window {
     unfollowUser: (
       username: string,
     ) => Promise<{ ok: boolean; result?: { username: string; following: boolean }; error?: string }>;
+    reportUser: (payload: {
+      username: string;
+      reason: string;
+      note?: string;
+      squadId?: string;
+    }) => Promise<{ ok: boolean; result?: { reported: boolean }; error?: string }>;
+    blockUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; blocked: boolean }; error?: string }>;
+    unblockUser: (
+      username: string,
+    ) => Promise<{ ok: boolean; result?: { username: string; blocked: boolean }; error?: string }>;
     getFollowingLeaderboard: () => Promise<{
       ok: boolean;
       entries: Array<{
