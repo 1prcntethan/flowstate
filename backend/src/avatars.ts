@@ -20,7 +20,7 @@ export type AvatarHead = {
 };
 
 export interface AvatarStore {
-  presignPut(key: string, contentLength: number, expiresIn?: number): Promise<string>;
+  presignPut(key: string, contentLength: number | null, expiresIn?: number): Promise<string>;
   presignGet(key: string, expiresIn?: number): Promise<string>;
   head(key: string): Promise<AvatarHead | null>;
   copy(fromKey: string, toKey: string): Promise<void>;
@@ -47,6 +47,10 @@ export function ownsAvatarKey(userId: string, key: unknown): key is string {
   if (typeof key !== "string") return false;
   if (!KEY_PATTERN.test(key)) return false;
   return key.startsWith(`avatars/${userId}/`);
+}
+
+export function avatarPutSignableHeaders(bindLength: boolean): Set<string> {
+  return bindLength ? new Set(["content-type", "content-length"]) : new Set(["content-type"]);
 }
 
 export function ownsPendingAvatarKey(userId: string, key: unknown): key is string {
@@ -94,15 +98,16 @@ export function s3AvatarStore(bucket = process.env.AVATARS_BUCKET ?? ""): Avatar
   const client = new S3Client({});
   return {
     async presignPut(key, contentLength, expiresIn = AVATAR_PUT_TTL_SECONDS) {
+      const bindLength = typeof contentLength === "number";
       return getSignedUrl(
         client,
         new PutObjectCommand({
           Bucket: bucket,
           Key: key,
           ContentType: AVATAR_CONTENT_TYPE,
-          ContentLength: contentLength,
+          ...(bindLength ? { ContentLength: contentLength } : {}),
         }),
-        { expiresIn, signableHeaders: new Set(["content-type"]) },
+        { expiresIn, signableHeaders: avatarPutSignableHeaders(bindLength) },
       );
     },
     async presignGet(key, expiresIn = AVATAR_GET_TTL_SECONDS) {

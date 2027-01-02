@@ -39,6 +39,7 @@ import bannerStyles from "../components/ModelStatusBanner.module.css";
 import FocusWave from "../components/FocusWave";
 import { waveMoodFromFocus } from "../focusWave";
 import { SESSION_START_TIMING, takeSessionStartMotion } from "../sessionStart";
+import { powerActionPausesClock } from "../sessionPower";
 import motion from "./SessionStartMotion.module.css";
 
 type CaptureLabel = CheckLabel;
@@ -577,8 +578,9 @@ export default function ActiveSession({ config, onEnd }: Props) {
   useEffect(() => {
     const stop = window.electronAPI.onSessionPower((event) => {
       if (endedRef.current) return;
-      if (event.action === "pause" || event.action === "checkpoint") {
+      if (event.action === "checkpoint" || event.action === "pause") {
         checkpointNowRef.current();
+        if (!powerActionPausesClock(event.action)) return;
         setClockPaused(true);
         clockPausedRef.current = true;
         return;

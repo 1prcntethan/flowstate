@@ -151,6 +151,42 @@ describe("public profiles and follows", () => {
       note: "Repeated invites",
     });
 
+    const created = await handleCreateSquad(event({ body: JSON.stringify({ name: "Night Owls" }) }), store);
+    const squadId = String(body(created).squadId);
+    await handleJoinSquad(
+      event({ sub: "user-sub-2", body: JSON.stringify({ inviteCode: body(created).inviteCode }) }),
+      store,
+    );
+    await seedUser(store, "user-sub-3", "zoe");
+    await handleJoinSquad(
+      event({ sub: "user-sub-3", body: JSON.stringify({ inviteCode: body(created).inviteCode }) }),
+      store,
+    );
+
+    const outsider = await handleReportUser(
+      event({ sub: "user-sub-4", body: JSON.stringify({ username: "maya", reason: "spam", squadId }) }),
+      store,
+    );
+    expect(outsider.statusCode).toBe(403);
+
+    const firstSquad = await handleReportUser(
+      event({ body: JSON.stringify({ username: "maya", reason: "harassment", squadId }) }),
+      store,
+    );
+    expect(firstSquad.statusCode).toBe(200);
+    const secondSquad = await handleReportUser(
+      event({ body: JSON.stringify({ username: "zoe", reason: "spam", squadId }) }),
+      store,
+    );
+    expect(secondSquad.statusCode).toBe(200);
+    expect(body(secondSquad).duplicate).toBeUndefined();
+    expect(
+      await store.get("reports", { reporterId: SUB, reportKey: `SQUAD#${squadId}#USER#user-sub-2` }),
+    ).toMatchObject({ targetUserId: "user-sub-2", squadId });
+    expect(
+      await store.get("reports", { reporterId: SUB, reportKey: `SQUAD#${squadId}#USER#user-sub-3` }),
+    ).toMatchObject({ targetUserId: "user-sub-3", squadId });
+
     const blocked = await handleBlockUser(event({ pathParameters: { username: "maya" } }), store);
     expect(blocked.statusCode).toBe(200);
     expect(await store.get("follows", { followerId: SUB, followeeId: "user-sub-2" })).toBeUndefined();

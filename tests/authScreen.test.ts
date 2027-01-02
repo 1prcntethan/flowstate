@@ -7,6 +7,7 @@ vi.mock("../src/auth/AuthContext", () => ({
     login: async () => undefined,
     signUp: async () => ({ userSub: "sub" }),
     confirmSignUp: async () => undefined,
+    beginCompletingSignup: () => undefined,
     resendSignUp: async () => undefined,
     forgotPassword: async () => undefined,
     confirmPassword: async () => undefined,

@@ -1,4 +1,9 @@
-import { PENDING_SESSION_MAX_AGE_MS, sessionDraftPayload, writePendingSession } from "./pendingSession";
+import {
+  PENDING_SESSION_MAX_AGE_MS,
+  clearPendingSessionsForUser,
+  sessionDraftPayload,
+  writePendingSession,
+} from "./pendingSession";
 
 export const ACTIVE_SESSION_KEY = "activeSessionCheckpoint";
 
@@ -61,6 +66,11 @@ export function writeActiveSessionCheckpoint(
     payload: { ...draft, endedAt: checkpointedAt },
   });
   writeCheckpoints(target, next);
+}
+
+export function clearLocalSessionDraftsForUser(userId: string, target: CheckpointStore): void {
+  clearPendingSessionsForUser(userId, target);
+  clearActiveSessionCheckpoint(target, userId);
 }
 
 export function clearActiveSessionCheckpoint(target: CheckpointStore, userId?: string): void {

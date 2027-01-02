@@ -3,6 +3,7 @@ import {
   SLEEP_END_MS,
   applyPowerEvent,
   initialPowerHold,
+  powerActionPausesClock,
   sessionClockPaused,
 } from "../src/sessionPower";
 
@@ -25,6 +26,12 @@ describe("session power hold", () => {
     const again = applyPowerEvent(initialPowerHold(), { type: "suspend", atMs: 5_000 });
     const long = applyPowerEvent(again.hold, { type: "resume", atMs: 5_000 + SLEEP_END_MS });
     expect(long.action).toEqual({ type: "end-sleep", endedAtMs: 5_000 });
+  });
+
+  it("checkpoints a shutdown without pausing the session clock", () => {
+    expect(powerActionPausesClock("checkpoint")).toBe(false);
+    expect(powerActionPausesClock("pause")).toBe(true);
+    expect(powerActionPausesClock("continue")).toBe(false);
   });
 
   it("stays paused when sleep ends while the screen is still locked", () => {

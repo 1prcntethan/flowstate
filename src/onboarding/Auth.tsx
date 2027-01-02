@@ -11,7 +11,7 @@ type Props = {
 };
 
 export default function Auth({ onExistingAccount, onNewAccount }: Props) {
-  const { login, signUp, confirmSignUp, resendSignUp, forgotPassword, confirmPassword } = useAuth();
+  const { login, signUp, confirmSignUp, beginCompletingSignup, resendSignUp, forgotPassword, confirmPassword } = useAuth();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,6 +55,7 @@ export default function Auth({ onExistingAccount, onNewAccount }: Props) {
     run(async () => {
       await confirmSignUp(email, code);
       await login(email, password);
+      beginCompletingSignup();
       onNewAccount();
     });
   const handleResend = () =>

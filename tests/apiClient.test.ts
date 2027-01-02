@@ -201,6 +201,7 @@ describe("api client", () => {
     expect(put[0]).toBe("https://avatars.example/put");
     expect(put[1].method).toBe("PUT");
     expect((put[1].headers as Record<string, string>)["Content-Type"]).toBe("image/webp");
+    expect((put[1].headers as Record<string, string>)["Content-Length"]).toBe("32");
     expect(put[1].headers).not.toHaveProperty("Authorization");
     const confirm = fetchMock.mock.calls[2] as [string, RequestInit];
     expect(confirm[0]).toContain("/me/avatar/confirm");
