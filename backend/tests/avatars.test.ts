@@ -3,6 +3,7 @@ import type { ApiEvent } from "../src/auth";
 import {
   avatarObjectKey,
   avatarPendingKey,
+  avatarPutSignableHeaders,
   confirmedAvatarKey,
   ownsAvatarKey,
   ownsPendingAvatarKey,
@@ -76,6 +77,8 @@ describe("avatar key helpers", () => {
     expect(ownsPendingAvatarKey(OTHER, pending)).toBe(false);
     expect(ownsPendingAvatarKey(SUB, key)).toBe(false);
     expect(confirmedAvatarKey(pending)).toBe(key);
+    expect([...avatarPutSignableHeaders(true)].sort()).toEqual(["content-length", "content-type"]);
+    expect([...avatarPutSignableHeaders(false)]).toEqual(["content-type"]);
   });
 });
 
@@ -118,10 +121,25 @@ describe("avatar upload, confirm, and delete", () => {
     expect(String(body(result).uploadUrl)).toContain("bytes=80");
   });
 
-  it("rejects an upload URL when the declared size is missing or over 100 KB", async () => {
-    const missing = await handleAvatarUploadUrl(event(), store, avatars);
-    expect(missing.statusCode).toBe(400);
-    expect(body(missing).error).toBe("Avatar must be at most 100 KB");
+  it("still issues a pending upload URL when an older client omits contentLength", async () => {
+    const result = await handleAvatarUploadUrl(event(), store, avatars, () => 1_700_000_000_000);
+    expect(result.statusCode).toBe(200);
+    expect(body(result)).toMatchObject({
+      key: `pending/${SUB}/1700000000000.webp`,
+      contentType: "image/webp",
+      maxBytes: 102400,
+    });
+    expect(String(body(result).uploadUrl)).toContain("bytes=any");
+  });
+
+  it("rejects an upload URL when the declared size is invalid or over 100 KB", async () => {
+    const invalid = await handleAvatarUploadUrl(
+      event({ body: JSON.stringify({ contentLength: "80" }) }),
+      store,
+      avatars,
+    );
+    expect(invalid.statusCode).toBe(400);
+    expect(body(invalid).error).toBe("Avatar must be at most 100 KB");
 
     const big = await handleAvatarUploadUrl(
       event({ body: JSON.stringify({ contentLength: 102401 }) }),
@@ -130,6 +148,22 @@ describe("avatar upload, confirm, and delete", () => {
     );
     expect(big.statusCode).toBe(400);
     expect(body(big).error).toBe("Avatar must be at most 100 KB");
+  });
+
+  it("confirms a legacy avatars/ key after the same size and type checks", async () => {
+    const key = avatarObjectKey(SUB, 61);
+    avatars.put(key, "image/webp", webpBytes(80));
+    const result = await handleConfirmAvatar(event({ body: JSON.stringify({ key }) }), store, avatars);
+    expect(result.statusCode).toBe(200);
+    expect(body(result).avatarKey).toBe(key);
+    expect((await store.get("users", { userId: SUB }))?.avatarKey).toBe(key);
+    expect(avatars.objects.has(key)).toBe(true);
+
+    const other = avatarObjectKey(OTHER, 62);
+    avatars.put(other, "image/webp", webpBytes(80));
+    const stolen = await handleConfirmAvatar(event({ body: JSON.stringify({ key: other }) }), store, avatars);
+    expect(stolen.statusCode).toBe(400);
+    expect(avatars.objects.has(other)).toBe(true);
   });
 
   it("rejects confirm when the key belongs to another user", async () => {

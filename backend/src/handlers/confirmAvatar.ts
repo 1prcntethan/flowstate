@@ -3,6 +3,7 @@ import {
   AVATAR_CONTENT_TYPE,
   AVATAR_MAX_BYTES,
   confirmedAvatarKey,
+  ownsAvatarKey,
   ownsPendingAvatarKey,
   s3AvatarStore,
   signedAvatarUrl,
@@ -33,30 +34,40 @@ export async function handleConfirmAvatar(
   if (!("userId" in caller)) return caller;
   const body = parsed.value && typeof parsed.value === "object" ? (parsed.value as Record<string, unknown>) : {};
   const key = body.key;
-  if (!ownsPendingAvatarKey(caller.userId, key)) return badRequest("Avatar key is invalid");
+  const pending = ownsPendingAvatarKey(caller.userId, key);
+  const legacy = ownsAvatarKey(caller.userId, key);
+  if (!pending && !legacy) return badRequest("Avatar key is invalid");
 
   const head = await avatars.head(key);
   if (!head) return badRequest("Upload the avatar before confirming");
   const contentType = (head.contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (contentType !== AVATAR_CONTENT_TYPE) return rejectUpload(avatars, key, "Avatar must be image/webp");
+  if (contentType !== AVATAR_CONTENT_TYPE) {
+    return pending ? rejectUpload(avatars, key, "Avatar must be image/webp") : badRequest("Avatar must be image/webp");
+  }
   if (head.contentLength == null || head.contentLength <= 0 || head.contentLength > AVATAR_MAX_BYTES) {
-    return rejectUpload(avatars, key, "Avatar must be at most 100 KB");
+    return pending
+      ? rejectUpload(avatars, key, "Avatar must be at most 100 KB")
+      : badRequest("Avatar must be at most 100 KB");
   }
 
-  const avatarKey = confirmedAvatarKey(key);
-  try {
-    await avatars.copy(key, avatarKey);
-  } catch {
-    return badRequest("Could not save the avatar");
+  const avatarKey = pending ? confirmedAvatarKey(key) : key;
+  if (pending) {
+    try {
+      await avatars.copy(key, avatarKey);
+    } catch {
+      return badRequest("Could not save the avatar");
+    }
   }
 
   const profile = await loadProfile(store, caller.userId);
   const previous = profile.avatarKey;
   await store.update(tableNames().users, { userId: caller.userId }, { avatarKey });
-  try {
-    await avatars.delete(key);
-  } catch {
-    // Pending objects expire after one day if this delete fails.
+  if (pending) {
+    try {
+      await avatars.delete(key);
+    } catch {
+      // Pending objects expire after one day if this delete fails.
+    }
   }
   if (previous && previous !== avatarKey) {
     try {

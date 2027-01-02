@@ -16,6 +16,27 @@ function sessionWasRanked(item: Item): boolean {
   return item.trackingEnabled === true && item.noData !== true;
 }
 
+async function findSessionByClientSessionId(
+  store: Store,
+  userId: string,
+  clientSessionId: string,
+): Promise<Item | undefined> {
+  const tables = tableNames();
+  let cursor: Item | undefined;
+  do {
+    const page = await store.querySessions({
+      table: tables.sessions,
+      userId,
+      limit: 100,
+      exclusiveStartKey: cursor,
+    });
+    const match = page.items.find((item) => item.clientSessionId === clientSessionId);
+    if (match) return match;
+    cursor = page.lastKey;
+  } while (cursor);
+  return undefined;
+}
+
 async function overlapsRankedSession(
   store: Store,
   userId: string,
@@ -74,19 +95,16 @@ export async function handlePostSession(event: ApiEvent, store: Store, now = () 
       duplicate: true,
     });
   }
-  if (
-    sessionInput.clientSessionId &&
-    typeof stored?.lastClientSessionId === "string" &&
-    stored.lastClientSessionId === sessionInput.clientSessionId
-  ) {
-    const current = await loadProfile(store, caller.userId);
-    const priorId = typeof stored.lastSessionId === "string" ? stored.lastSessionId : "";
-    const prior = priorId ? await store.get(tables.sessions, { userId: caller.userId, sessionId: priorId }) : undefined;
-    return json(200, {
-      session: prior ? (({ userId: _userId, ...session }) => session)(prior) : { clientSessionId: sessionInput.clientSessionId },
-      profile: publicProfile(current, sessionInput.todayKey, sessionInput.weekKey),
-      duplicate: true,
-    });
+  if (sessionInput.clientSessionId) {
+    const prior = await findSessionByClientSessionId(store, caller.userId, sessionInput.clientSessionId);
+    if (prior) {
+      const current = await loadProfile(store, caller.userId);
+      return json(200, {
+        session: (({ userId: _userId, ...session }) => session)(prior),
+        profile: publicProfile(current, sessionInput.todayKey, sessionInput.weekKey),
+        duplicate: true,
+      });
+    }
   }
 
   const skipRanking =

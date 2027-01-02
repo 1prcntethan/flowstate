@@ -27,6 +27,10 @@ export function sessionClockPaused(hold: PowerHold): boolean {
   return hold.locked || hold.suspended;
 }
 
+export function powerActionPausesClock(action: "pause" | "continue" | "checkpoint" | "end-sleep"): boolean {
+  return action === "pause";
+}
+
 export function applyPowerEvent(
   hold: PowerHold,
   event: PowerEvent,

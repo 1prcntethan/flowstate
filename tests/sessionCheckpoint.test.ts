@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readPendingSessions } from "../src/main/pendingSession";
+import { readPendingSessions, writePendingSession } from "../src/main/pendingSession";
 import {
   ACTIVE_SESSION_KEY,
   clearActiveSessionCheckpoint,
+  clearLocalSessionDraftsForUser,
   pruneActiveSessionCheckpoints,
   readActiveSessionCheckpoint,
   readActiveSessionCheckpoints,
@@ -185,5 +186,45 @@ describe("active session checkpoints", () => {
     );
     pruneActiveSessionCheckpoints(target, () => new Date("2026-12-19T18:00:00.000Z"));
     expect(readActiveSessionCheckpoints(target).map((row) => row.userId)).toEqual(["b@example.com"]);
+  });
+
+  it("clears pending drafts and crash checkpoints so deleted history cannot be uploaded again", () => {
+    const target = memoryStore();
+    writePendingSession(
+      "a@example.com",
+      { clientSessionId: "pending-a", startedAt: "2026-12-19T17:00:00.000Z" },
+      target,
+    );
+    writePendingSession(
+      "b@example.com",
+      { clientSessionId: "pending-b", startedAt: "2026-12-19T17:00:00.000Z" },
+      target,
+    );
+    writeActiveSessionCheckpoint(
+      "a@example.com",
+      {
+        clientSessionId: "checkpoint-a",
+        startedAt: "2026-12-19T17:00:00.000Z",
+        endedAt: "2026-12-19T17:20:00.000Z",
+      },
+      target,
+    );
+    writeActiveSessionCheckpoint(
+      "b@example.com",
+      {
+        clientSessionId: "checkpoint-b",
+        startedAt: "2026-12-19T18:00:00.000Z",
+        endedAt: "2026-12-19T18:20:00.000Z",
+      },
+      target,
+    );
+
+    clearLocalSessionDraftsForUser("a@example.com", target);
+
+    expect(readPendingSessions(target)).toEqual([
+      { userId: "b@example.com", payload: { clientSessionId: "pending-b", startedAt: "2026-12-19T17:00:00.000Z" } },
+    ]);
+    expect(readActiveSessionCheckpoints(target).map((row) => row.userId)).toEqual(["b@example.com"]);
+    expect(recoverActiveSessionCheckpoint("a@example.com", target)).toBeNull();
   });
 });

@@ -142,6 +142,12 @@ export async function handleDeleteMe(
     }
   }
 
+  try {
+    await cognito.deleteUser(caller.userId, callerEmail(event));
+  } catch {
+    return json(500, { error: "Could not finish deleting this account. Try again." });
+  }
+
   if (profile?.username) {
     try {
       await store.transact([
@@ -169,12 +175,6 @@ export async function handleDeleteMe(
     await avatars.deletePrefix(`pending/${caller.userId}/`);
   } catch {
     // Best-effort cleanup of unconfirmed uploads; lifecycle still expires them.
-  }
-
-  try {
-    await cognito.deleteUser(caller.userId, callerEmail(event));
-  } catch {
-    return json(500, { error: "Could not finish deleting this account. Try again." });
   }
 
   if (existing) {

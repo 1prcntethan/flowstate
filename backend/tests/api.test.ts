@@ -680,6 +680,30 @@ describe("sessions", () => {
     const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
     expect((body(listed).sessions as unknown[]).length).toBe(1);
   });
+
+  it("treats a recovered clientSessionId as a duplicate after a later session is saved", async () => {
+    const store = new MemoryStore();
+    const first = await postSession(store, { ...session, clientSessionId: "session-recovered" });
+    expect(first.statusCode).toBe(200);
+    const later = await postSession(store, {
+      ...session,
+      durationMinutes: 20,
+      endedAt: "2026-12-19T19:00:00.000Z",
+      clientSessionId: "session-later",
+    });
+    expect(later.statusCode).toBe(200);
+    const recovered = await postSession(store, {
+      ...session,
+      endedAt: "2026-12-19T18:00:08.000Z",
+      clientSessionId: "session-recovered",
+    });
+    expect(recovered.statusCode).toBe(200);
+    expect(body(recovered).duplicate).toBe(true);
+    expect(body(recovered).session).toMatchObject({ clientSessionId: "session-recovered" });
+    expect(body(recovered).profile).toMatchObject({ todayMinutes: 50, weekMinutes: 50 });
+    const listed = await handleGetSessions(event({ queryStringParameters: { range: "all" } }), store);
+    expect((body(listed).sessions as unknown[]).length).toBe(2);
+  });
 });
 
 describe("DELETE /sessions and /me", () => {
@@ -748,7 +772,7 @@ describe("DELETE /sessions and /me", () => {
     const failed = await handleDeleteMe(event(), store, avatars, cognito);
     expect(failed.statusCode).toBe(500);
     expect(await store.get("users", { userId: SUB })).toBeTruthy();
-    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: SUB });
 
     const retried = await handleDeleteMe(event(), store, avatars, cognito);
     expect(retried.statusCode).toBe(200);
@@ -773,21 +797,20 @@ describe("DELETE /sessions and /me", () => {
     const failed = await handleDeleteMe(event(), store, avatars, cognito);
     expect(failed.statusCode).toBe(500);
     expect(await store.get("users", { userId: SUB })).toMatchObject({ username: "ethan" });
-    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
+    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: SUB });
 
     const claimed = await handleSetUsername(
       event({ sub: "user-sub-2", body: JSON.stringify({ username: "ethan" }) }),
       store,
     );
-    expect(claimed.statusCode).toBe(200);
-    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: "user-sub-2" });
+    expect(claimed.statusCode).toBe(409);
+    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: SUB });
 
     const retried = await handleDeleteMe(event(), store, avatars, cognito);
     expect(retried.statusCode).toBe(200);
     expect(attempts).toBe(2);
     expect(await store.get("users", { userId: SUB })).toBeUndefined();
-    expect(await store.get("usernames", { username: "ethan" })).toMatchObject({ userId: "user-sub-2" });
-    expect(await store.get("users", { userId: "user-sub-2" })).toMatchObject({ username: "ethan" });
+    expect(await store.get("usernames", { username: "ethan" })).toBeUndefined();
   });
 
   it("removes the deleted user's blocks and reports", async () => {

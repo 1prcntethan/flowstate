@@ -1,7 +1,7 @@
 import type { ApiEvent } from "../auth";
-import { badRequest, json, notFound, readJson, type ApiResult } from "../http";
+import { badRequest, forbidden, json, notFound, readJson, type ApiResult } from "../http";
 import { REPORT_LIMIT, REPORT_WINDOW_MS, normalizeReportNote, normalizeReportReason, reportKey } from "../moderation";
-import { pathUsername, resolveUsername } from "../social";
+import { memberKey, pathUsername, resolveUsername } from "../social";
 import { dynamoStore, tableNames, type Store } from "../store";
 import { loadProfile, requireCaller } from "./shared";
 
@@ -27,6 +27,10 @@ export async function handleReportUser(event: ApiEvent, store: Store, now = () =
   if (squadId) {
     const squad = await store.get(tables.groups, { groupId: squadId, itemKey: "META" });
     if (!squad) return notFound("Squad not found");
+    const reporterMember = await store.get(tables.groups, { groupId: squadId, itemKey: memberKey(caller.userId) });
+    if (!reporterMember) return forbidden("You are not a member of this squad");
+    const targetMember = await store.get(tables.groups, { groupId: squadId, itemKey: memberKey(targetId) });
+    if (!targetMember) return notFound("User not found");
   }
 
   const key = { reporterId: caller.userId, reportKey: reportKey(targetId, squadId || undefined) };

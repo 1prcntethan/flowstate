@@ -20,5 +20,5 @@ export function normalizeReportNote(raw: unknown): { ok: true; note: string } | 
 }
 
 export function reportKey(targetUserId: string, squadId?: string): string {
-  return squadId ? `SQUAD#${squadId}` : `USER#${targetUserId}`;
+  return squadId ? `SQUAD#${squadId}#USER#${targetUserId}` : `USER#${targetUserId}`;
 }

@@ -7,8 +7,9 @@ export class MemoryAvatarStore implements AvatarStore {
     this.objects.set(key, { contentType, bytes });
   }
 
-  async presignPut(key: string, contentLength: number): Promise<string> {
-    return `https://avatars.test/${encodeURIComponent(key)}?upload=1&bytes=${contentLength}`;
+  async presignPut(key: string, contentLength: number | null): Promise<string> {
+    const bytes = contentLength == null ? "any" : String(contentLength);
+    return `https://avatars.test/${encodeURIComponent(key)}?upload=1&bytes=${bytes}`;
   }
 
   async presignGet(key: string): Promise<string> {

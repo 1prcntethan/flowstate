@@ -8,7 +8,6 @@ import { signUp, confirmSignUp, resendSignUp, signIn, getSession, storedEmail, s
 import { normalizeAllowedApps } from "../allowedApps";
 import {
   clearPendingSession,
-  clearPendingSessionsForUser,
   isPermanentSessionRejection,
   prunePendingSessions,
   retryPendingSessions,
@@ -16,6 +15,7 @@ import {
 } from "./pendingSession";
 import {
   clearActiveSessionCheckpoint,
+  clearLocalSessionDraftsForUser,
   pruneActiveSessionCheckpoints,
   recoverActiveSessionCheckpoint,
   writeActiveSessionCheckpoint,
@@ -226,15 +226,17 @@ export function registerIpc() {
 
   ipcMain.handle("api:getHeatmapSessions", () => getHeatmapSessions());
 
-  ipcMain.handle("api:deleteSessionHistory", () => deleteSessionHistory());
+  ipcMain.handle("api:deleteSessionHistory", async () => {
+    const email = (await getSession())?.email ?? storedEmail();
+    const result = await deleteSessionHistory();
+    if (result.ok && email) clearLocalSessionDraftsForUser(email, store);
+    return result;
+  });
 
   ipcMain.handle("api:deleteAccount", async () => {
     const email = (await getSession())?.email ?? storedEmail();
     const result = await deleteAccount();
-    if (result.ok && email) {
-      clearPendingSessionsForUser(email, store);
-      clearActiveSessionCheckpoint(store, email);
-    }
+    if (result.ok && email) clearLocalSessionDraftsForUser(email, store);
     return result;
   });
 

@@ -566,7 +566,10 @@ export async function saveAvatar(bytes: unknown): Promise<ApiResult<{ profile: R
   try {
     const uploaded = await fetch(signed.uploadUrl, {
       method: "PUT",
-      headers: { "Content-Type": signed.contentType || AVATAR_CONTENT_TYPE },
+      headers: {
+        "Content-Type": signed.contentType || AVATAR_CONTENT_TYPE,
+        "Content-Length": String(payload.byteLength),
+      },
       body: payload,
     });
     if (!uploaded.ok) return { ok: false, error: "Could not upload the photo. Try again." };
